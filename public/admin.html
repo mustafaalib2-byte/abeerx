@@ -26827,71 +26827,105 @@ function importPurchaseExcel(event) {
     try {
       const data = new Uint8Array(e.target.result);
       const workbook = XLSX.read(data, {type: 'array'});
-      const worksheet = workbook.Sheets[workbook.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
-      if(rows.length < 2) { hideLoading(); toast('⚠️ Excel empty.'); return; }
 
-      const SKU_WORDS = ['barcode', 'bar code', 'sku', 'ean', 'upc', 'item code', 'product code', 'code'];
-      let hIdx = 0, headers = [];
-      for(let i=0; i<Math.min(8, rows.length); i++) {
-        const rStr = (rows[i]||[]).map(c=>String(c ?? '').toLowerCase().trim());
-        if(rStr.some(c=>c.includes('description') || c.includes('item') || c.includes('product') || SKU_WORDS.some(w => c.includes(w)))) {
-          hIdx = i; headers = rStr; break;
+      // Works with supplier invoices turned into Excel (e.g. by an AI): the table may sit
+      // under a header block, numbers may have commas ("1,070.00"), descriptions may wrap
+      // onto extra rows, and there may be Total / VAT / Freight rows at the bottom.
+      const norm = (c) => String(c ?? '').toLowerCase().replace(/[\s_\-\/().:]+/g, ' ').trim();
+      const SKU_WORDS = ['barcode', 'bar code', 'ean', 'upc', 'sku', 'item code', 'product code', 'code'];
+      const QTY_WORDS = ['qty', 'quantity', 'pcs', 'units'];
+      let rows = null, hIdx = -1, headers = [];
+      for (const sheetName of workbook.SheetNames) {
+        const r = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, defval: '' });
+        for (let i = 0; i < Math.min(40, r.length); i++) {
+          const h = (r[i] || []).map(norm);
+          if (h.some(c => SKU_WORDS.some(w => c.includes(w))) && h.some(c => QTY_WORDS.some(w => c === w || c.startsWith(w + ' ') || c.includes('qty') || c.includes('quantity')))) {
+            rows = r; hIdx = i; headers = h; break;
+          }
         }
+        if (rows) break;
       }
+      if (!rows) { hideLoading(); return toast('❌ Could not find a header row with Barcode/SKU and Qty columns.'); }
 
-      // First column whose header contains one of the words, trying the words in order.
-      const getIdx = (kws, skip = []) => {
+      // First column whose header contains one of the words (words tried in order).
+      const getIdx = (kws, skip = [], bad = []) => {
         for (const kw of kws) {
-          const idx = headers.findIndex((h, n) => !skip.includes(n) && h.includes(kw));
+          const idx = headers.findIndex((h, n) => h && !skip.includes(n) && h.includes(kw) && !bad.some(b => h.includes(b)));
           if (idx !== -1) return idx;
         }
         return -1;
       };
-      const skuIdx = getIdx(SKU_WORDS);
-      const itemIdx = getIdx(['description', 'name', 'item', 'product'], [skuIdx]);
-      const qtyIdx = getIdx(['qty', 'quantity'], [skuIdx]);
-      const rateIdx = getIdx(['rate', 'price', 'aed', 'dh'], [skuIdx]);
+      const skuIdx = getIdx(SKU_WORDS, [], ['vat', 'tax', 'account']);
+      const itemIdx = getIdx(['item description', 'description', 'item name', 'product name', 'name', 'product', 'item'], [skuIdx]);
+      const qtyIdx = getIdx(['qty', 'quantity', 'pcs', 'units'], [skuIdx], ['total', 'uom', 'free']);
+      const rateIdx = getIdx(['unit price', 'unit cost', 'price', 'rate', 'cost', 'aed', 'dh'], [skuIdx, qtyIdx], ['total', 'amount', 'vat', 'tax', 'incl', 'gross']);
+      const vatIdx = getIdx(['vat %', 'vat%', 'tax %', 'tax%', 'vat rate', 'tax rate', 'vat percent', 'tax percent'], [skuIdx, qtyIdx, rateIdx], ['amount', 'value', 'code']);
+      const vatPlainIdx = vatIdx !== -1 ? vatIdx : headers.findIndex(h => h === 'vat' || h === 'tax');
+      const netIdx = getIdx(['excl vat', 'excl tax', 'before vat', 'without vat', 'net amount', 'total excl'], [skuIdx, qtyIdx, rateIdx]);
 
-      if(skuIdx === -1 || qtyIdx === -1 || rateIdx === -1) {
+      if (skuIdx === -1 || qtyIdx === -1 || (rateIdx === -1 && netIdx === -1)) {
         hideLoading();
-        return toast('❌ Could not find the Barcode/SKU, Qty and Rate columns.');
+        return toast('❌ Could not find the Barcode/SKU, Qty and Price columns.');
       }
+
+      const num = (v) => { if (typeof v === 'number') return v; const n = parseFloat(String(v ?? '').replace(/[^0-9.\-]/g, '')); return isNaN(n) ? 0 : n; };
+      const cleanCode = (v) => {
+        let s = String(v ?? '').trim().replace(/^'+/, '').replace(/\s+/g, '');
+        if (/^\d+(\.\d+)?e\+\d+$/i.test(s)) s = Number(s).toFixed(0);   // 8.05797E+12 style (digits may be lost)
+        return s.replace(/^(\d+)\.0+$/, '$1');
+      };
+      const FOOTER = /^(sub\s*total|total|net\s*total|grand\s*total|freight|shipping|vat|tax|discount|round|amount|balance|less|add)\b/i;
+
+      const lines = [];
+      let sciCodes = 0;
+      for (let i = hIdx + 1; i < rows.length; i++) {
+        const row = rows[i]; if (!row || !row.length) continue;
+        const rawCode = String(row[skuIdx] ?? '').trim();
+        const billSku = cleanCode(rawCode);
+        const desc = itemIdx !== -1 ? String(row[itemIdx] ?? '').replace(/\s+/g, ' ').trim() : '';
+        const qty = Math.round(num(row[qtyIdx]));
+        if (!(qty > 0)) {
+          // A wrapped description line ("100ML TESTER") belongs to the item above it.
+          if (!billSku && desc && lines.length && !FOOTER.test(desc) && !row.some((c, n) => n !== itemIdx && String(c ?? '').trim())) {
+            lines[lines.length - 1].desc += ' ' + desc;
+          }
+          continue;
+        }
+        if (!billSku && (!desc || FOOTER.test(desc))) continue;          // totals rows
+        if (/e\+/i.test(rawCode)) sciCodes++;
+        let rate = rateIdx !== -1 ? num(row[rateIdx]) : 0;
+        if (!(rate > 0) && netIdx !== -1) rate = num(row[netIdx]) / qty;
+        let vat = vatPlainIdx !== -1 ? num(row[vatPlainIdx]) : 0;
+        if (vat > 0 && vat < 1) vat = Math.round(vat * 10000) / 100;    // 0.05 (Excel %) -> 5
+        if (vat > 50) vat = 0;                                            // that column held an amount, not a %
+        lines.push({ billSku, desc, qty, rate: Math.round(rate * 1000) / 1000, vat });
+      }
+      if (!lines.length) { hideLoading(); return toast('⚠️ No item rows found under the header.'); }
 
       const skuIndex = buildSkuIndex();
       let bySku = 0, notFound = 0;
-
-      for(let i = hIdx+1; i<rows.length; i++) {
-        const row = rows[i]; if(!row || !row.length) continue;
-
+      for (const l of lines) {
         // Same dot replacement as item names in the database ('.' -> '․' One Dot Leader).
-        const billName = itemIdx !== -1 ? String(row[itemIdx] ?? '').trim().replace(/\./g, '․') : '';
-        const billSku = skuIdx !== -1 ? String(row[skuIdx] ?? '').trim().replace(/^'+/, '').replace(/^(\d+)\.0+$/, '$1') : '';
-
-        let qty = parseInt(row[qtyIdx]||0, 10);
-        let rate = parseFloat(row[rateIdx]||0);
-        if(!(qty > 0) || (!billName && !billSku)) continue;
-
-        const matched = skuIndex.find(billSku, billName);
+        const billName = l.desc.replace(/\./g, '․');
+        const matched = l.billSku ? skuIndex.find(l.billSku, billName) : null;
         if (matched) bySku++; else notFound++;
-
-        const finalItem = matched || billName || billSku;
-        const sku = matched && itemDetails[matched] && itemDetails[matched].sku ? itemDetails[matched].sku : billSku;
-
-        addRow('purchase', false, {
-            sku,
-            item: finalItem,
-            qty,
-            rate,
-            tax: 0,
-            amount: qty*rate,
-            unmatched: !matched
-        });
+        const finalItem = matched || billName || l.billSku;
+        const sku = matched && itemDetails[matched] && itemDetails[matched].sku ? itemDetails[matched].sku : l.billSku;
+        addRow('purchase', false, { sku, item: finalItem, qty: l.qty, rate: l.rate, tax: l.vat, amount: l.qty * l.rate * (1 + l.vat / 100), unmatched: !matched });
       }
+
+      // One VAT % on every line -> also show it in Global VAT.
+      const vats = [...new Set(lines.map(l => l.vat))];
+      const gt = document.getElementById('pur-global-tax');
+      if (gt && vats.length === 1 && vats[0] > 0) gt.value = vats[0];
+      document.querySelectorAll('#purchase-rows tr').forEach(r => { if (r.id) calcRow(r.id, 'purchase'); });
       calcTotal('purchase'); hideLoading(); event.target.value = '';
-      toast(notFound
-        ? `⚠️ Supplier bill imported: ${bySku} found by SKU, ${notFound} SKU NOT FOUND (red rows, please check).`
-        : `✅ Supplier bill imported: all ${bySku} items found by SKU.`);
+
+      const vatNote = vats.length === 1 && vats[0] > 0 ? ` VAT ${vats[0]}% applied.` : '';
+      const sciNote = sciCodes ? ` ${sciCodes} barcodes were in 8.05E+12 form; set the Barcode column to Text.` : '';
+      toast((notFound
+        ? `⚠️ Supplier bill imported: ${bySku} found by SKU/barcode, ${notFound} NOT FOUND (red rows, please check).`
+        : `✅ Supplier bill imported: all ${bySku} items found by SKU/barcode.`) + vatNote + sciNote);
     } catch(err) { hideLoading(); toast('❌ Error parsing Excel.'); console.error(err); }
   };
   reader.readAsArrayBuffer(file);
