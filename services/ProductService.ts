@@ -18,6 +18,10 @@ const CATALOG_URL = 'https://pub-209a4e728df44d029c946408e718e9c8.r2.dev/catalog
 // stopped receiving POS changes, so prices/stock from it were stale.
 const RATES_URL = 'https://abeerx-final-default-rtdb.firebaseio.com/abeerx/itemRates.json';
 
+// Items the owner chose to keep off the website (admin.html, Item Catalog → "Website" tick box).
+// { "<POS item key>": true }. An item that isn't listed is shown, so everything is visible by default.
+const WEB_HIDDEN_URL = 'https://abeerx-final-default-rtdb.firebaseio.com/abeerx/settings/webHidden.json';
+
 // Must match the grouping in generateCatalog.js exactly: the catalog merges items that
 // only differ by a trailing size ("X 50 ML" / "X 100 ML") into one product whose slug
 // comes from the name with the size removed, and one variant per size.
@@ -87,7 +91,7 @@ export const ProductService = {
       if (!res.ok) throw new Error("Failed to fetch catalog from R2");
       const products = await res.json();
 
-      const [liveStock, liveRates] = await Promise.all([this.getLiveStock(), this.getLiveRates()]);
+      const [liveStock, liveRates, webHidden] = await Promise.all([this.getLiveStock(), this.getLiveRates(), this.getWebHidden()]);
       products.forEach((p: any) => {
           // Same clean-up as the catalog builder, so a catalog published before that clean-up
           // existed still shows clean details.
@@ -123,7 +127,12 @@ export const ProductService = {
 
       const priced: Product[] = [];
       for (const p of products) {
-        const variants = Array.isArray(p.variants) ? p.variants : [];
+        // Sizes the owner switched off for the website are dropped first; a product with every
+        // size switched off disappears from the shop, its page, the sitemap and the feeds.
+        const allVariants = Array.isArray(p.variants) ? p.variants : [];
+        const variants = allVariants.filter((v: any) => !(v.key && webHidden[v.key]));
+        if (allVariants.length > 0 && variants.length === 0) continue;
+        if (allVariants.length === 0 && (webHidden[p.id] || webHidden[p.name])) continue;
 
         if (rateLookup) {
           for (const v of variants) {
@@ -182,6 +191,19 @@ export const ProductService = {
     } catch (e) {
       console.error("Failed to fetch itemRates via REST:", e);
       return null;
+    }
+  },
+
+  async getWebHidden(): Promise<Record<string, boolean>> {
+    try {
+      const res = await fetch(WEB_HIDDEN_URL, { next: { revalidate: 60 } });
+      if (!res.ok) throw new Error("Firebase REST failed");
+      const data = await res.json();
+      return data && typeof data === 'object' ? data : {};
+    } catch (e) {
+      // If the list can't be read, show everything rather than risk an empty shop.
+      console.error("Failed to fetch webHidden via REST:", e);
+      return {};
     }
   },
 
