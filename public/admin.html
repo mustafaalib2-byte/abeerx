@@ -3524,6 +3524,7 @@ var qrcode = function() {
             📥 Import Supplier Bill by SKU (Excel/CSV)
             <input type="file" style="display:none;" accept=".xlsx, .xls, .csv" onchange="importPurchaseExcel(event)">
           </label>
+          <button class="btn btn-outline" style="color:#1d6b4f; border-color:#1d6b4f;" onclick="openOpeningStock()" title="One time: upload the stock list from your old system so the POS starts with that stock">📦 Opening stock (one time)</button>
           <button class="btn btn-outline" style="color:var(--rust); border-color:var(--rust);" onclick="sbOpen()" title="Read a supplier bill, match its lines to your items, make the new items, and fill this bill">📥 Supplier bill → items</button>
           <button class="btn btn-outline" style="color:var(--brand-pink); border-color:var(--brand-pink);" onclick="piOpen()" title="Products with no name yet: AI names them from photos, you check, then the items (SKU) and their website photos are made">📸 New items from photos</button>
           <button class="btn btn-outline" style="color:#7a4b16; border-color:#ecd3ad;" onclick="purOldApplyAll()" title="Put each item's last purchase rate in every row at once (this supplier's last bill first, else any supplier). Ctrl+Z undoes it. Tap the small tag on a Rate box to pick a different old purchase for that row.">🕘 Last rates → all rows</button>
@@ -11129,6 +11130,7 @@ async function saveTransactionInner(type, postAction = null) {
   const isEdit = !!editingId[type]; const finalId = isEdit ? editingId[type] : Date.now();
   const sourceArr = isQuote ? quotations : (isSale ? invoices : purchases);
   const existingBill = isEdit ? sourceArr.find(b => b.id === finalId) : null;
+  if (!isQuote && existingBill && existingBill.opening) return toast('❌ Opening stock is fixed in Purchase → 📦 Opening stock.');
   if (!isQuote && existingBill && existingBill.isRepack) return toast(existingBill.shopUse ? '❌ A "Used in shop" entry cannot be edited here. Undo it in Stock → 🧪 Used in shop.' : existingBill.mix ? '❌ A mix cannot be edited here. Undo it in Stock → ⚗️ Mix items and save it again.' : '❌ A repack cannot be edited here. Make a new repack to correct it.');
   // Closed quarters: changing a sale/purchase dated inside one needs a reason (Admin only; staff bill today only).
   if (!isQuote && isAdmin) {
@@ -16945,6 +16947,7 @@ function editEntry(id, type) {
   if (type === 'purchase' && t.shopUse) return toast('ℹ️ This is a "Used in shop" entry. To correct it, undo it in Stock → 🧪 Used in shop and save it again.');
   if (type === 'expense' && t.shopUseId) return toast('ℹ️ This voucher belongs to a "Used in shop" entry. To correct it, undo it in Stock → 🧪 Used in shop and save it again.');
   if (type === 'purchase' && t.mix) return toast('ℹ️ This is a mix. To correct it, undo it in Stock → ⚗️ Mix items and save it again.');
+  if (type === 'purchase' && t.opening) { openOpeningStock(); return; }
   if (type === 'purchase' && t.isRepack) return toast('ℹ️ This is a repack. To correct it, make a new repack the other way round.');
   if (type === 'expense' && (t.autoKind || t.sourceMoveId)) return toast(t.autoKind === 'salary' || t.autoKind === 'cardFees' ? 'ℹ️ This voucher is made automatically. Change the salary or card fee % in Partners & Cash → Setup.' : 'ℹ️ This voucher belongs to an entry in Partners & Cash. Void that entry instead.');
   
@@ -18321,7 +18324,7 @@ function bpdfCollect(from, to, types) {
   if (want('purchase')) purchases.forEach(b => {
     if (!bpdfInRange(b.date, from, to)) return;
     const c = b.currency || 'DH'; const rate = Number(b.exRate) || (c === 'KWD' || c === 'KD' ? 1 : exG);
-    out.push({ kind: 'purchase', label: b.shopUseId || b.party === 'Used in shop (internal)' ? 'Used in shop' : (b.mix ? 'Mix' : b.isRepack ? 'Repack' : 'Purchase'), date: b.date, sk: bpdfSortKey(b), num: b.num, party: b.party, kd: r3((Number(b.total) || 0) / rate), shown: (c === 'KWD' || c === 'KD') ? `KD ${fmt(b.total)}` : `${c} ${fmt(b.total)}`, doc: b });
+    out.push({ kind: 'purchase', label: b.shopUseId || b.party === 'Used in shop (internal)' ? 'Used in shop' : (b.opening ? 'Opening stock' : b.mix ? 'Mix' : b.isRepack ? 'Repack' : 'Purchase'), date: b.date, sk: bpdfSortKey(b), num: b.num, party: b.party, kd: r3((Number(b.total) || 0) / rate), shown: (c === 'KWD' || c === 'KD') ? `KD ${fmt(b.total)}` : `${c} ${fmt(b.total)}`, doc: b });
   });
   if (want('expense')) expenses.forEach(b => { if (bpdfInRange(b.date, from, to)) out.push({ kind: 'expense', label: 'Expense', date: b.date, sk: bpdfSortKey(b), num: b.num, party: [...new Set((b.rows || []).map(r => r.cat))].join(', '), kd: r3(b.total || b.amount), shown: `KD ${fmt(b.total || b.amount)}`, doc: b }); });
   if (want('payment')) payments.forEach(p => {
@@ -23564,7 +23567,7 @@ function exportFullLedgerExcel() {
         { const sm = invSampleAmt(i), dd = (i.discountAmt || 0) - sm, ss = (i.subtotal || 0) - sm;
           if (dd > 0.0005 && ss > 0 && (dd / ss) > 0.3) flag("MEDIUM", "Large discount", i.num, i.date, i.party, R(dd), `${R(dd / ss * 100)}% of subtotal${sm > 0 ? ` (free samples KD ${R(sm)} not counted)` : ''}`, `${NM.sReg} row ${row} (col H)`); }
       });
-      purchases.filter(p => !p.shopUse).forEach((p, ix) => {
+      purchases.filter(p => !p.shopUse && !p.opening).forEach((p, ix) => {
         const row = ix + 2;
         const lines = R((p.rows || []).reduce((s, r) => s + (r.amount || 0), 0) + (p.logistics || 0));
         if (Math.abs(lines - R(p.total || 0)) > 0.005) flag("HIGH", "Purchase total mismatch", p.num, p.date, p.party, R((p.total || 0) - lines), `Lines + logistics = ${lines}, stored total is ${R(p.total || 0)}`, `${NM.pReg} row ${row} (col J)`);
@@ -25561,6 +25564,7 @@ function pmDuplicateBillNums() {
 function pmBillSourceLabel(b) {
   if (b.shopUse) return 'Used in shop';
   if (b.mix) return 'Mix';
+  if (b.opening) return 'Opening stock';
   if (b.isRepack) return 'Repack';
   const ps = pmBillPayments(b);
   if (!ps.length) return '<span style="color:var(--rust)">Not paid</span>';
@@ -26831,6 +26835,81 @@ function buildSkuIndex() {
   };
 }
 
+// Reads a supplier bill / stock list sheet: [{ billSku, desc, qty, rate, vat }] (see importPurchaseExcel).
+function parseBillSheet(workbook) {
+    // Works with supplier invoices turned into Excel (e.g. by an AI): the table may sit
+    // under a header block, numbers may have commas ("1,070.00"), descriptions may wrap
+    // onto extra rows, and there may be Total / VAT / Freight rows at the bottom.
+    const norm = (c) => String(c ?? '').toLowerCase().replace(/[\s_\-\/().:]+/g, ' ').trim();
+    const SKU_WORDS = ['barcode', 'bar code', 'ean', 'upc', 'sku', 'item code', 'product code', 'code'];
+    const QTY_WORDS = ['qty', 'quantity', 'pcs', 'units'];
+    let rows = null, hIdx = -1, headers = [];
+    for (const sheetName of workbook.SheetNames) {
+      const r = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, defval: '' });
+      for (let i = 0; i < Math.min(40, r.length); i++) {
+        const h = (r[i] || []).map(norm);
+        if (h.some(c => SKU_WORDS.some(w => c.includes(w))) && h.some(c => QTY_WORDS.some(w => c === w || c.startsWith(w + ' ') || c.includes('qty') || c.includes('quantity')))) {
+          rows = r; hIdx = i; headers = h; break;
+        }
+      }
+      if (rows) break;
+    }
+    if (!rows) return { error: '❌ Could not find a header row with Barcode/SKU and Qty columns.' };
+
+    // First column whose header contains one of the words (words tried in order).
+    const getIdx = (kws, skip = [], bad = []) => {
+      for (const kw of kws) {
+        const idx = headers.findIndex((h, n) => h && !skip.includes(n) && h.includes(kw) && !bad.some(b => h.includes(b)));
+        if (idx !== -1) return idx;
+      }
+      return -1;
+    };
+    const skuIdx = getIdx(SKU_WORDS, [], ['vat', 'tax', 'account']);
+    const itemIdx = getIdx(['item description', 'description', 'item name', 'product name', 'name', 'product', 'item'], [skuIdx]);
+    const qtyIdx = getIdx(['qty', 'quantity', 'pcs', 'units'], [skuIdx], ['total', 'uom', 'free']);
+    const rateIdx = getIdx(['unit price', 'unit cost', 'price', 'rate', 'cost', 'aed', 'dh'], [skuIdx, qtyIdx], ['total', 'amount', 'vat', 'tax', 'incl', 'gross']);
+    const vatIdx = getIdx(['vat %', 'vat%', 'tax %', 'tax%', 'vat rate', 'tax rate', 'vat percent', 'tax percent'], [skuIdx, qtyIdx, rateIdx], ['amount', 'value', 'code']);
+    const vatPlainIdx = vatIdx !== -1 ? vatIdx : headers.findIndex(h => h === 'vat' || h === 'tax');
+    const netIdx = getIdx(['excl vat', 'excl tax', 'before vat', 'without vat', 'net amount', 'total excl'], [skuIdx, qtyIdx, rateIdx]);
+
+    if (skuIdx === -1 || qtyIdx === -1 || (rateIdx === -1 && netIdx === -1)) return { error: '❌ Could not find the Barcode/SKU, Qty and Price columns.' };
+
+    const num = (v) => { if (typeof v === 'number') return v; const n = parseFloat(String(v ?? '').replace(/[^0-9.\-]/g, '')); return isNaN(n) ? 0 : n; };
+    const cleanCode = (v) => {
+      let s = String(v ?? '').trim().replace(/^'+/, '').replace(/\s+/g, '');
+      if (/^\d+(\.\d+)?e\+\d+$/i.test(s)) s = Number(s).toFixed(0);   // 8.05797E+12 style (digits may be lost)
+      return s.replace(/^(\d+)\.0+$/, '$1');
+    };
+    const FOOTER = /^(sub\s*total|total|net\s*total|grand\s*total|freight|shipping|vat|tax|discount|round|amount|balance|less|add)\b/i;
+
+    const lines = [];
+    let sciCodes = 0;
+    for (let i = hIdx + 1; i < rows.length; i++) {
+      const row = rows[i]; if (!row || !row.length) continue;
+      const rawCode = String(row[skuIdx] ?? '').trim();
+      const billSku = cleanCode(rawCode);
+      const desc = itemIdx !== -1 ? String(row[itemIdx] ?? '').replace(/\s+/g, ' ').trim() : '';
+      const qty = Math.round(num(row[qtyIdx]));
+      if (!billSku && !qty) {
+        // A wrapped description line ("100ML TESTER") belongs to the item above it.
+        if (!billSku && desc && lines.length && !FOOTER.test(desc) && !row.some((c, n) => n !== itemIdx && String(c ?? '').trim())) {
+          lines[lines.length - 1].desc += ' ' + desc;
+        }
+        continue;
+      }
+      if (!billSku && (!desc || FOOTER.test(desc))) continue;          // totals rows
+      if (/e\+/i.test(rawCode)) sciCodes++;
+      let rate = rateIdx !== -1 ? num(row[rateIdx]) : 0;
+      if (!(rate > 0) && netIdx !== -1 && qty) rate = num(row[netIdx]) / qty;
+      let vat = vatPlainIdx !== -1 ? num(row[vatPlainIdx]) : 0;
+      if (vat > 0 && vat < 1) vat = Math.round(vat * 10000) / 100;    // 0.05 (Excel %) -> 5
+      if (vat > 50) vat = 0;                                            // that column held an amount, not a %
+      lines.push({ billSku, desc, qty, rate: Math.round(rate * 1000) / 1000, vat });
+    }
+    if (!lines.length) return { error: '⚠️ No item rows found under the header.' };
+    return { lines, sciCodes };
+}
+
 function importPurchaseExcel(event) {
   const file = event.target.files[0]; if (!file) return;
   showLoading('Processing Supplier Bill...');
@@ -26840,79 +26919,9 @@ function importPurchaseExcel(event) {
       const data = new Uint8Array(e.target.result);
       const workbook = XLSX.read(data, {type: 'array'});
 
-      // Works with supplier invoices turned into Excel (e.g. by an AI): the table may sit
-      // under a header block, numbers may have commas ("1,070.00"), descriptions may wrap
-      // onto extra rows, and there may be Total / VAT / Freight rows at the bottom.
-      const norm = (c) => String(c ?? '').toLowerCase().replace(/[\s_\-\/().:]+/g, ' ').trim();
-      const SKU_WORDS = ['barcode', 'bar code', 'ean', 'upc', 'sku', 'item code', 'product code', 'code'];
-      const QTY_WORDS = ['qty', 'quantity', 'pcs', 'units'];
-      let rows = null, hIdx = -1, headers = [];
-      for (const sheetName of workbook.SheetNames) {
-        const r = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, defval: '' });
-        for (let i = 0; i < Math.min(40, r.length); i++) {
-          const h = (r[i] || []).map(norm);
-          if (h.some(c => SKU_WORDS.some(w => c.includes(w))) && h.some(c => QTY_WORDS.some(w => c === w || c.startsWith(w + ' ') || c.includes('qty') || c.includes('quantity')))) {
-            rows = r; hIdx = i; headers = h; break;
-          }
-        }
-        if (rows) break;
-      }
-      if (!rows) { hideLoading(); return toast('❌ Could not find a header row with Barcode/SKU and Qty columns.'); }
-
-      // First column whose header contains one of the words (words tried in order).
-      const getIdx = (kws, skip = [], bad = []) => {
-        for (const kw of kws) {
-          const idx = headers.findIndex((h, n) => h && !skip.includes(n) && h.includes(kw) && !bad.some(b => h.includes(b)));
-          if (idx !== -1) return idx;
-        }
-        return -1;
-      };
-      const skuIdx = getIdx(SKU_WORDS, [], ['vat', 'tax', 'account']);
-      const itemIdx = getIdx(['item description', 'description', 'item name', 'product name', 'name', 'product', 'item'], [skuIdx]);
-      const qtyIdx = getIdx(['qty', 'quantity', 'pcs', 'units'], [skuIdx], ['total', 'uom', 'free']);
-      const rateIdx = getIdx(['unit price', 'unit cost', 'price', 'rate', 'cost', 'aed', 'dh'], [skuIdx, qtyIdx], ['total', 'amount', 'vat', 'tax', 'incl', 'gross']);
-      const vatIdx = getIdx(['vat %', 'vat%', 'tax %', 'tax%', 'vat rate', 'tax rate', 'vat percent', 'tax percent'], [skuIdx, qtyIdx, rateIdx], ['amount', 'value', 'code']);
-      const vatPlainIdx = vatIdx !== -1 ? vatIdx : headers.findIndex(h => h === 'vat' || h === 'tax');
-      const netIdx = getIdx(['excl vat', 'excl tax', 'before vat', 'without vat', 'net amount', 'total excl'], [skuIdx, qtyIdx, rateIdx]);
-
-      if (skuIdx === -1 || qtyIdx === -1 || (rateIdx === -1 && netIdx === -1)) {
-        hideLoading();
-        return toast('❌ Could not find the Barcode/SKU, Qty and Price columns.');
-      }
-
-      const num = (v) => { if (typeof v === 'number') return v; const n = parseFloat(String(v ?? '').replace(/[^0-9.\-]/g, '')); return isNaN(n) ? 0 : n; };
-      const cleanCode = (v) => {
-        let s = String(v ?? '').trim().replace(/^'+/, '').replace(/\s+/g, '');
-        if (/^\d+(\.\d+)?e\+\d+$/i.test(s)) s = Number(s).toFixed(0);   // 8.05797E+12 style (digits may be lost)
-        return s.replace(/^(\d+)\.0+$/, '$1');
-      };
-      const FOOTER = /^(sub\s*total|total|net\s*total|grand\s*total|freight|shipping|vat|tax|discount|round|amount|balance|less|add)\b/i;
-
-      const lines = [];
-      let sciCodes = 0;
-      for (let i = hIdx + 1; i < rows.length; i++) {
-        const row = rows[i]; if (!row || !row.length) continue;
-        const rawCode = String(row[skuIdx] ?? '').trim();
-        const billSku = cleanCode(rawCode);
-        const desc = itemIdx !== -1 ? String(row[itemIdx] ?? '').replace(/\s+/g, ' ').trim() : '';
-        const qty = Math.round(num(row[qtyIdx]));
-        if (!billSku && !qty) {
-          // A wrapped description line ("100ML TESTER") belongs to the item above it.
-          if (!billSku && desc && lines.length && !FOOTER.test(desc) && !row.some((c, n) => n !== itemIdx && String(c ?? '').trim())) {
-            lines[lines.length - 1].desc += ' ' + desc;
-          }
-          continue;
-        }
-        if (!billSku && (!desc || FOOTER.test(desc))) continue;          // totals rows
-        if (/e\+/i.test(rawCode)) sciCodes++;
-        let rate = rateIdx !== -1 ? num(row[rateIdx]) : 0;
-        if (!(rate > 0) && netIdx !== -1 && qty) rate = num(row[netIdx]) / qty;
-        let vat = vatPlainIdx !== -1 ? num(row[vatPlainIdx]) : 0;
-        if (vat > 0 && vat < 1) vat = Math.round(vat * 10000) / 100;    // 0.05 (Excel %) -> 5
-        if (vat > 50) vat = 0;                                            // that column held an amount, not a %
-        lines.push({ billSku, desc, qty, rate: Math.round(rate * 1000) / 1000, vat });
-      }
-      if (!lines.length) { hideLoading(); return toast('⚠️ No item rows found under the header.'); }
+      const parsed = parseBillSheet(workbook);
+      if (parsed.error) { hideLoading(); return toast(parsed.error); }
+      const { lines, sciCodes } = parsed;
 
       const skuIndex = buildSkuIndex();
       let bySku = 0, notFound = 0;
@@ -26941,6 +26950,151 @@ function importPurchaseExcel(event) {
     } catch(err) { hideLoading(); toast('❌ Error parsing Excel.'); console.error(err); }
   };
   reader.readAsArrayBuffer(file);
+}
+
+// ==========================================================================
+// OPENING STOCK — one-time upload of the stock you start with (e.g. from the old POS)
+// ==========================================================================
+// Saved as ONE purchase record, number OPENING, marked isRepack + opening, party REPACK_PARTY, total 0
+// (the same idea as a repack): every line's qty goes into stock and its cost into the average cost,
+// but no supplier is owed anything and no money moves. Every line of the sheet is kept: minus stock
+// as it is, cost 0 as 0, and a barcode that isn't in the catalogue keeps the sheet's name and stays
+// red in this window until its barcode is fixed.
+let _openingDraft = null, _openingRec = null, _openingGone = null;
+// The saved record (or the one just written, until the purchases list catches up).
+function openingStockBill() {
+  const b = purchases.find(x => x && x.opening && !x.voided && String(x.id) !== String(_openingGone));
+  if (b && _openingRec && String(b.id) === String(_openingRec.id) && (b.updatedAt || 0) < (_openingRec.updatedAt || 0)) return _openingRec;
+  return b || _openingRec;
+}
+function openOpeningStock() {
+  if (!isAdmin) return toast('❌ Admin login required.');
+  let m = document.getElementById('opening-modal');
+  if (!m) {
+    m = document.createElement('div'); m.className = 'modal-bg'; m.id = 'opening-modal';
+    m.innerHTML = '<div class="modal" style="max-width:980px; width:96vw; max-height:92vh; overflow:auto;"><div id="opening-body"></div></div>';
+    document.body.appendChild(m);
+  }
+  _openingDraft = null;
+  renderOpeningStock();
+  m.classList.add('open');
+}
+function closeOpeningStock() { const m = document.getElementById('opening-modal'); if (m) m.classList.remove('open'); _openingDraft = null; }
+function renderOpeningStock() {
+  const el = document.getElementById('opening-body'); if (!el) return;
+  const b = openingStockBill();
+  const closeBtn = '<button class="btn btn-outline" style="width:auto;" onclick="closeOpeningStock()">Close</button>';
+  if (!b) {
+    el.innerHTML = `<h3>📦 Opening stock (one time)</h3>
+      <div class="modal-sub">Upload the stock list from your old system once, and the POS starts with that stock.<br>
+      Columns: <b>Barcode</b>, <b>Item Description</b>, <b>Qty</b>, <b>Price</b> (cost per piece in KD). Every line is loaded:
+      minus stock as it is, cost 0 as 0, and a barcode that is not in your catalogue is kept under the sheet's name and shown red here so you can fix it.
+      No supplier bill or payment is made.</div>
+      <div style="display:flex; gap:10px; margin-top:14px; flex-wrap:wrap;">
+        <label class="btn" style="width:auto; cursor:pointer;">📤 Upload stock Excel<input type="file" style="display:none;" accept=".xlsx,.xls,.csv" onchange="uploadOpeningStock(event)"></label>${closeBtn}</div>`;
+    return;
+  }
+  const rows = b.rows || [];
+  if (!_openingDraft) _openingDraft = rows.map(r => ({ code: r.unmatched ? (r.sheetCode || '') : (r.sheetCode || (itemDetails[r.item] && itemDetails[r.item].sku) || ''), qty: r.qty }));
+  const pcs = rows.reduce((t, r) => t + (Number(r.qty) || 0), 0);
+  const value = rows.reduce((t, r) => t + (Number(r.amount) || 0), 0);
+  const need = rows.map((r, i) => ({ r, i })).filter(({ r }) => r.unmatched || !(r.qty > 0) || !(r.rate > 0));
+  const red = rows.filter(r => r.unmatched).length, minus = rows.filter(r => !(r.qty > 0)).length, zero = rows.filter(r => !(r.rate > 0)).length;
+  el.innerHTML = `<h3>📦 Opening stock — ${escH(b.num)} · ${escH(formatDate(b.date))}</h3>
+    <div class="modal-sub">${rows.length} lines · ${fmtQty(pcs)} pcs · cost KD ${fmt(value)}<br>
+      <span style="color:var(--rust); font-weight:700;">${red} red (barcode not in catalogue)</span> · ${minus} with 0 or minus stock · ${zero} with cost 0</div>
+    <div style="font-size:0.8rem; color:var(--muted); margin:8px 0;">Type the right barcode or SKU on a red line (add new items in Item Catalog first) and the real stock on a minus line, then press <b>Save changes</b>. Only the lines that need a look are shown.</div>
+    ${need.length ? `<div style="overflow:auto; max-height:55vh;"><table style="width:100%; font-size:0.85rem;"><thead><tr><th>#</th><th>Item</th><th>Barcode / SKU</th><th style="width:90px;">Qty</th><th style="text-align:right;">Cost KD</th></tr></thead><tbody>
+      ${need.map(({ r, i }) => `<tr style="${r.unmatched ? 'background:#fff0ee;' : ''}"><td>${i + 1}</td>
+        <td style="${r.unmatched ? 'color:var(--rust); font-weight:600;' : ''}">${escH(r.unmatched ? (r.sheetName || r.item) : r.item)}</td>
+        <td><input type="text" value="${escH(_openingDraft[i].code)}" placeholder="Barcode / SKU" oninput="_openingDraft[${i}].code=this.value" style="width:160px;"></td>
+        <td><input type="number" step="1" value="${escH(String(_openingDraft[i].qty))}" oninput="_openingDraft[${i}].qty=this.value" style="width:80px;"></td>
+        <td style="text-align:right;">${fmt(r.rate)}</td></tr>`).join('')}
+    </tbody></table></div>` : '<div style="color:var(--sage); font-weight:700; margin:10px 0;">✅ Every line is matched, with stock and cost.</div>'}
+    <div style="display:flex; gap:10px; margin-top:14px; flex-wrap:wrap;">
+      ${need.length ? '<button class="btn" style="width:auto;" onclick="saveOpeningFixes()">💾 Save changes</button>' : ''}
+      <button class="btn btn-outline" style="width:auto;" onclick="exportOpeningStock()">⬇️ Download all lines</button>
+      <button class="btn btn-outline" style="width:auto; color:var(--rust); border-color:var(--rust);" onclick="removeOpeningStock()">🗑 Remove opening stock</button>
+      ${closeBtn}</div>`;
+}
+function uploadOpeningStock(event) {
+  const file = event.target.files[0]; event.target.value = ''; if (!file) return;
+  if (!isAdmin) return toast('❌ Admin login required.');
+  if (openingStockBill()) return toast('⚠️ Opening stock is already loaded. Remove it first to upload again.');
+  showLoading('Reading stock list...');
+  const reader = new FileReader();
+  reader.onload = async e => {
+    let parsed;
+    try { parsed = parseBillSheet(XLSX.read(new Uint8Array(e.target.result), { type: 'array' })); }
+    catch (err) { hideLoading(); console.error(err); return toast('❌ Error reading the Excel.'); }
+    hideLoading();
+    if (parsed.error) return toast(parsed.error);
+    const idx = buildSkuIndex();
+    let found = 0, red = 0, minus = 0, zero = 0, pcs = 0, value = 0;
+    const rows = parsed.lines.map(l => {
+      const billName = l.desc.replace(/\./g, '․');
+      const m = l.billSku ? idx.find(l.billSku, billName) : null;
+      if (m) found++; else red++;
+      if (!(l.qty > 0)) minus++;
+      if (!(l.rate > 0)) zero++;
+      const amount = r3(l.qty * l.rate);
+      pcs += l.qty; value += amount;
+      const row = { item: m || billName || l.billSku, qty: l.qty, rate: l.rate, tax: 0, amount, landedAmount: amount };
+      if (l.billSku) row.sheetCode = l.billSku;
+      if (!m) { row.unmatched = true; row.sheetName = l.desc; }
+      return row;
+    });
+    if (!confirm(`Load opening stock (one time)?\n\n${rows.length} lines · ${fmtQty(pcs)} pcs · cost KD ${fmt(value)}\n✅ ${found} found by barcode/SKU\n🔴 ${red} barcode not in catalogue (kept red, fix them after)\n${minus} with 0 or minus stock · ${zero} with cost 0\n\nNo supplier bill or payment is made.`)) return;
+    const date = kwToday();
+    if (!pmConfirmLocked(date, 'Opening stock')) return;
+    const id = Date.now(); const actor = currentActorTag();
+    const rec = { id, type: 'purchase', num: 'OPENING', date, party: REPACK_PARTY, mobile: '', exRate: 1, currency: 'KWD', note: `Opening stock (${file.name})`, logistics: 0,
+      subtotal: 0, discountVal: 0, discountType: 'amt', discountAmt: 0, payMethod: 'Cash', total: 0, rows, paidAmt: 0, isRepack: true, opening: true,
+      createdAt: id, updatedAt: id, createdByUid: actor.uid, createdByName: actor.name, lastEditedByUid: actor.uid, lastEditedByName: actor.name };
+    showLoading('Saving opening stock...');
+    const ok = await pmWrite({ [`purchases/${id}`]: rec }, `✅ Opening stock loaded: ${rows.length} lines, ${fmtQty(pcs)} pcs.${red ? ` ${red} red lines to fix.` : ''}`);
+    hideLoading();
+    if (ok) { _openingRec = rec; _openingGone = null; invalidateStockCache(); _openingDraft = null; renderOpeningStock(); }
+  };
+  reader.readAsArrayBuffer(file);
+}
+async function saveOpeningFixes() {
+  const b = openingStockBill(); if (!b || !_openingDraft) return;
+  const idx = buildSkuIndex();
+  const rows = (b.rows || []).map(r => Object.assign({}, r));
+  let fixed = 0, changed = 0; const notFound = [];
+  rows.forEach((r, i) => {
+    const d = _openingDraft[i]; if (!d) return;
+    const q = Math.round(parseFloat(d.qty));
+    if (!isNaN(q) && q !== r.qty) { r.qty = q; r.amount = r3(q * r.rate); r.landedAmount = r.amount; changed++; }
+    const code = String(d.code || '').trim();
+    if (r.unmatched && code && code !== String(r.sheetCode || '')) {   // only a barcode typed here
+      const m = idx.find(code, r.sheetName || r.item);
+      if (m) { r.item = m; r.sheetCode = code; delete r.unmatched; fixed++; } else notFound.push(code);
+    }
+  });
+  if (!fixed && !changed) return toast(notFound.length ? `⚠️ ${notFound.length} barcode${notFound.length === 1 ? ' is' : 's are'} not in the catalogue (first: ${notFound[0]}). Add the item or its barcode in Item Catalog first.` : 'ℹ️ Nothing changed.');
+  const actor = currentActorTag();
+  const rec = Object.assign({}, b, { rows, updatedAt: Date.now(), lastEditedByUid: actor.uid, lastEditedByName: actor.name });
+  const ok = await pmWrite({ [`purchases/${b.id}`]: stripUndefined(rec) }, `✅ Opening stock saved: ${fixed} lines matched, ${changed} quantities changed.${notFound.length ? ` ${notFound.length} barcodes still not in the catalogue.` : ''}`);
+  if (ok) { _openingRec = rec; invalidateStockCache(); _openingDraft = null; renderOpeningStock(); }
+}
+function exportOpeningStock() {
+  const b = openingStockBill(); if (!b) return;
+  const data = [['BarCode', 'Item', 'Name on the sheet', 'Qty', 'Price', 'Amount', 'Status']].concat((b.rows || []).map(r => [
+    r.sheetCode || (itemDetails[r.item] && itemDetails[r.item].sku) || '', r.item, r.sheetName || '', r.qty, r.rate, r.amount,
+    r.unmatched ? 'NOT IN CATALOGUE' : (!(r.qty > 0) ? '0 or minus stock' : (!(r.rate > 0) ? 'cost 0' : ''))]));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(data), 'Opening stock');
+  XLSX.writeFile(wb, `Opening_stock_${b.date}.xlsx`);
+}
+function removeOpeningStock() {
+  const b = openingStockBill(); if (!b) return;
+  if (!confirm(`Remove the opening stock (${(b.rows || []).length} lines)? Its stock comes off every item. You can upload it again after.`)) return;
+  writeAudit({ action: 'removeOpeningStock', docType: 'purchase', docId: b.id, num: b.num, before: stripUndefined(b) });
+  dbRef.child(`purchases/${b.id}`).remove().then(() => {
+    _openingGone = b.id; _openingRec = null; invalidateStockCache();
+    toast('🗑 Opening stock removed.'); _openingDraft = null; renderOpeningStock();
+  }).catch(e => toast('❌ Could not remove: ' + (e && e.message || 'check connection')));
 }
 
 // ---- Clean-up for imported product details (same rules as lib/productData.ts on the website) ----
