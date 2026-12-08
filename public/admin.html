@@ -4394,6 +4394,18 @@ var qrcode = function() {
           <button class="btn btn-outline" style="width:auto; padding:8px 16px; font-size:0.85rem;" onclick="scanCatalogForDuplicates()">🔎 Scan Entire Catalog for Duplicates</button>
         </div>
         <input type="text" id="cat-search-input" placeholder="🔍 Search by name, SKU, or category..." oninput="renderCatalogTable()" style="margin-bottom:4px; border-width:2px;">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:6px 0 4px; padding:8px 10px; background:#f3faf5; border:1px solid var(--border); border-radius:8px; font-size:0.82rem;">
+          <strong>🌐 Website:</strong>
+          <select id="cat-web-filter" onchange="renderCatalogTable()" style="width:auto; padding:4px 8px; margin:0;">
+            <option value="all">All items</option>
+            <option value="shown">Shown on website</option>
+            <option value="hidden">Hidden from website</option>
+          </select>
+          <button type="button" class="btn btn-outline" style="width:auto; padding:4px 10px; font-size:0.78rem;" onclick="setWebVisibleForListed(true)" title="Show every item in the list below (after search and filter) on the website">✅ Show all listed</button>
+          <button type="button" class="btn btn-outline" style="width:auto; padding:4px 10px; font-size:0.78rem;" onclick="setWebVisibleForListed(false)" title="Hide every item in the list below (after search and filter) from the website">🚫 Hide all listed</button>
+          <span id="cat-web-summary" style="color:var(--muted);"></span>
+          <div style="flex-basis:100%; color:var(--muted); font-size:0.75rem;">Untick an item to keep it off abeerx.com (shop, search, product page, Google and Instagram feeds). It still sells in the POS. A ticked item shows only when it has a price, stock and a photo. Changes reach the website in about 2 minutes.</div>
+        </div>
         <div id="cat-list-count" style="font-size:0.78rem; color:var(--muted); margin-bottom:8px; text-align:right;"></div>
         <div id="cat-dup-scan-results" style="display:none; margin-bottom:14px; padding:12px; background:#fff7e0; border:1px solid #f0d590; border-radius:8px; font-size:0.85rem; max-height:280px; overflow-y:auto;"></div>
         <div style="max-height:480px; overflow-y:auto; border:1px solid var(--border); border-radius:8px;">
@@ -4407,6 +4419,7 @@ var qrcode = function() {
                 <th class="cat-sort-th" data-catsort="stock" onclick="setCatalogSort('stock')" title="Click to sort, click again to reverse" style="text-align:right; padding:8px 10px; border-bottom:2px solid var(--border); cursor:pointer; user-select:none; white-space:nowrap;">Stock<span class="cat-sort-ind"></span></th>
                 <th class="cat-sort-th" data-catsort="cost" onclick="setCatalogSort('cost')" title="Click to sort, click again to reverse" style="text-align:right; padding:8px 10px; border-bottom:2px solid var(--border); cursor:pointer; user-select:none; white-space:nowrap;">Cost (KD)<span class="cat-sort-ind"></span></th>
                 <th class="cat-sort-th" data-catsort="price" onclick="setCatalogSort('price')" title="Click to sort, click again to reverse" style="text-align:left; padding:8px 10px; border-bottom:2px solid var(--border); cursor:pointer; user-select:none; white-space:nowrap;">Price (KD)<span class="cat-sort-ind"></span></th>
+                <th style="text-align:center; padding:8px 10px; border-bottom:2px solid var(--border); white-space:nowrap;" title="Ticked = shown on abeerx.com">🌐 Website</th>
                 <th style="text-align:left; padding:8px 10px; border-bottom:2px solid var(--border);"></th>
               </tr>
             </thead>
@@ -6926,6 +6939,7 @@ window.addEventListener('blur', function () { if (costRevealActive) setCostBadge
 let labelOffsets = { logo: { x: 0, y: 0 }, name: { x: 0, y: 0 }, barcode: { x: 0, y: 0 }, sku: { x: 0, y: 0 }, price: { x: 0, y: 0 } }; // horizontal & vertical nudge per label element, in px
 let items = []; 
 let itemRates = {}; 
+let webHidden = {}; // settings/webHidden: items kept off the website
 let itemDetails = {};
 let productImages = {}; // abeerx/productImages — keyed by item name, value = image URL
 
@@ -8358,6 +8372,9 @@ function attachPublicListeners() {
         renderBrandingUrlInputs();
         const gsInput = document.getElementById('google-sheet-url');
         if (gsInput && document.activeElement !== gsInput) gsInput.value = appSettings.googleSheetUrl;
+        // Items kept off the website (Item Catalog → "Website" tick box).
+        const wh = v.webHidden || {};
+        if (JSON.stringify(wh) !== JSON.stringify(webHidden)) { webHidden = wh; try { renderCatalogTable(); } catch (e) {} }
         // Pack sizes that share one stock (see PACK SIZES).
         const pg = v.packGroups || {};
         if (JSON.stringify(pg) !== JSON.stringify(packGroupsCfg)) {
@@ -22616,13 +22633,19 @@ function renderCatalogTable() {
             return name.toLowerCase().includes(q) || (d.sku || '').toLowerCase().includes(q) || (d.category || '').toLowerCase().includes(q) || (d.subCategory || '').toLowerCase().includes(q);
         });
     }
+    const wf = (document.getElementById('cat-web-filter') || {}).value || 'all';
+    if (wf === 'shown') list = list.filter(n => !webHidden[n]);
+    else if (wf === 'hidden') list = list.filter(n => !!webHidden[n]);
+    catListedNames = list;
+    const sumEl = document.getElementById('cat-web-summary');
+    if (sumEl) { const nh = items.filter(n => webHidden[n]).length; sumEl.textContent = nh ? `${nh} item${nh === 1 ? '' : 's'} hidden from the website` : 'All items are allowed on the website'; }
     const costs = catalogCostMap(list);
     sortCatalogList(list, costs);
     updateCatalogSortHeads();
 
     if (list.length === 0) {
         const ce = document.getElementById('cat-list-count'); if (ce) ce.textContent = '0 items';
-        body.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:20px; color:var(--muted);">No items match.</td></tr>`;
+        body.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:20px; color:var(--muted);">No items match.</td></tr>`;
         return;
     }
 
@@ -22635,14 +22658,45 @@ function renderCatalogTable() {
         return `<tr style="border-bottom:1px solid var(--border);">
             <td style="padding:7px 10px; width:48px; text-align:center;">${getItemThumbHtml(name, 36)}</td>
             <td style="padding:7px 10px; font-family:'DM Mono',monospace;">${escH(d.sku || '—')}</td>
-            <td style="padding:7px 10px; cursor:pointer;" title="Click to edit everything about this item" onclick="editCatalogItem('${escH(name).replace(/'/g, "\\'")}')">${escH(name)}</td>
+            <td style="padding:7px 10px; cursor:pointer;" title="Click to edit everything about this item" onclick="editCatalogItem('${escH(name).replace(/&#39;/g, "\\&#39;")}')">${escH(name)}</td>
             <td style="padding:7px 10px; color:var(--muted);">${escH(d.category || 'Uncategorized')}${d.subCategory ? ' <span style="opacity:0.7;">› ' + escH(d.subCategory) + '</span>' : ''}</td>
             <td style="padding:7px 10px; text-align:right; font-family:'DM Mono',monospace; ${stk <= 0 ? 'color:var(--rust); font-weight:700;' : ''}">${fmtQty(stk)}</td>
             <td style="padding:7px 10px; text-align:right; font-family:'DM Mono',monospace; color:var(--muted);">${cst > 0 ? cst.toFixed(3) : '—'}</td>
-            <td style="padding:7px 10px;"><input type="number" min="0" step="0.001" value="${itemRates[name] || 0}" style="width:90px; padding:4px 6px;" onchange="updateCatalogItemPrice('${escH(name).replace(/'/g, "\\'")}', this.value)"></td>
-            <td style="padding:7px 10px; text-align:right; white-space:nowrap;"><button type="button" class="btn btn-outline" style="width:auto; padding:3px 8px; font-size:0.75rem; margin-right:6px;" onclick="editCatalogItem('${escH(name).replace(/'/g, "\\'")}')" title="Edit name, SKU, category, details and photo">✏️ Edit</button><button class="del-btn" onclick="deleteCatalogItem('${escH(name).replace(/'/g, "\\'")}')" title="Delete Item">×</button></td>
+            <td style="padding:7px 10px;"><input type="number" min="0" step="0.001" value="${itemRates[name] || 0}" style="width:90px; padding:4px 6px;" onchange="updateCatalogItemPrice('${escH(name).replace(/&#39;/g, "\\&#39;")}', this.value)"></td>
+            <td style="padding:7px 10px; text-align:center;"><input type="checkbox" ${webHidden[name] ? '' : 'checked'} style="width:18px; height:18px; margin:0; cursor:pointer;" title="${webHidden[name] ? 'Hidden from the website. Tick to show it.' : 'Shown on the website. Untick to hide it.'}" onchange="setWebVisible(['${escH(name).replace(/&#39;/g, "\\&#39;")}'], this.checked)"></td>
+            <td style="padding:7px 10px; text-align:right; white-space:nowrap;"><button type="button" class="btn btn-outline" style="width:auto; padding:3px 8px; font-size:0.75rem; margin-right:6px;" onclick="editCatalogItem('${escH(name).replace(/&#39;/g, "\\&#39;")}')" title="Edit name, SKU, category, details and photo">✏️ Edit</button><button class="del-btn" onclick="deleteCatalogItem('${escH(name).replace(/&#39;/g, "\\&#39;")}')" title="Delete Item">×</button></td>
         </tr>`;
     }).join('');
+}
+
+// ---- Website visibility (which items appear on abeerx.com) ----
+// Saved at settings/webHidden as { "<item key>": true }; an item not listed is shown. The website
+// (services/ProductService.ts and lib/catalogBuilder.ts) leaves hidden items out everywhere.
+let catListedNames = [];
+function setWebVisible(names, show) {
+    if (!isAdmin) { toast('❌ Admin login required.'); renderCatalogTable(); return Promise.resolve(false); }
+    const upd = {};
+    names.forEach(n => { if (!!webHidden[n] === show) upd[n] = show ? null : true; });
+    const changed = Object.keys(upd).length;
+    if (!changed) { toast(show ? 'Already shown on the website.' : 'Already hidden from the website.'); return Promise.resolve(false); }
+    return dbRef.child('settings/webHidden').update(upd).then(() => {
+        Object.keys(upd).forEach(n => { if (show) delete webHidden[n]; else webHidden[n] = true; });
+        try { writeAudit({ action: 'webVisibility', docType: 'settings', docId: String(Date.now()), num: changed === 1 ? Object.keys(upd)[0] : `${changed} items`, after: { show, items: Object.keys(upd).slice(0, 50) } }); } catch (e) {}
+        renderCatalogTable();
+        requestWebsiteCatalogRefresh();
+        toast(changed === 1
+            ? (show ? `✅ "${Object.keys(upd)[0]}" will show on the website.` : `🚫 "${Object.keys(upd)[0]}" is now hidden from the website.`)
+            : (show ? `✅ ${changed} items will show on the website.` : `🚫 ${changed} items are now hidden from the website.`));
+        return true;
+    }).catch(e => { console.error(e); toast('❌ Not saved: ' + ((e && e.message) || e)); renderCatalogTable(); return false; });
+}
+function setWebVisibleForListed(show) {
+    const list = catListedNames.slice();
+    if (!list.length) return toast('No items in the list.');
+    const n = list.filter(x => !!webHidden[x] === show).length;
+    if (!n) return toast(show ? 'Every listed item is already shown.' : 'Every listed item is already hidden.');
+    if (!confirm(`${show ? 'Show' : 'Hide'} ${n} item${n === 1 ? '' : 's'} ${show ? 'on' : 'from'} the website?` + (list.length === items.length && !show ? '\n\nThis is EVERY item in the catalog — the website shop would be empty.' : ''))) return;
+    setWebVisible(list, show);
 }
 
 function updateCatalogItemPrice(name, val) {
