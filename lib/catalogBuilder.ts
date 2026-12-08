@@ -149,12 +149,14 @@ export function buildCatalog(
   itemDetails: Record<string, any>,
   itemRates: Record<string, any>,
   photoFiles: string[],
+  webHidden: Record<string, any> = {},
 ) {
   const idx = buildPhotoIndex(photoFiles);
   const rows: any[] = [];
 
   for (const [key, item] of Object.entries(itemDetails)) {
     if (!item || typeof item !== "object") continue;
+    if (webHidden[key]) continue; // switched off for the website in the POS Item Catalog
     const sku = String(item.sku || key);
 
     let basePrice = 0;
@@ -295,17 +297,19 @@ export function buildCatalog(
 export async function rebuildAndPublishCatalog() {
   const started = Date.now();
   const s3 = r2Client();
-  const [itemDetails, itemRates, photoFiles] = await Promise.all([
+  const [itemDetails, itemRates, photoFiles, webHidden] = await Promise.all([
     fetchFirebase("itemDetails"),
     fetchFirebase("itemRates"),
     listProductPhotos(s3),
+    // Optional: if it can't be read, nothing is hidden (never an empty shop because of it).
+    fetchFirebase("settings/webHidden").catch((): Record<string, any> => ({})),
   ]);
 
   const itemCount = Object.keys(itemDetails).length;
   if (itemCount === 0) throw new Error("Firebase returned 0 items — refusing to publish an empty catalog.");
   if (photoFiles.length === 0) throw new Error("R2 photo listing came back empty — refusing to publish a catalog with no photos.");
 
-  const catalog = buildCatalog(itemDetails, itemRates, photoFiles);
+  const catalog = buildCatalog(itemDetails, itemRates, photoFiles, webHidden);
   if (catalog.length === 0) throw new Error("Built 0 products — refusing to publish.");
 
   await s3.send(new PutObjectCommand({
@@ -318,6 +322,7 @@ export async function rebuildAndPublishCatalog() {
 
   return {
     items: itemCount,
+    hiddenFromWebsite: Object.keys(webHidden).filter(k => webHidden[k]).length,
     products: catalog.length,
     productsWithPhotos: catalog.filter(p => p.images.length > 0).length,
     photoFilesOnR2: photoFiles.length,
