@@ -14986,6 +14986,8 @@ function handleSkuInput(inputEl, id, type) {
     }
     // A sticker printed before the item's SKU was changed (✏️ Edit keeps the old SKUs).
     if (!foundName) foundName = Object.keys(itemDetails).find(n => { const o = itemDetails[n] && itemDetails[n].oldSkus; return Array.isArray(o) && o.some(x => String(x || '').trim().toLowerCase() === skuVal); }) || null;
+    // Abeerx: one SKU per item, any number of barcodes (a barcode changes with new packing).
+    if (!foundName) foundName = itemByBarcode(skuVal);
     
     if (foundName) {
         if (type === 'sale' || type === 'quote' || type === 'po') {
@@ -15043,7 +15045,8 @@ function handleSkuInput(inputEl, id, type) {
         qtyEl.select();
 
     } else {
-        toast('⚠️ SKU not found in database.');
+        toast('⚠️ SKU / barcode not found in database.');
+        if (isAdmin && /^[A-Za-z0-9-]{6,}$/.test(inputEl.value.trim())) setTimeout(() => offerAddBarcode(inputEl.value.trim()), 50);
         // Refocus SKU so you can try scanning again immediately
         inputEl.focus();
         inputEl.select();
@@ -16368,7 +16371,9 @@ function riSearch(el, id) {
   const res = [];
   items.forEach(name => {
     const d = itemDetails[name], sku = d && d.sku ? String(d.sku) : '';
-    let score = getMatchScore(q, sku ? name + ' ' + sku : name);
+    const bcs = itemBarcodes(name);
+    let score = getMatchScore(q, (sku ? name + ' ' + sku : name) + (bcs.length ? ' ' + bcs.join(' ') : ''));
+    if (bcs.some(b => b.toLowerCase() === q.trim().toLowerCase())) score += 20000; // exact barcode first
     if (score > 0) {
       if (sku && sku.toLowerCase() === q.trim().toLowerCase()) score += 20000; // exact SKU first
       const stock = getStock(name); if (stock > 0) score += 10000;
@@ -16791,6 +16796,7 @@ function filterPicker() {
       let textToMatch = itemName;
       
       if (pickerMode === 'item' && itemDetails[itemName] && itemDetails[itemName].sku) { textToMatch += ' ' + itemDetails[itemName].sku; }
+        if (pickerMode === 'item') { const bcs = itemBarcodes(itemName); if (bcs.length) textToMatch += ' ' + bcs.join(' '); }
       if (pickerMode === 'party' && btn.dataset.mob) { textToMatch += ' ' + btn.dataset.mob; }
       
       let stock = 0; if (pickerMode === 'item') { stock = getStock(itemName); }
@@ -20187,6 +20193,7 @@ function doQuickSearch() {
   items.forEach(item => { 
       let textToMatch = item;
       if (itemDetails[item] && itemDetails[item].sku) { textToMatch += ' ' + itemDetails[item].sku; }
+        { const bcs = itemBarcodes(item); if (bcs.length) textToMatch += ' ' + bcs.join(' '); }
       
       let score = getMatchScore(q, textToMatch);
       if (score > 0) { 
@@ -22630,7 +22637,7 @@ function renderCatalogTable() {
     if (q) {
         list = list.filter(name => {
             const d = itemDetails[name] || {};
-            return name.toLowerCase().includes(q) || (d.sku || '').toLowerCase().includes(q) || (d.category || '').toLowerCase().includes(q) || (d.subCategory || '').toLowerCase().includes(q);
+            return name.toLowerCase().includes(q) || (d.sku || '').toLowerCase().includes(q) || itemBarcodes(name).some(b => b.toLowerCase().includes(q)) || (d.category || '').toLowerCase().includes(q) || (d.subCategory || '').toLowerCase().includes(q);
         });
     }
     const wf = (document.getElementById('cat-web-filter') || {}).value || 'all';
@@ -22657,14 +22664,14 @@ function renderCatalogTable() {
         const stk = getStock(name), cst = costs[name] || 0;
         return `<tr style="border-bottom:1px solid var(--border);">
             <td style="padding:7px 10px; width:48px; text-align:center;">${getItemThumbHtml(name, 36)}</td>
-            <td style="padding:7px 10px; font-family:'DM Mono',monospace;">${escH(d.sku || '—')}</td>
+            <td style="padding:7px 10px; font-family:'DM Mono',monospace;">${escH(d.sku || '—')}${itemBarcodes(name).length ? `<div style="font-size:0.7rem; color:var(--muted);" title="Barcodes">▮▯ ${itemBarcodes(name).map(escH).join(', ')}</div>` : ''}</td>
             <td style="padding:7px 10px; cursor:pointer;" title="Click to edit everything about this item" onclick="editCatalogItem('${escH(name).replace(/&#39;/g, "\\&#39;")}')">${escH(name)}</td>
             <td style="padding:7px 10px; color:var(--muted);">${escH(d.category || 'Uncategorized')}${d.subCategory ? ' <span style="opacity:0.7;">› ' + escH(d.subCategory) + '</span>' : ''}</td>
             <td style="padding:7px 10px; text-align:right; font-family:'DM Mono',monospace; ${stk <= 0 ? 'color:var(--rust); font-weight:700;' : ''}">${fmtQty(stk)}</td>
             <td style="padding:7px 10px; text-align:right; font-family:'DM Mono',monospace; color:var(--muted);">${cst > 0 ? cst.toFixed(3) : '—'}</td>
             <td style="padding:7px 10px;"><input type="number" min="0" step="0.001" value="${itemRates[name] || 0}" style="width:90px; padding:4px 6px;" onchange="updateCatalogItemPrice('${escH(name).replace(/&#39;/g, "\\&#39;")}', this.value)"></td>
             <td style="padding:7px 10px; text-align:center;"><input type="checkbox" ${webHidden[name] ? '' : 'checked'} style="width:18px; height:18px; margin:0; cursor:pointer;" title="${webHidden[name] ? 'Hidden from the website. Tick to show it.' : 'Shown on the website. Untick to hide it.'}" onchange="setWebVisible(['${escH(name).replace(/&#39;/g, "\\&#39;")}'], this.checked)"></td>
-            <td style="padding:7px 10px; text-align:right; white-space:nowrap;"><button type="button" class="btn btn-outline" style="width:auto; padding:3px 8px; font-size:0.75rem; margin-right:6px;" onclick="editCatalogItem('${escH(name).replace(/&#39;/g, "\\&#39;")}')" title="Edit name, SKU, category, details and photo">✏️ Edit</button><button class="del-btn" onclick="deleteCatalogItem('${escH(name).replace(/&#39;/g, "\\&#39;")}')" title="Delete Item">×</button></td>
+            <td style="padding:7px 10px; text-align:right; white-space:nowrap;"><button type="button" class="btn btn-outline" style="width:auto; padding:3px 8px; font-size:0.75rem; margin-right:6px;" title="Barcodes of this item (the SKU never changes)" onclick="editItemBarcodes(decodeURIComponent('${encodeURIComponent(name)}'))">▮▯ Barcodes</button><button type="button" class="btn btn-outline" style="width:auto; padding:3px 8px; font-size:0.75rem; margin-right:6px;" onclick="editCatalogItem('${escH(name).replace(/&#39;/g, "\\&#39;")}')" title="Edit name, SKU, category, details and photo">✏️ Edit</button><button class="del-btn" onclick="deleteCatalogItem('${escH(name).replace(/&#39;/g, "\\&#39;")}')" title="Delete Item">×</button></td>
         </tr>`;
     }).join('');
 }
@@ -26682,7 +26689,7 @@ function renderBulkAddResults() {
 
     const matches = items.filter(name => {
         const sku = (itemDetails[name] && itemDetails[name].sku) || '';
-        return name.toLowerCase().includes(q) || sku.toLowerCase().includes(q);
+        return name.toLowerCase().includes(q) || sku.toLowerCase().includes(q) || itemBarcodes(name).some(b => b.toLowerCase().includes(q));
     }).sort((a, b) => {
         const stockA = getStock(a) > 0 ? 1 : 0;
         const stockB = getStock(b) > 0 ? 1 : 0;
@@ -26785,15 +26792,18 @@ function normalizeSku(v) {
 function buildSkuIndex() {
   const exact = new Map(), noZeros = new Map();
   items.forEach(name => {
-    const sku = normalizeSku(itemDetails[name] && itemDetails[name].sku);
-    if (!sku) return;
-    if (!exact.has(sku)) exact.set(sku, []);
-    exact.get(sku).push(name);
-    if (/^\d{8,}$/.test(sku)) {
-      const nz = sku.replace(/^0+/, '');
-      if (!noZeros.has(nz)) noZeros.set(nz, []);
-      noZeros.get(nz).push(name);
-    }
+    const d = itemDetails[name] || {};
+    [d.sku].concat(itemBarcodes(name)).forEach(code => {
+      const sku = normalizeSku(code);
+      if (!sku) return;
+      if (!exact.has(sku)) exact.set(sku, []);
+      if (!exact.get(sku).includes(name)) exact.get(sku).push(name);
+      if (/^\d{8,}$/.test(sku)) {
+        const nz = sku.replace(/^0+/, '');
+        if (!noZeros.has(nz)) noZeros.set(nz, []);
+        if (!noZeros.get(nz).includes(name)) noZeros.get(nz).push(name);
+      }
+    });
   });
   return {
     find(code, billName) {
@@ -26987,7 +26997,8 @@ async function applyItemSheetRows(rows, sourceLabel) {
   if (headerRowIdx === -1) { toast('❌ Could not find the header row (SKU / Product Name). Nothing was changed.'); return false; }
 
   const getIdx = (keywords) => headers.findIndex(h => keywords.some(kw => h.includes(kw)));
-  const skuIdx    = getIdx(['sku', 'barcode']);
+  const barcodesIdx = headers.findIndex(h => /^barcodes?\b|other barcodes|extra barcodes/.test(h) && !h.includes('sku'));
+  const skuIdx    = headers.findIndex((h, n) => n !== barcodesIdx && ['sku', 'barcode'].some(kw => h.includes(kw)));
   const itemIdx   = getIdx(['product name', 'item name', 'name', 'item', 'product']);
   const genderIdx = getIdx(['gender']);
   const concIdx   = getIdx(['concentration']);
@@ -27040,6 +27051,12 @@ async function applyItemSheetRows(rows, sourceLabel) {
       topNotes: topNotes, heartNotes: heartNotes, baseNotes: baseNotes, occasion: occasion, origin: origin,
       description: description, descriptionAr: descriptionAr, tester: tester, imageName: originalName + '.jpg'
     };
+    // Barcodes: from the sheet's Barcodes column, else the item keeps the ones it has. Old SKUs are kept too.
+    const sheetBarcodes = barcodesIdx !== -1 ? parseBarcodeList(row[barcodesIdx]) : null;
+    const keepBarcodes = sheetBarcodes !== null ? sheetBarcodes : itemBarcodes(itemKey);
+    const barcodesClean = keepBarcodes.filter(b => b !== String(sku));
+    if (barcodesClean.length) newItemDetails[itemKey].barcodes = barcodesClean;
+    if (itemDetails[itemKey] && Array.isArray(itemDetails[itemKey].oldSkus)) newItemDetails[itemKey].oldSkus = itemDetails[itemKey].oldSkus;
   }
 
   if (newItems.length === 0) { toast('❌ No items found in the sheet. Nothing was changed.'); return false; }
@@ -27631,19 +27648,81 @@ function loadProductImagesFromWebsite() {
 // Item list download in the same columns as "Overwrite Database from Excel", so it can be edited and imported back.
 function exportItemsExcel() {
     if (!isAdmin) return toast('❌ Admin login required.');
-    const head = ['SKU', 'Product Name', 'Brand', 'Sale Price', 'Gender', 'Concentration', 'Size', 'Category', 'Scent Family', 'Main Accord', 'Top Notes', 'Heart Notes', 'Base Notes', 'Occasion', 'Country of Origin', 'Description', 'Description (Arabic)', 'Tester'];
+    const head = ['SKU', 'Barcodes', 'Product Name', 'Brand', 'Sale Price', 'Gender', 'Concentration', 'Size', 'Category', 'Scent Family', 'Main Accord', 'Top Notes', 'Heart Notes', 'Base Notes', 'Occasion', 'Country of Origin', 'Description', 'Description (Arabic)', 'Tester'];
     const t = v => String(v == null ? '' : v).replace(/[․�]/g, '.');
     const rows = items.slice().sort((a, b) => a.localeCompare(b)).map(name => {
         const d = itemDetails[name] || {};
         const price = itemRates[name] !== undefined ? Number(itemRates[name]) : Number(d.price) || 0;
-        return [t(d.sku), t(name), t(d.brand), price, t(d.gender), t(d.concentration), t(d.size), t(d.category), t(d.scentFamily), t(d.mainAccord), t(d.topNotes), t(d.heartNotes), t(d.baseNotes), t(d.occasion), t(d.origin), t(d.description), t(d.descriptionAr), d.tester ? 'Yes' : 'No'];
+        return [t(d.sku), itemBarcodes(name).join(', '), t(name), t(d.brand), price, t(d.gender), t(d.concentration), t(d.size), t(d.category), t(d.scentFamily), t(d.mainAccord), t(d.topNotes), t(d.heartNotes), t(d.baseNotes), t(d.occasion), t(d.origin), t(d.description), t(d.descriptionAr), d.tester ? 'Yes' : 'No'];
     });
     const ws = XLSX.utils.aoa_to_sheet([head].concat(rows));
     rows.forEach((r, i) => { const c = ws[XLSX.utils.encode_cell({ r: i + 1, c: 0 })]; if (c) { c.t = 's'; c.v = r[0]; } }); // SKUs stay text
-    ws['!cols'] = [16, 44, 18, 10, 8, 8, 10, 12, 18, 18, 30, 30, 30, 16, 12, 60, 60, 8].map(w => ({ wch: w }));
+    ws['!cols'] = [16, 24, 44, 18, 10, 8, 8, 10, 12, 18, 18, 30, 30, 30, 16, 12, 60, 60, 8].map(w => ({ wch: w }));
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Items');
     XLSX.writeFile(wb, `ABEERX_Items_${kwToday()}.xlsx`);
     toast(`✅ ${rows.length} items downloaded.`);
+}
+
+
+// ==========================================================================
+// BARCODES (Abeerx, 8 Dec 2026): an item has ONE permanent SKU and any number of barcodes,
+// because the barcode changes when the brand changes its packing. Saved as
+// itemDetails[item].barcodes = ['3349668…', …]. Scanning, searching and the supplier bill
+// import find the item by its SKU or by any of its barcodes; the bill row always shows the SKU.
+// ==========================================================================
+function parseBarcodeList(v) {
+    return [...new Set(String(v == null ? '' : v).split(/[\s,;|\/]+/).map(x => x.trim()).filter(x => /^[A-Za-z0-9-]{3,40}$/.test(x)))];
+}
+function itemBarcodes(name) {
+    const d = itemDetails[name];
+    const b = d && d.barcodes;
+    if (!b) return [];
+    return (Array.isArray(b) ? b : Object.values(b)).map(x => String(x || '').trim()).filter(Boolean);
+}
+function itemByBarcode(code) {
+    const c = String(code || '').trim().toLowerCase();
+    if (!c) return null;
+    const nz = /^\d{8,}$/.test(c) ? c.replace(/^0+/, '') : null;
+    return Object.keys(itemDetails).find(n => itemBarcodes(n).some(b => { const x = b.toLowerCase(); return x === c || (nz && /^\d{8,}$/.test(x) && x.replace(/^0+/, '') === nz); })) || null;
+}
+// Who already uses this code (as SKU or barcode), other than `except`.
+function barcodeOwner(code, except) {
+    const c = String(code || '').trim().toLowerCase();
+    return Object.keys(itemDetails).find(n => n !== except && itemDetails[n] && (String(itemDetails[n].sku || '').trim().toLowerCase() === c || itemBarcodes(n).some(b => b.toLowerCase() === c))) || null;
+}
+function saveItemBarcodes(name, list) {
+    const d = itemDetails[name] || {};
+    const clean = parseBarcodeList(list.join(' ')).filter(b => b !== String(d.sku || ''));
+    const clash = clean.map(b => [b, barcodeOwner(b, name)]).filter(x => x[1]);
+    if (clash.length && !confirm('These codes are already used by another item:\n\n' + clash.map(([b, n]) => `${b} → ${n}`).join('\n') + '\n\nSave them on "' + name + '" anyway? (A scan finds the first item that has the code.)')) return Promise.resolve(false);
+    return dbRef.child(`itemDetails/${name}/barcodes`).set(clean.length ? clean : null).then(() => {
+        if (itemDetails[name]) { if (clean.length) itemDetails[name].barcodes = clean; else delete itemDetails[name].barcodes; }
+        writeAudit({ action: 'itemBarcodes', item: name, barcodes: clean });
+        toast(`✅ ${name}: ${clean.length} barcode${clean.length === 1 ? '' : 's'} saved.`);
+        if (currentTab === 'catalog') renderCatalogTable();
+        return true;
+    }).catch(e => { console.error(e); toast('❌ Could not save the barcodes.'); return false; });
+}
+function editItemBarcodes(name) {
+    if (!isAdmin) return toast('❌ Admin login required.');
+    if (!itemDetails[name]) return toast('❌ Item not found.');
+    const cur = itemBarcodes(name);
+    const ans = prompt(`Barcodes for "${name}"\nSKU ${itemDetails[name].sku || '—'} stays the same.\n\nType or scan every barcode of this item, separated by commas or spaces (leave empty to remove all):`, cur.join(', '));
+    if (ans === null) return;
+    saveItemBarcodes(name, parseBarcodeList(ans));
+}
+// A scan that matches nothing: let Admin put the new barcode on the item it belongs to.
+function offerAddBarcode(code) {
+    if (!confirm(`Barcode ${code} is not on any item.\n\nIs it a new packing of an item you already have? Press OK to add it to that item.`)) return;
+    const q = prompt(`Add barcode ${code} to which item?\nType the item's SKU or its exact name:`);
+    if (!q || !q.trim()) return;
+    const k = q.trim().toLowerCase();
+    const name = Object.keys(itemDetails).find(n => String((itemDetails[n] || {}).sku || '').trim().toLowerCase() === k)
+        || items.find(n => n.toLowerCase() === k)
+        || items.find(n => n.toLowerCase().replace(/[․�]/g, '.') === k);
+    if (!name) return toast('❌ No item with that SKU or name.');
+    if (!confirm(`Add barcode ${code} to "${name}" (SKU ${itemDetails[name].sku || '—'})?`)) return;
+    saveItemBarcodes(name, itemBarcodes(name).concat([code])).then(ok => { if (ok) toast(`✅ Barcode ${code} added to ${name}. Scan it again.`); });
 }
 
 </script>
