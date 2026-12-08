@@ -11013,7 +11013,14 @@ async function saveTransactionInner(type, postAction = null) {
   
   if(!isSale && !isQuote && !isAdmin) return toast('❌ Admin login required for purchases.');
 
-  const rows = getRowData(type).filter(r => r.qty > 0 && r.rate > 0);
+  // Purchases may have a 0 cost line (free goods, opening stock); a line with 0 or minus qty is
+  // not dropped quietly: the bill waits until it is fixed or deleted.
+  const allRows = getRowData(type);
+  if (type === 'purchase') {
+    const badQty = allRows.filter(r => !(r.qty > 0));
+    if (badQty.length) return toast(`⚠️ ${badQty.length} line${badQty.length === 1 ? ' has' : 's have'} 0 or minus Qty (first: ${badQty[0].item}). Type the real stock or delete the line, then Save.`);
+  }
+  const rows = allRows.filter(r => r.qty > 0 && (type === 'purchase' ? r.rate >= 0 : r.rate > 0));
   if (!rows.length) return toast('⚠️ Add at least one valid row with Qty and Rate.');
 
   const prefix = isQuote ? 'quote' : (isSale ? 'sale' : 'pur'); 
@@ -15005,7 +15012,12 @@ function handleSkuInput(inputEl, id, type) {
         }
 
         const row = document.getElementById(id);
-        row.querySelector('.item-name').value = foundName;
+        const nameEl = row.querySelector('.item-name');
+        // A line that already had an item (e.g. a red line from a bill import): only swap the item,
+        // keep its Qty as it is.
+        const keepQty = !!nameEl.value.trim();
+        nameEl.value = foundName;
+        if (nameEl.getAttribute('title') === 'Unmatched Item - Please Verify') { nameEl.removeAttribute('style'); nameEl.removeAttribute('title'); }
         updateRowThumb(row, foundName); // update thumbnail icon
         inputEl.value = itemDetails[foundName].sku; 
         
@@ -15037,7 +15049,7 @@ function handleSkuInput(inputEl, id, type) {
         }
         
         let qtyEl = row.querySelector('.r-qty');
-        qtyEl.value = (parseInt(qtyEl.value || 0) + 1).toString();
+        if (!keepQty) qtyEl.value = (parseInt(qtyEl.value || 0) + 1).toString();
         calcRow(id, type); 
         
         // Auto-move to Qty tab and highlight it
@@ -26884,7 +26896,7 @@ function importPurchaseExcel(event) {
         const billSku = cleanCode(rawCode);
         const desc = itemIdx !== -1 ? String(row[itemIdx] ?? '').replace(/\s+/g, ' ').trim() : '';
         const qty = Math.round(num(row[qtyIdx]));
-        if (!(qty > 0)) {
+        if (!billSku && !qty) {
           // A wrapped description line ("100ML TESTER") belongs to the item above it.
           if (!billSku && desc && lines.length && !FOOTER.test(desc) && !row.some((c, n) => n !== itemIdx && String(c ?? '').trim())) {
             lines[lines.length - 1].desc += ' ' + desc;
@@ -26894,7 +26906,7 @@ function importPurchaseExcel(event) {
         if (!billSku && (!desc || FOOTER.test(desc))) continue;          // totals rows
         if (/e\+/i.test(rawCode)) sciCodes++;
         let rate = rateIdx !== -1 ? num(row[rateIdx]) : 0;
-        if (!(rate > 0) && netIdx !== -1) rate = num(row[netIdx]) / qty;
+        if (!(rate > 0) && netIdx !== -1 && qty) rate = num(row[netIdx]) / qty;
         let vat = vatPlainIdx !== -1 ? num(row[vatPlainIdx]) : 0;
         if (vat > 0 && vat < 1) vat = Math.round(vat * 10000) / 100;    // 0.05 (Excel %) -> 5
         if (vat > 50) vat = 0;                                            // that column held an amount, not a %
