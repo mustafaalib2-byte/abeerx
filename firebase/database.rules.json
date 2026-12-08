@@ -1,0 +1,278 @@
+{
+  "rules": {
+    "abeerx": {
+      "invoices": {
+        ".read": true,
+        ".write": "auth != null",
+        "$invoiceId": {
+          "priceMode": {
+            ".validate": "newData.val() === 'retail' || (auth != null && auth.token.email === 'mustafaalib2@gmail.com')"
+          },
+          "wholesaleDiscPct": {
+            ".validate": "newData.val() === 0 || (auth != null && auth.token.email === 'mustafaalib2@gmail.com')"
+          }
+        },
+        ".indexOn": [
+          "_u"
+        ]
+      },
+      "quotations": {
+        ".read": true,
+        ".write": "auth != null",
+        "$quoteId": {
+          "priceMode": {
+            ".validate": "newData.val() === 'retail' || (auth != null && auth.token.email === 'mustafaalib2@gmail.com')"
+          },
+          "wholesaleDiscPct": {
+            ".validate": "newData.val() === 0 || (auth != null && auth.token.email === 'mustafaalib2@gmail.com')"
+          }
+        },
+        ".indexOn": [
+          "_u"
+        ]
+      },
+      "items": {
+        ".read": true,
+        ".write": "auth != null"
+      },
+      "itemRates": {
+        ".read": true,
+        ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'"
+      },
+      "partiesList": {
+        ".read": true,
+        ".write": "auth != null"
+      },
+      "itemDetails": {
+        ".read": true,
+        ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
+        ".indexOn": [
+          "_u"
+        ]
+      },
+      "liveStock": {
+        ".read": true,
+        ".write": "auth != null"
+      },
+      "webOrders": {
+        ".read": true,
+        ".write": "auth != null",
+        "$orderId": {
+          ".write": "auth != null || !data.exists()",
+          ".validate": "auth != null || (newData.hasChildren(['id', 'orderNum', 'customer', 'items', 'total']) && newData.child('total').isNumber() && newData.child('total').val() >= 0)",
+          "status": {
+            ".write": "data.exists() && auth != null"
+          }
+        },
+        ".indexOn": [
+          "_u"
+        ]
+      },
+      "purchases": {
+        ".read": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
+        ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
+        ".indexOn": [
+          "_u"
+        ]
+      },
+      "purchaseOrders": {
+        ".read": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
+        ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
+        ".indexOn": [
+          "_u"
+        ]
+      },
+      "expenses": {
+        ".read": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
+        ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
+        ".indexOn": [
+          "_u"
+        ]
+      },
+      "payments": {
+        ".read": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
+        ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
+        ".indexOn": [
+          "_u"
+        ]
+      },
+      "settings": {
+        ".read": true,
+        ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'"
+      },
+      "labelTemplates": {
+        ".read": true,
+        ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'"
+      },
+      "expenseCats": {
+        ".read": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
+        ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'"
+      },
+      "staffAccounts": {
+        ".read": true,
+        "$staffUid": {
+          ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'"
+        }
+      },
+      "staffDesignations": {
+        ".read": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
+        ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'"
+      },
+      "tasks": {
+        ".read": "auth != null",
+        ".write": "auth != null",
+        ".indexOn": [
+          "at"
+        ]
+      },
+      "categories": {
+        ".read": true,
+        ".write": true
+      },
+      "orders": {
+        ".read": false,
+        ".write": true
+      },
+      "inquiries": {
+        ".read": true,
+        ".write": true
+      },
+      "productImages": {
+        ".read": true,
+        ".write": true
+      },
+      "webImageVerified": {
+        ".read": true,
+        ".write": "auth != null"
+      },
+      "discounts": {
+        ".read": true,
+        ".write": true
+      },
+      "content": {
+        ".read": true,
+        ".write": "auth != null"
+      },
+      "coupons": {
+        ".read": true,
+        ".write": "auth != null"
+      },
+      "appSettings": {
+        ".read": true,
+        ".write": "auth != null || true"
+      },
+      "orderFeedback": {
+        ".read": true,
+        ".write": true
+      },
+      "moneyMoves": {
+        ".read": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
+        ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
+        ".indexOn": [
+          "_u"
+        ]
+      },
+      "partnerSettings": {
+        ".read": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
+        ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'"
+      },
+      "partnerQuarters": {
+        ".read": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
+        ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'"
+      },
+      "reviewResolutions": {
+        ".read": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
+        ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'"
+      },
+      "staffSecrets": {
+        ".read": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
+        ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'"
+      },
+      "driverSecrets": {
+        ".read": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
+        ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'"
+      },
+      "adminPin": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'"
+      },
+      "historyClose": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'"
+      },
+      "partyDues": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'"
+      },
+      "auditLog": {
+        ".read": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
+        ".write": "auth != null"
+      },
+      "counters": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      },
+      "cacheDeletes": {
+        ".read": "auth != null",
+        ".write": "auth != null",
+        "$coll": {
+          ".indexOn": [
+            ".value"
+          ]
+        }
+      },
+      "stockRequests": {
+        ".read": "auth != null",
+        ".write": "auth != null",
+        ".indexOn": [
+          "at"
+        ]
+      },
+      "webOrderConfirm": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      },
+      "driverAccounts": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'"
+      },
+      "driverHold": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      },
+      "driverLive": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      },
+      "trackLive": {
+        ".read": "auth != null",
+        ".write": "auth != null",
+        ".indexOn": [
+          "at"
+        ]
+      },
+      "deliveries": {
+        ".read": "auth != null",
+        ".write": "auth != null",
+        "$uid": {
+          ".indexOn": [
+            "at"
+          ]
+        }
+      },
+      "driverHandovers": {
+        ".read": "auth != null",
+        ".write": "auth != null",
+        "$uid": {
+          ".indexOn": [
+            "at"
+          ]
+        }
+      },
+      "$other": {
+        ".read": false,
+        ".write": false
+      }
+    }
+  }
+}
