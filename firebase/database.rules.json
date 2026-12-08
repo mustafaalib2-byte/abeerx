@@ -230,7 +230,13 @@
       },
       "webOrderConfirm": {
         ".read": "auth != null",
-        ".write": "auth != null"
+        ".write": "auth != null",
+        "$orderKey": {
+          "$key": {
+            ".write": "auth != null || (!data.exists() && newData.child('s').val() === 'new' && root.child('abeerx/webOrders').child($orderKey).exists()) || (data.exists() && (newData.child('s').val() === 'confirmed' || newData.child('s').val() === 'change'))",
+            ".validate": "newData.hasChildren(['s', 'at']) && (newData.child('note').val() == null || newData.child('note').isString() && newData.child('note').val().length <= 500)"
+          }
+        }
       },
       "driverAccounts": {
         ".read": "auth != null",

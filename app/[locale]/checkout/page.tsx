@@ -182,8 +182,21 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
         })),
       };
 
+      // A secret key for the "tap to confirm" link the POS sends on WhatsApp
+      // (abeerx/webOrderConfirm/<order key>/<secret key>; the confirm page saves the answer there).
+      const makeConfirmKey = () => {
+        const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+        const bytes = new Uint8Array(24);
+        crypto.getRandomValues(bytes);
+        return Array.from(bytes, b => chars[b % chars.length]).join('');
+      };
+      const saveConfirmKey = () => orderRef.key
+        ? set(ref(db, `abeerx/webOrderConfirm/${orderRef.key}/${makeConfirmKey()}`), { s: 'new', at: Date.now() }).catch(err => console.warn('confirm key not saved', err))
+        : Promise.resolve();
+
       if (paymentMethod === 'Cash on Delivery') {
         await set(orderRef, posOrder);
+        await saveConfirmKey();
         saveLastOrder(summary);
         clearCart();
         window.location.href = `/${locale}/checkout/success?order=${encodeURIComponent(orderNum)}`;
@@ -196,6 +209,7 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
 
         // Mocking success for now
         await set(orderRef, posOrder);
+        await saveConfirmKey();
         saveLastOrder(summary);
         clearCart();
         window.location.href = `/${locale}/checkout/success?order=${encodeURIComponent(orderNum)}`;

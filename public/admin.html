@@ -2989,7 +2989,7 @@ var qrcode = function() {
     <button id="nav-ledger" class="nav-btn" onclick="showTab('ledger',this)" style="display:none;">📋 Master Ledger</button>
     <button id="nav-stock" class="nav-btn" onclick="showTab('stock',this)" style="display:none;">📦 Inventory & Profit</button>
     <button id="nav-reports" class="nav-btn" onclick="showTab('reports',this)" style="display:none;">📊 Business Reports</button>
-    <button id="nav-staff" class="nav-btn" onclick="showTab('staff',this)" style="display:none;">🧑‍🍳 Staff Tasks <span class="web-badge" id="staff-task-badge" style="display:none;">0</span></button>
+    <button id="nav-staff" class="nav-btn" onclick="showTab('staff',this)" style="display:none;">👥 Staff Tasks <span class="web-badge" id="staff-task-badge" style="display:none;">0</span></button>
     <button id="nav-barcode" class="nav-btn" onclick="showTab('barcode',this)" style="display:none;">🏷️ Barcode & Labels</button>
     <button id="nav-catalog" class="nav-btn" onclick="showTab('catalog',this)" style="display:none;">📚 Item Catalog</button>
     <button id="nav-items" class="nav-btn" onclick="showTab('items',this)" style="display:none;">⚙️ Data & Settings</button>
@@ -4227,7 +4227,7 @@ var qrcode = function() {
           <button class="btn btn-outline" style="margin-left: 15px;" onclick="printScreen()">🖨️ Print View</button>
           <button class="btn btn-outline admin-only" style="margin-left: 8px;" onclick="openPackModal()" title="Pack sizes of the same product that share one stock">📦 Pack sizes</button>
           <button class="btn btn-outline admin-only" style="margin-left: 8px;" onclick="openShopUseModal()" title="Take stock you opened for the shop's own use (e.g. ink for the printer) out of stock and book its cost">🧪 Used in shop</button>
-          <button class="btn btn-outline admin-only" style="margin-left: 8px;" onclick="openMixModal()" title="Mix two or more items (e.g. two oils) into a new item: stock and cost move into the mix">🥣 Mix items</button>
+          <button class="btn btn-outline admin-only" style="margin-left: 8px;" onclick="openMixModal()" title="Mix two or more items (e.g. two oils) into a new item: stock and cost move into the mix">⚗️ Mix items</button>
         </div>
       </div>
       <div id="pack-summary" class="card" style="display:none;"></div>
@@ -4552,7 +4552,7 @@ var qrcode = function() {
 
 
 
-    <div id="panel-items" class="panel">
+        <div id="panel-items" class="panel">
       
       <div class="card" style="border-left: 5px solid #ff9800;">
         <div class="card-title">🖼️ Branding Images (Logo & Stamps)</div>
@@ -4578,6 +4578,33 @@ var qrcode = function() {
            <div style="flex:1; text-align:center;"><img id="preview-logo" src="" style="max-height:80px; display:none; border:1px solid var(--border); padding:5px; margin:0 auto;"></div>
            <div style="flex:1; text-align:center;"><img id="preview-stamp" src="" style="max-height:80px; display:none; border:1px solid var(--border); padding:5px; margin:0 auto;"></div>
            <div style="flex:1; text-align:center;"><img id="preview-seal" src="" style="max-height:80px; display:none; border:1px solid var(--border); padding:5px; margin:0 auto;"></div>
+        </div>
+        <div style="height:15px;"></div>
+        <div style="display:flex; gap:15px; flex-wrap:wrap;">
+          <div style="flex:1; min-width:220px;">
+            <div style="text-align:center; margin-bottom:8px;"><img id="brand-preview-logo" src="" style="max-height:70px; border:1px solid var(--border); padding:5px;"></div>
+            <label style="font-size:0.78rem;">Logo URL</label>
+            <div style="display:flex; gap:6px;">
+              <input type="text" id="brand-url-logo" placeholder="https://..." style="flex:1; font-size:0.78rem;">
+              <button class="btn btn-outline" style="width:auto; padding:8px 12px;" onclick="saveBrandingUrl('logo')">💾</button>
+            </div>
+          </div>
+          <div style="flex:1; min-width:220px;">
+            <div style="text-align:center; margin-bottom:8px;"><img id="brand-preview-stamp" src="" style="max-height:70px; border:1px solid var(--border); padding:5px;"></div>
+            <label style="font-size:0.78rem;">PAID Stamp URL</label>
+            <div style="display:flex; gap:6px;">
+              <input type="text" id="brand-url-stamp" placeholder="https://..." style="flex:1; font-size:0.78rem;">
+              <button class="btn btn-outline" style="width:auto; padding:8px 12px;" onclick="saveBrandingUrl('stamp')">💾</button>
+            </div>
+          </div>
+          <div style="flex:1; min-width:220px;">
+            <div style="text-align:center; margin-bottom:8px;"><img id="brand-preview-seal" src="" style="max-height:70px; border:1px solid var(--border); padding:5px;"></div>
+            <label style="font-size:0.78rem;">Credit Seal URL</label>
+            <div style="display:flex; gap:6px;">
+              <input type="text" id="brand-url-seal" placeholder="https://..." style="flex:1; font-size:0.78rem;">
+              <button class="btn btn-outline" style="width:auto; padding:8px 12px;" onclick="saveBrandingUrl('seal')">💾</button>
+            </div>
+          </div>
         </div>
         <div style="height:15px;"></div>
         <div style="display:flex; gap:15px; flex-wrap:wrap;">
@@ -4638,6 +4665,7 @@ var qrcode = function() {
           <strong>Format Required:</strong> SKU | Product Name | Brand | Sale Price | Gender | Concentration | Size | Category | Scent Family | Main Accord | Top Notes | Heart Notes | Base Notes | Occasion | Country of Origin | Description | Description (Arabic) | Tester.<br>
           <em>🚀 Auto-Image Link Active: Image filenames will exactly match your Item Name.</em>
         </p>
+        <button type="button" class="btn btn-outline" style="width:100%; margin-bottom:10px; border-color:var(--sage); color:var(--sage);" onclick="exportItemsExcel()">⬇️ Download item list (Excel): every item with all its details, in the same columns</button>
         <button type="button" class="btn btn-outline" style="width:100%; margin-bottom:10px; border-color:var(--sage); color:var(--sage);" onclick="exportItemsExcel()">⬇️ Download item list (Excel): every item with all its details, in the same columns</button>
         <label class="btn btn-outline" style="cursor:pointer; width: 100%; border-color:var(--brand-pink); color:var(--brand-pink);">
           📁 Choose Excel File to Overwrite Database
@@ -5221,7 +5249,7 @@ var qrcode = function() {
 </div>
 <div class="modal-bg" id="mix-modal">
   <div class="modal pm-modal">
-    <h3>🥣 Mix items</h3>
+    <h3>⚗️ Mix items</h3>
     <div class="modal-sub">Mix two or more items (e.g. two perfume oils) into one item you sell. What you use comes off their stock, the mix goes into stock, and its cost is the cost of what went in. No money moves.</div>
     <div class="field"><label>Date</label><input type="date" id="mx-date" onchange="mixPreview()"></div>
     <div class="field"><label>What you put in</label>
@@ -5321,6 +5349,9 @@ var qrcode = function() {
 // 0. GLOBAL ARABIC TRANSLATION DICTIONARY
 // ==========================================
 const arDict = {
+    "Perfume": "عطر", "Eau de Parfum": "أو دو بارفان", "Eau de Toilette": "أو دو تواليت", "Parfum": "بارفان", "Tester": "تستر",
+    "Oud": "عود", "Musk": "مسك", "Amber": "عنبر", "Rose": "ورد", "Bakhoor": "بخور", "Oil": "زيت", "Gift Set": "طقم هدية",
+    "Men": "رجالي", "Women": "نسائي", "Unisex": "للجنسين", "Body Mist": "معطر جسم", "Hair Mist": "معطر شعر", "Intense": "إنتنس",
     "Cake": "كيك",
     "Chocolate Cake": "كيك الشوكولاتة",
     "Vanilla Cake": "كيك الفانيليا",
@@ -7447,7 +7478,7 @@ function getItemThumbHtml(name, size = 28, extraClass = '') {
     if (url && typeof url === 'string') {
         return `<img class="${cls} ${extraClass} smart-lazy-image" data-src="${escH(url)}" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="" style="width:${size}px; height:${size}px;" onerror="this.onerror=null; this.style.display='none'; this.nextElementSibling && (this.nextElementSibling.style.display='inline-flex');">`;
     }
-    return `<span class="item-thumb-placeholder ${extraClass}" style="width:${size}px;height:${size}px;" title="No image">🍞</span>`;
+    return `<span class="item-thumb-placeholder ${extraClass}" style="width:${size}px;height:${size}px;" title="No image">🧴</span>`;
 }
 
 // Update the thumbnail inside a transaction row after an item is picked.
@@ -8682,7 +8713,7 @@ function selectLoginUser(email, name) {
   
   const display = document.getElementById('selected-user-display');
   // If it's the Admin, the "switch user" button says "Staff Login". If it's staff, it says "Switch User".
-  const backText = email === 'mustafaalib2@gmail.com' ? '🧑‍🍳 Switch to Staff Login' : '← Switch User';
+  const backText = email === 'mustafaalib2@gmail.com' ? '👤 Switch to Staff Login' : '← Switch User';
   
   display.innerHTML = `Logging in as: ${name} <br><a href="#" onclick="resetLoginSelection()" style="font-size:0.85rem; color:var(--muted); text-decoration:underline; display:inline-block; margin-top:8px;">${backText}</a>`;
   display.style.display = 'block';
@@ -9690,7 +9721,7 @@ function sendRestockWhatsApp(item, phone) {
         `Order: ${url}`
     ];
     const ar = [
-        `*ذا بيكرز*: *${name}* متوفر من جديد!`,
+        `*عبير إكس*: *${name}* متوفر من جديد!`,
         `اطلب: ${url}`
     ];
     const text = (p.lang === 'ar' ? ar : en).join('\n');
@@ -9718,7 +9749,7 @@ const FU_MSG_DEFAULT = {
     'Order: {link}'
   ].join('\n'),
   ar: [
-    'مرحباً {name}، اشتقنا لك في *ذا بيكرز*!',
+    'مرحباً {name}، اشتقنا لك في *عبير إكس*!',
     'تحتاج *{item}*؟ راسلنا هنا.',
     'اطلب: {link}'
   ].join('\n')
@@ -10021,8 +10052,7 @@ function renderWebOrders() {
         ` : isPending ? `
           <div style="display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap;">
             <button class="btn btn-outline" style="color:var(--rust); border-color:var(--rust);" onclick="cancelWebOrder(${order.id})">❌ Decline</button>
-            <button class="btn btn-outline" onclick="quickAssignOrderTask(${order.id})">🧑‍🍳 Assign to Staff</button>
-                <button class="btn btn-outline" style="color:var(--rust); border-color:var(--rust);" onclick="deleteWebOrder('${order.__key}')">🗑️ Delete</button>
+            <button class="btn btn-outline" onclick="quickAssignOrderTask(${order.id})">👤 Assign to Staff</button>
             ${webRemindButtonHtml(order)}
             ${waConfirmButton(order)}
             ${staffConfirmButton(order)}
@@ -10031,8 +10061,7 @@ function renderWebOrders() {
           </div>
         ` : `
           <div style="display:flex; gap:10px; justify-content:flex-end;">
-            <button class="btn btn-outline" onclick="quickAssignOrderTask(${order.id})">🧑‍🍳 Assign to Staff</button>
-                <button class="btn btn-outline" style="color:var(--rust); border-color:var(--rust);" onclick="deleteWebOrder('${order.__key}')">🗑️ Delete</button>
+            <button class="btn btn-outline" onclick="quickAssignOrderTask(${order.id})">👤 Assign to Staff</button>
             ${madeInvoice ? '' : `<button class="btn btn-sage" onclick="acceptAndInvoiceWebOrder(${order.id})">📥 Make Invoice</button>`}
           </div>
         `}
@@ -10080,7 +10109,7 @@ function acceptAndInvoiceWebOrder(orderId) {
   // sense (only for web+COD orders; never for web+KNET, since that's already paid).
   document.getElementById('sale-is-web-order').value = '1';
   document.getElementById('sale-web-order-paymethod').value = pm;
-  document.getElementById('sale-web-order-live-location').value = order.liveLocationUrl || order.livelocationurl || (c.liveLocationUrl || c.googleMapsUrl || '');
+  document.getElementById('sale-web-order-live-location').value = order.liveLocationUrl || order.livelocationurl || (c.liveLocationUrl || c.googleMapsUrl || c.locationUrl || '');
   document.getElementById('sale-web-order-id').value = order.id;
 
   document.getElementById('sale-rows').innerHTML = '';
@@ -11076,7 +11105,7 @@ async function saveTransactionInner(type, postAction = null) {
   const isEdit = !!editingId[type]; const finalId = isEdit ? editingId[type] : Date.now();
   const sourceArr = isQuote ? quotations : (isSale ? invoices : purchases);
   const existingBill = isEdit ? sourceArr.find(b => b.id === finalId) : null;
-  if (!isQuote && existingBill && existingBill.isRepack) return toast(existingBill.shopUse ? '❌ A "Used in shop" entry cannot be edited here. Undo it in Stock → 🧪 Used in shop.' : existingBill.mix ? '❌ A mix cannot be edited here. Undo it in Stock → 🥣 Mix items and save it again.' : '❌ A repack cannot be edited here. Make a new repack to correct it.');
+  if (!isQuote && existingBill && existingBill.isRepack) return toast(existingBill.shopUse ? '❌ A "Used in shop" entry cannot be edited here. Undo it in Stock → 🧪 Used in shop.' : existingBill.mix ? '❌ A mix cannot be edited here. Undo it in Stock → ⚗️ Mix items and save it again.' : '❌ A repack cannot be edited here. Make a new repack to correct it.');
   // Closed quarters: changing a sale/purchase dated inside one needs a reason (Admin only; staff bill today only).
   if (!isQuote && isAdmin) {
       if (existingBill && !pmConfirmLocked(existingBill.date, existingBill.num || 'This bill')) return;
@@ -14243,7 +14272,7 @@ function renderAuditLog() {
   db.ref('abeerx/auditLog').orderByKey().limitToLast(150).once('value').then(s => {
     const rows = Object.values(s.val() || {}).sort((a, b) => (b.at || 0) - (a.at || 0));
     if (!rows.length) { box.innerHTML = 'No audit entries yet. Voids, invoice/purchase/expense edits and data fixes will appear here.'; return; }
-    const label = { 'customer-split': '👥 Split customers', 'customer-split-undo': '↩️ Split undone', void: '🚫 Voided', edit: '✏️ Edited', 'data-fix-delete': '🗑 Deleted orphan', 'data-fix-renumber-expenses': '🔢 Renumbered expenses', 'data-fix-remove-admin-pin': '🔐 Removed old PIN', 'data-fix-remove-numbered-walkins': '🧹 Cleaned customer list', 'data-fix-invoice-paid': '🧾 Amount Paid fixed', 'data-fix-weborders-cancelled': '🌐 Web orders cancelled', 'data-fix-rounding': '🧮 Bills rounded', 'data-fix-item-spellings': '🔤 Item spellings merged', packGroup: '📦 Pack sizes', shopUseUndo: '↩️ Used in shop undone', mixUndo: '↩️ Mix undone', mixNewItem: '🥣 Mix item made' };
+    const label = { 'customer-split': '👥 Split customers', 'customer-split-undo': '↩️ Split undone', void: '🚫 Voided', edit: '✏️ Edited', 'data-fix-delete': '🗑 Deleted orphan', 'data-fix-renumber-expenses': '🔢 Renumbered expenses', 'data-fix-remove-admin-pin': '🔐 Removed old PIN', 'data-fix-remove-numbered-walkins': '🧹 Cleaned customer list', 'data-fix-invoice-paid': '🧾 Amount Paid fixed', 'data-fix-weborders-cancelled': '🌐 Web orders cancelled', 'data-fix-rounding': '🧮 Bills rounded', 'data-fix-item-spellings': '🔤 Item spellings merged', packGroup: '📦 Pack sizes', shopUseUndo: '↩️ Used in shop undone', mixUndo: '↩️ Mix undone', mixNewItem: '⚗️ Mix item made' };
     const desc = r => {
       if (r.action === 'void') return `${escH(r.num)} · ${escH(r.party || '')} · KD ${fmt(r.total)} — ${escH(r.reason || '')}`;
       if (r.action === 'edit') {
@@ -16880,7 +16909,7 @@ function editEntry(id, type) {
   if(!t) return;
   if (type === 'purchase' && t.shopUse) return toast('ℹ️ This is a "Used in shop" entry. To correct it, undo it in Stock → 🧪 Used in shop and save it again.');
   if (type === 'expense' && t.shopUseId) return toast('ℹ️ This voucher belongs to a "Used in shop" entry. To correct it, undo it in Stock → 🧪 Used in shop and save it again.');
-  if (type === 'purchase' && t.mix) return toast('ℹ️ This is a mix. To correct it, undo it in Stock → 🥣 Mix items and save it again.');
+  if (type === 'purchase' && t.mix) return toast('ℹ️ This is a mix. To correct it, undo it in Stock → ⚗️ Mix items and save it again.');
   if (type === 'purchase' && t.isRepack) return toast('ℹ️ This is a repack. To correct it, make a new repack the other way round.');
   if (type === 'expense' && (t.autoKind || t.sourceMoveId)) return toast(t.autoKind === 'salary' || t.autoKind === 'cardFees' ? 'ℹ️ This voucher is made automatically. Change the salary or card fee % in Partners & Cash → Setup.' : 'ℹ️ This voucher belongs to an entry in Partners & Cash. Void that entry instead.');
   
@@ -18069,7 +18098,7 @@ async function buildPrintHtml(bill, type, isAnonymous = false, isImage = false) 
         <div style="display:flex; align-items:center; gap:15px;">
           ${renderLogoHtml}
           <div>
-            ${!isAnonymous ? `<div style="font-size:14px; font-weight:700; margin-top:2px; color:#555;">شركة ذا بيكرز للبيع بالتجزئة لمنتجات المخابز والحلويات السكرية</div><div style="font-size:14px; color:#777;">Retail Co. for Bakery and Sugary Sweets Products</div><div style="font-size:14px; color:#777; margin-top:2px;">Shop no. 14, building no. 1349, block 01, st. No.30, al Rai, Kuwait</div><div style="font-size:14px; color:#f2387c; font-weight:bold; margin-top:2px;">Mobile: +965 65052420</div>` : `<h1 style="margin:0; font-family:'Playfair Display',serif; font-size: 1.75rem; color:#3e200c;">CASH MEMO</h1><div style="font-size:14px; font-weight:700; margin-top:2px; color:#555;">Retail Point of Sale</div>`}
+            ${!isAnonymous ? `<div style="font-size:14px; font-weight:700; margin-top:2px; color:#555;">عبير إكس للعطور الفاخرة في الكويت</div><div style="font-size:14px; color:#777;">ABEERX · Luxury Perfumes in Kuwait</div><div style="font-size:14px; color:#777; margin-top:2px;">Shop no. 14, building no. 1349, block 01, st. No.30, al Rai, Kuwait</div><div style="font-size:14px; color:#f2387c; font-weight:bold; margin-top:2px;">Mobile: +965 65052420</div>` : `<h1 style="margin:0; font-family:'Playfair Display',serif; font-size: 1.75rem; color:#3e200c;">CASH MEMO</h1><div style="font-size:14px; font-weight:700; margin-top:2px; color:#555;">Retail Point of Sale</div>`}
           </div>
         </div>
         <div style="text-align:right;">
@@ -19244,7 +19273,7 @@ const DAY_RECORDS = [
   { key: 'customers', icon: '👥', title: 'Most Customers in a Day' },
   { key: 'newCust',   icon: '🤝', title: 'Most New Customers in a Day' },
   { key: 'qty',       icon: '📦', title: 'Most Items Sold in a Day' },
-  { key: 'products',  icon: '🧁', title: 'Most Different Products Sold' },
+  { key: 'products',  icon: '🧴', title: 'Most Different Products Sold' },
   { key: 'webOrders', icon: '🌐', title: 'Most Web Orders in a Day' },
   { key: 'webSales',  icon: '🛒', title: 'Highest Web Sales Day',       money: true },
   { key: 'maxBill',   icon: '🏅', title: 'Biggest Bill Ever',           money: true },
@@ -20362,7 +20391,7 @@ function printKhataStatement() {
       <div style="display:flex; align-items:center; gap:14px;">
         ${logoHtml}
         <div style="line-height:1.35;">
-          <div style="font-size:13px; font-weight:700; color:#555;">شركة ذا بيكرز للبيع بالتجزئة لمنتجات المخابز والحلويات السكرية</div>
+          <div style="font-size:13px; font-weight:700; color:#555;">عبير إكس للعطور الفاخرة في الكويت</div>
           <div style="font-size:12.5px; color:#777;">ABEERX · Luxury Perfumes in Kuwait</div>
           <div style="font-size:12px; color:#777;">Shop no. 14, building no. 1349, block 01, st. No.30, al Rai, Kuwait</div>
           <div style="font-size:12px; color:${pink}; font-weight:700;">Mobile: +965 65052420 · abeerx.com</div>
@@ -22819,7 +22848,7 @@ function processItemCatalogRows(rows, source) {
     }
   });
 
-  // Items made in 🥣 Mix items are kept too when the sheet leaves them out (they have stock and cost).
+  // Items made in ⚗️ Mix items are kept too when the sheet leaves them out (they have stock and cost).
   const keptMixes = [];
   mixMadeItemNames().forEach(n0 => {
     const name = items.find(n => normKey(n) === normKey(n0)) || (itemDetails[n0] ? n0 : null);
