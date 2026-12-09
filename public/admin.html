@@ -3201,6 +3201,7 @@ var qrcode = function() {
         <div id="today-sales-summary" style="display:flex; gap:14px; flex-wrap:wrap; margin-bottom:16px;"></div>
         <div style="text-align:right; margin-bottom:14px;">
           <select id="today-branch-filter" class="admin-only" onchange="renderTodaySales()" style="width:auto; display:none; margin-right:8px;" title="Show one branch only"><option value="">All branches</option><option value="B1">Branch 1</option><option value="B2">Branch 2</option><option value="S">Store / Admin</option><option value="web">🌐 Web orders</option></select>
+          <button class="btn btn-outline" style="width:auto; margin-right:8px; color:var(--sage); border-color:var(--sage);" onclick="bxOpenDayClose()">🔒 Close today's cash</button>
           <button class="btn btn-outline" id="todayinv-expand-btn" onclick="toggleExpandAll('todayinv')">🔽 Expand All</button>
         </div>
         <table class="data-table">
@@ -10805,6 +10806,7 @@ async function saveExpenseInner(postAction = null) {
   rows.forEach(r => { if(!updatedCats.includes(r.cat)) { updatedCats.push(r.cat); catsChanged = true; } });
   if(catsChanged && isAdmin) updates['expenseCats'] = updatedCats; // staff: a new category is kept on the voucher only
 
+  if (!isAdmin && newExp.paidFrom === 'cash') updates[`dayCashOut/${date}/${bxMyBranch()}/exp_${finalId}`] = { amt: total, what: `${num} expense`, at: Date.now() };
   return dbRef.update(updates).then(() => {
     if (isEdit && existingExp) writeAudit({ action: 'edit', docType: 'expense', docId: finalId, num, before: stripUndefined(existingExp), after: stripUndefined(newExp) });
     toast(isEdit ? `✅ ${num} Updated!` : `✅ ${num} Saved!`);
@@ -11057,7 +11059,9 @@ document.addEventListener('keydown', e => {
   if (pick || k === 'escape') { e.preventDefault(); e.stopPropagation(); salePayMethodPicked(pick); }
 }, true);
 
+let updates0BxOut = null; // staff purchase paid in cash: the branch's paid-out line for its daily closing
 async function saveTransactionInner(type, postAction = null) {
+  updates0BxOut = null;
   const isSale = type === 'sale';
   const isQuote = type === 'quote';
   
@@ -11355,6 +11359,7 @@ OK = yes (his account gets the credit). Cancel = keep "${fmt(paidAmt)}" as typed
       }
       if (!isSale && staffOnly && purSources) newBill.staffPaidSources = purSources;
   }
+  if (!isQuote && !isSale && !isAdmin && paidAmt > 0.0005) updates0BxOut = { [`dayCashOut/${date}/${bxMyBranch()}/pur_${finalId}`]: { amt: r3(paidAmt / (exRate || 1)), what: `${num} purchase (${party})`, at: Date.now() } };
   if (webOrderId) { newBill.webOrderId = webOrderId; newBill.webOrderNum = (linkedWebOrder && linkedWebOrder.orderNum) || (existingBill && existingBill.webOrderNum) || ''; }
 
   // Editing rebuilds the whole bill from the form and overwrites it — which would silently erase
@@ -11382,6 +11387,7 @@ OK = yes (his account gets the credit). Cancel = keep "${fmt(paidAmt)}" as typed
   // The driver's payment choice already applied to this bill: keep the mark so it isn't applied again.
   if (isSale && existingBill && existingBill.drvPay) newBill.drvPay = existingBill.drvPay;
   updates[`${isQuote ? 'quotations' : (isSale ? 'invoices' : 'purchases')}/${finalId}`] = newBill;
+  if (updates0BxOut) { Object.assign(updates, updates0BxOut); updates0BxOut = null; }
 
   // Auto-book/adjust the linked "shop bears delivery" expense for SALES only (a quotation isn't a
   // real transaction yet). Find any expense already linked to this bill and create/update/remove it
@@ -16007,6 +16013,8 @@ function openReturnModal(invId, editRetId) {
   if (!isAdmin && !(isStaff && currentStaff)) return toast('🔒 Log in to register a return.');
   const inv = invoices.find(i => String(i.id) === String(invId));
   if (!inv) return toast('❌ Invoice not found.');
+  // Returns are taken only at the branch that made the sale (owner, 9 Dec 2026).
+  if (!isAdmin && bxInvBranch(inv) !== bxMyBranch()) return toast(`🔒 ${inv.num} was sold by ${bxInvBranch(inv) ? bxLocName(bxInvBranch(inv)) : 'the Store / Admin'}. Returns are taken only at the branch that sold it.`);
   let editing = null;
   if (editRetId) {
     editing = invReturnList(inv).find(r => r.id === editRetId);
@@ -24626,7 +24634,7 @@ function setReviewResolution(issueId, status) {
 //   expenses.paidFrom (+ aedAmount when the cousin paid in AED), expenses.autoKind / month / sourceMoveId
 //   purchases.isRepack (a repack: one item opened into another, total 0)
 const PM_PARTNERS = ['mustafa', 'cousin'];
-const PM_ACCOUNTS = ['cash', 'bank'];
+const PM_ACCOUNTS = ['cash', 'webcash', 'bank']; // webcash: web-order cash kept apart from the shop's (owner, 9 Dec 2026)
 const PM_DEFAULTS = { names: { mustafa: 'Mustafa', cousin: 'Unit 1 (Founders)' }, cousinSuppliers: ['Europe'], aedPerKd: 12,
   salary: { amount: 600, startMonth: '2026-06' }, cardFees: { knetPct: 0.06, visaPct: 2.5 } };
 const PM_CAT_SALARY = 'Partner Salary', PM_CAT_CARD = 'Bank & Card Fees', PM_CAT_REMIT = 'Bank & Transfer Fees', PM_CAT_CASHDIFF = 'Cash Difference';
@@ -24651,7 +24659,7 @@ function pmSettings() {
 }
 function pmName(k) {
   const S = pmSettings();
-  return { cash: 'Shop cash', bank: 'Bank', driver: 'Cash with driver', prepaid: 'Advance paid earlier', none: 'No money (repack)', stock: 'Stock used (no money)', mustafa: S.names.mustafa, cousin: S.names.cousin }[k] || 'Not set';
+  return { cash: 'Shop cash', webcash: 'Website cash', bank: 'Bank', driver: 'Cash with driver', prepaid: 'Advance paid earlier', none: 'No money (repack)', stock: 'Stock used (no money)', mustafa: S.names.mustafa, cousin: S.names.cousin }[k] || 'Not set';
 }
 function pmIsCousinSupplier(party) {
   const n = normKey(party || '');
@@ -24663,7 +24671,7 @@ function pmPayRate(p) { return Number(p.exRate) || pmExRate(); }
 // Rough AED value of a KD amount (for the cousin's AED column when the entry has no AED of its own).
 function pmKdToAed(kd) { return r3(kd * pmSettings().aedPerKd); }
 function pmFromOptions(includePrepaid = false, includeUnset = false) {
-  const keys = ['cash', 'bank', 'mustafa', 'cousin'].concat(includePrepaid ? ['prepaid'] : []);
+  const keys = ['cash', 'webcash', 'bank', 'mustafa', 'cousin'].concat(includePrepaid ? ['prepaid'] : []);
   return (includeUnset ? '<option value="">— choose —</option>' : '') + keys.map(k => `<option value="${k}">${escH(pmName(k))}</option>`).join('');
 }
 function pmRefreshFromSelects() {
@@ -24777,9 +24785,9 @@ function pmEffects() {
       const drvInv = (inv && p.billId !== undefined && String(p.billId) === String(inv.id)) ? inv
           : ((dueBill && dueBill.codCash && Number(dueBill.codCash.due) > 0) ? dueBill : null);
       const viaDriver = p.method !== 'Card' && !!drvInv && codTracked(drvInv);
-      const acc = p.method === 'Card' ? 'bank' : (viaDriver ? 'driver' : 'cash');
+      const acc = p.method === 'Card' ? 'bank' : (viaDriver ? 'driver' : (inv && inv.isWebOrder ? 'webcash' : 'cash'));
       add({ date: p.date, id: p.id, kind: 'receipt', label: `Received from ${p.party || 'customer'}${p.method === 'Card' ? ` (${pmCardType(p)})` : (viaDriver ? ` (with driver ${codDriverLabel(drvInv)})` : '')}`, docNum: inv ? inv.num : '', ref: inv ? { type: 'sale', id: inv.id } : null, d: { [acc]: amt } });
-      if (viaDriver && drvInv.codHandover) add({ date: drvInv.codHandover.date || p.date, id: `${p.id}_drv`, kind: 'driverIn', label: `Driver ${codDriverLabel(drvInv)} handed over cash`, docNum: drvInv.num, ref: { type: 'sale', id: drvInv.id }, d: { driver: -amt, cash: amt } });
+      if (viaDriver && drvInv.codHandover) add({ date: drvInv.codHandover.date || p.date, id: `${p.id}_drv`, kind: 'driverIn', label: `Driver ${codDriverLabel(drvInv)} handed over cash`, docNum: drvInv.num, ref: { type: 'sale', id: drvInv.id }, d: { driver: -amt, [drvInv.isWebOrder ? 'webcash' : 'cash']: amt } });
     } else if (p.type === 'out') {
       const rate = pmPayRate(p);
       const bill = purById[String(p.billId)];
@@ -24789,7 +24797,7 @@ function pmEffects() {
         const kd = (Number(s.amt) || 0) / rate;   // not rounded: must match the Khata's own sums exactly
         const from = PM_ACCOUNTS.includes(s.from) || PM_PARTNERS.includes(s.from) ? s.from : 'unset';
         const d = {};
-        if (from === 'cash' || from === 'bank') d[from] = -kd; else d[from] = kd;   // partner / unset: they put the money in
+        if (PM_ACCOUNTS.includes(from)) d[from] = -kd; else d[from] = kd;   // partner / unset: they put the money in
         add({ date: p.date, id: `${p.id}_${ix}`, kind: 'supplierPay', label: from === 'cousin' && pmIsCousinSupplier(p.party) ? `Goods sent by ${pmName('cousin')}` : (from === 'mustafa' && pmIsCousinSupplier(p.party) ? `Paid part of ${p.party}'s bill (freight)` : `Paid supplier ${p.party || ''}`.trim()), docNum: bill ? bill.num : '', ref: bill ? { type: 'purchase', id: bill.id } : null, d,
           aed: from === 'cousin' ? (isDH ? r3(Number(s.amt) || 0) : pmKdToAed(kd)) : 0, aedNative: from === 'cousin' && isDH });
       });
@@ -24798,16 +24806,16 @@ function pmEffects() {
   // Refunds handed back on returns.
   invoices.forEach(inv => (invReturnList(inv) || []).forEach(ret => {
     const r = Number(ret.refund) || 0; if (r <= 0) return;
-    const acc = ret.refundMethod === 'Card' ? 'bank' : 'cash';
+    const acc = ret.refundMethod === 'Card' ? 'bank' : (inv.isWebOrder ? 'webcash' : 'cash');
     add({ date: ret.date || inv.date, id: `${inv.id}_ret_${ret.id}`, kind: 'refund', label: `Refund to ${inv.party}`, docNum: inv.num, ref: { type: 'sale', id: inv.id }, d: { [acc]: -r } });
   }));
   // Expenses.
   expenses.forEach(e => {
     const kd = Number(e.total) || 0; if (!kd) return;
     if (e.paidFrom === 'stock') return;   // "Used in shop": the cost came out of stock, no money moved
-    const from = ['cash', 'bank', 'mustafa', 'cousin', 'prepaid'].includes(e.paidFrom) ? e.paidFrom : 'unset';
+    const from = ['cash', 'webcash', 'bank', 'mustafa', 'cousin', 'prepaid'].includes(e.paidFrom) ? e.paidFrom : 'unset';
     const d = {};
-    if (from === 'cash' || from === 'bank' || from === 'prepaid') d[from] = -kd; else d[from] = kd;
+    if (PM_ACCOUNTS.includes(from) || from === 'prepaid') d[from] = -kd; else d[from] = kd;
     const cats = [...new Set((e.rows || []).map(r => r.cat))].join(', ');
     add({ date: e.date, id: `exp_${e.id}`, kind: 'expense', label: `Expense: ${cats || 'voucher'}`, docNum: e.num, ref: { type: 'expense', id: e.id }, d,
       aed: from === 'cousin' ? (Number(e.aedAmount) > 0 ? r3(e.aedAmount) : pmKdToAed(kd)) : 0, aedNative: from === 'cousin' && Number(e.aedAmount) > 0 });
@@ -24875,7 +24883,7 @@ function pmFrozenProfitTotal() { return pmClosedQuarters().reduce((t, q) => t + 
 
 // Balances as of a date ('' = every record). Returns KD balances of every bucket + the cousin's AED.
 function pmBalances(asOf) {
-  const b = { cash: 0, bank: 0, driver: 0, mustafa: 0, cousin: 0, prepaid: 0, unset: 0, income: 0, split: 0, aed: 0 };
+  const b = { cash: 0, webcash: 0, bank: 0, driver: 0, mustafa: 0, cousin: 0, prepaid: 0, unset: 0, income: 0, split: 0, aed: 0 };
   pmEffects().forEach(e => {
     if (asOf && e.date > asOf) return;
     Object.keys(e.d).forEach(k => { b[k] = (b[k] || 0) + (e.d[k] || 0); });
@@ -24908,7 +24916,7 @@ function pmPosition() {
   const all = pmProfit('', '', pmCostMap());
   const frozen = pmFrozenProfitTotal();
   const unsplit = all.profit - frozen;
-  const assets = b.cash + b.bank + b.driver + stock + receivable - payable + b.prepaid;
+  const assets = b.cash + b.webcash + b.bank + b.driver + stock + receivable - payable + b.prepaid;
   const claims = b.mustafa + b.cousin + unsplit + b.unset + rounding;
   const diff = assets - claims;
   return { b, stock, negItems, receivable, payable, payableList, rounding, all, frozen, unsplit, assets, claims, diff: Math.abs(diff) < 0.0005 ? 0 : diff };
@@ -25809,7 +25817,7 @@ function pmPositionHtml() {
   // Each line is shown rounded to the fils; the sub-fils left over from that rounding is shown in the
   // rounding line, so both totals read exactly the same when the books balance.
   const sum = a => a.reduce((t, x) => t + x, 0);
-  const aParts = [b.cash, b.bank, b.driver, P.stock, P.receivable, -P.payable, b.prepaid].map(r3);
+  const aParts = [b.cash, b.webcash, b.bank, b.driver, P.stock, P.receivable, -P.payable, b.prepaid].map(r3);
   const aTot = r3(sum(aParts));
   const cParts = [b.mustafa, b.cousin, P.unsplit, b.unset].map(r3);
   const roundDisp = ok ? r3(aTot - sum(cParts)) : r3(P.rounding);
@@ -25821,6 +25829,7 @@ function pmPositionHtml() {
   ${pmDuplicateBillNums().map(x => `<div class="pm-alert"><b>${escH(x.num)}</b> is used by ${x.bills.length} purchase bills. If it is the same bill entered twice, its stock and cost are counted twice: delete the extra copy. <a href="#" onclick="pmShowTab('setup');return false;">Open Setup</a></div>`).join('')}
   <div class="pm-grid">
     ${pmBox('💵 Shop cash', pmMoney(b.cash), 'What should be in the drawer now', 'pm-cash')}
+    ${pmBox('🌐 Website cash', pmMoney(b.webcash), 'Cash from web orders, kept apart from the shop', 'pm-cash')}
     ${pmBox('🏦 Bank', pmMoney(b.bank), 'Card sales in, bank payments out', 'pm-bank')}
     ${Math.abs(b.driver) > 0.0005 ? `<div onclick="openDriverCashModal()" style="cursor:pointer;">${pmBox('🛵 Cash on delivery', pmMoney(b.driver), 'Not in the shop yet (with the driver or still to collect) · tap', 'pm-cash')}</div>` : ''}
     ${pmBox(`👤 ${escH(pmName('mustafa'))}`, pmMoney(b.mustafa), owe('mustafa'), 'pm-partner')}
@@ -25837,6 +25846,7 @@ function pmPositionHtml() {
       <tr><td>Customers owe us</td><td class="num">${pmMoney(P.receivable)}</td><td>${Math.abs(b.unset) > 0.0005 ? '<span style="color:var(--rust)">Paid from not set yet</span>' : 'Paid from not set yet'}</td><td class="num">${pmMoney(b.unset)}</td></tr>
       <tr><td>We owe suppliers${P.payableList.length ? ` <small>(${P.payableList.map(x => escH(x.name)).join(', ')})</small>` : ''}</td><td class="num">${pmMoney(-P.payable)}</td><td>Rounding (fils)</td><td class="num">${pmMoney(roundDisp)}</td></tr>
       <tr><td>Advances not used yet (rent etc.)</td><td class="num">${pmMoney(b.prepaid)}</td><td></td><td></td></tr>
+      <tr><td>Website cash</td><td class="num">${pmMoney(b.webcash)}</td><td></td><td></td></tr>
       ${Math.abs(b.driver) > 0.0005 ? `<tr><td>Cash with delivery driver</td><td class="num">${pmMoney(b.driver)}</td><td></td><td></td></tr>` : ''}
       <tr style="font-weight:800;"><td>Total</td><td class="num">${pmMoney(aTot)}</td><td>Total</td><td class="num">${pmMoney(cTot)}</td></tr>
     </table></div>
@@ -25855,7 +25865,7 @@ function pmSetupCounts() {
 }
 // ---- Statement ----
 function pmStatementShellHtml() {
-  const opts = ['mustafa', 'cousin', 'cash', 'bank', 'driver'].map(k => `<option value="${k}">${escH(pmName(k))}</option>`).join('');
+  const opts = ['mustafa', 'cousin', 'cash', 'webcash', 'bank', 'driver'].map(k => `<option value="${k}">${escH(pmName(k))}</option>`).join('');
   return `<div class="card"><div style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end;">
     <div class="field" style="margin:0;"><label>Account</label><select id="pm-st-acc" onchange="pmRenderStatement()">${opts}</select></div>
     <div class="field" style="margin:0;"><label>From</label><input type="date" id="pm-st-from" onchange="pmRenderStatement()"></div>
@@ -25986,7 +25996,7 @@ function pmQuartersHtml() {
 function pmSetupHtml() {
   const S = pmSettings();
   const c = pmSetupCounts();
-  const fromSel = (cur, onch, incPrepaid = false) => `<select onchange="${onch}" style="padding:6px;">${cur ? '' : '<option value="">— choose —</option>'}${['cash', 'bank', 'mustafa', 'cousin'].concat(incPrepaid ? ['prepaid'] : []).map(k => `<option value="${k}" ${cur === k ? 'selected' : ''}>${escH(pmName(k))}</option>`).join('')}</select>`;
+  const fromSel = (cur, onch, incPrepaid = false) => `<select onchange="${onch}" style="padding:6px;">${cur ? '' : '<option value="">— choose —</option>'}${['cash', 'webcash', 'bank', 'mustafa', 'cousin'].concat(incPrepaid ? ['prepaid'] : []).map(k => `<option value="${k}" ${cur === k ? 'selected' : ''}>${escH(pmName(k))}</option>`).join('')}</select>`;
   const billsSorted = [...purchases].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
   const dupBills = pmDuplicateBillNums(), dupNums = new Set(dupBills.map(x => x.num));
   const billOpts = billsSorted.filter(b => !b.isRepack).map(b => `<option value="${b.id}">${escH(b.num)} · ${escH(formatDate(b.date))} · ${escH(b.note || b.party || '')} · logistics ${escH(b.currency || 'DH')} ${fmt(b.logistics || 0)} (KD ${fmt((b.logistics || 0) / (b.exRate || 12))})</option>`).join('');
@@ -28195,6 +28205,7 @@ function bxAttach() {
   on('itemInfo', v => { bxItemInfo = v || {}; bxRedraw(); });
   on('stockMoves', v => { stockMoves = Object.values(v || {}).filter(Boolean).sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.id - a.id); stockMovesLoaded = true; _bxLocCache = null; processDataUpdate(); bxRedraw(); },
      e => { stockMovesLoaded = true; console.warn('stockMoves not readable yet (publish the 9 Dec 2026 rules):', e && e.message); });
+  try { bxDayAttach(); } catch (e) { console.warn('day close', e); }
   if (isAdmin) on('branchPrivate', v => { bxPrivRaw = v || null; _bxInfoCache = null; processDataUpdate(); bxRedraw(); }, e => console.warn('branchPrivate', e && e.message));
   if (isStaff && !isAdmin) {
     // Customer Khata on the staff till: payments and expense categories (rules of 9 Dec 2026).
@@ -28207,7 +28218,7 @@ function bxAttach() {
 function bxDetach() {
   bxRefs.forEach(r => { try { r.off(); } catch (e) {} });
   bxRefs = [];
-  bxLocStock = {}; bxItemInfo = {}; stockMoves = []; stockMovesLoaded = false; bxPrivRaw = null; _bxLocCache = null; _bxInfoCache = null;
+  bxLocStock = {}; bxItemInfo = {}; bxDayCloses = {}; bxDayOut = {}; stockMoves = []; stockMovesLoaded = false; bxPrivRaw = null; _bxLocCache = null; _bxInfoCache = null;
 }
 let _bxRedrawT = null;
 function bxRedraw() {
@@ -28310,7 +28321,7 @@ function bxBillDelta(rows, loc, sign, into) {
 let bxMoveRows = [{ item: '', qty: '' }];
 function bxRenderPanel() {
   const root = document.getElementById('bx-body'); if (!root) return;
-  root.innerHTML = bxFinderHtml() + bxMoveHtml() + bxMovesListHtml() + (isAdmin ? bxBranchSalesHtml() + bxSettingsHtml() : '');
+  root.innerHTML = bxFinderHtml() + bxMoveHtml() + bxMovesListHtml() + (isAdmin ? bxDayClosesHtml() + bxBranchSalesHtml() + bxSettingsHtml() : '');
   bxFind();
 }
 function bxFinderHtml() {
@@ -28571,6 +28582,119 @@ function updateStaffBranch(uid, branch) {
   if (!isAdmin) return toast('❌ Only Admin can manage staff accounts.');
   dbRef.child(`staffAccounts/${uid}/branch`).set(BX_LOCS.includes(branch) && branch !== 'S' ? branch : null)
     .then(() => toast(`✅ Branch saved.`)).catch(e => toast('❌ ' + (e && e.message)));
+}
+
+
+// ==========================================================================
+// DAILY CASH CLOSING PER BRANCH (owner, 9 Dec 2026)
+// ==========================================================================
+// Each branch counts its own drawer at the end of the day. Expected cash = cash taken today on the
+// branch's own (non-web) bills + cash-on-delivery handed over today for them − cash refunds −
+// cash the branch paid out today (its staff expense vouchers and purchase bills paid in cash,
+// logged in dayCashOut/{date}/{branch}). Web-order cash is shown apart: it belongs in Website cash.
+// dayClose/{date}_{branch} = { date, branch, cashSales, codIn, refunds, paidOut, expected, counted,
+//   diff, webCash, cardSales, note, byUid, byName, at }. Staff close once; Admin can redo it.
+let bxDayCloses = {}, bxDayOut = {};
+function bxDayAttach() {
+  const on = (path, fn) => { const ref = db.ref('abeerx/' + path); ref.on('value', s => fn(s.val()), e => console.warn(path, e && e.message)); bxRefs.push(ref); };
+  on('dayClose', v => { bxDayCloses = v || {}; bxRedraw(); });
+  on('dayCashOut', v => { bxDayOut = v || {}; });
+}
+function bxDrawer(branch, date) {
+  const x = { cashSales: 0, codIn: 0, refunds: 0, paidOut: 0, webCash: 0, cardSales: 0, bills: 0, outLines: [] };
+  const mine = i => bxInvBranch(i) === branch;
+  invoices.forEach(i => {
+    if (i.date !== date || !mine(i)) return;
+    x.bills++;
+    const deliv = (i.custType === 'parcel' && i.deliveryBorneBy === 'customer') ? (Number(i.deliveryCharge) || 0) : 0;
+    const recorded = Math.max(0, Math.min((Number(i.paidAmt) || 0) - deliv, Number(i.total) || 0));
+    const collected = recorded + Math.min(deliv, Math.max(0, Number(i.paidAmt) || 0)) + (Number(i.prevDuePaid) || 0);
+    if (codTracked(i)) return; // counted when the driver hands it over
+    if (i.payMethod === 'Card') { x.cardSales += collected; return; }
+    if (i.isWebOrder) x.webCash += collected; else x.cashSales += collected;
+  });
+  invoices.forEach(i => {
+    if (!mine(i) || !codTracked(i) || !i.codHandover || i.codHandover.date !== date) return;
+    const a = Number(i.codHandover.amount) || Number(i.codCash.amount) || 0;
+    if (i.isWebOrder) x.webCash += a; else x.codIn += a;
+  });
+  invoices.forEach(inv => { if (!mine(inv)) return; invReturnList(inv).forEach(ret => {
+    if (ret.date !== date || !(Number(ret.refund) > 0) || ret.refundMethod === 'Card') return;
+    if (inv.isWebOrder) x.webCash -= Number(ret.refund); else x.refunds += Number(ret.refund);
+  }); });
+  const outs = ((bxDayOut[date] || {})[branch]) || {};
+  Object.values(outs).forEach(o => { const a = Number(o && o.amt) || 0; x.paidOut += a; x.outLines.push(o); });
+  ['cashSales', 'codIn', 'refunds', 'paidOut', 'webCash', 'cardSales'].forEach(k => { x[k] = r3(x[k]); });
+  x.expected = r3(x.cashSales + x.codIn - x.refunds - x.paidOut);
+  return x;
+}
+function bxOpenDayClose(branchArg) {
+  if (!isAdmin && !isStaff) return toast('🔒 Please log in.');
+  const branch = isAdmin ? (branchArg || 'B1') : bxMyBranch();
+  const date = kwToday();
+  const done = bxDayCloses[`${date}_${branch}`];
+  const x = bxDrawer(branch, date);
+  let el = document.getElementById('bx-dc-modal');
+  if (!el) { el = document.createElement('div'); el.id = 'bx-dc-modal'; el.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.45); z-index:9500; display:flex; align-items:center; justify-content:center; padding:16px;'; document.body.appendChild(el); }
+  const row = (l, v, b) => `<tr><td style="padding:4px 6px;">${l}</td><td style="padding:4px 6px; text-align:right; font-family:'DM Mono',monospace; ${b ? 'font-weight:800;' : ''}">${v}</td></tr>`;
+  el.innerHTML = `<div class="card" style="max-width:460px; width:100%; max-height:90vh; overflow:auto; margin:0;">
+    <div class="card-title">🔒 Close today's cash — ${escH(bxLocName(branch))}</div>
+    ${isAdmin ? `<div class="field"><label>Branch</label><select onchange="bxOpenDayClose(this.value)">${['B1', 'B2'].map(l => `<option value="${l}" ${l === branch ? 'selected' : ''}>${escH(bxLocName(l))}</option>`).join('')}</select></div>` : ''}
+    <div style="font-size:0.85rem; color:var(--muted); margin-bottom:6px;">${escH(formatDate(date))} · ${x.bills} bill${x.bills === 1 ? '' : 's'}</div>
+    <table style="width:100%; border-collapse:collapse; font-size:0.9rem;">
+      ${row('Cash sales', fmt(x.cashSales))}
+      ${x.codIn ? row('+ Cash on delivery handed over today', fmt(x.codIn)) : ''}
+      ${x.refunds ? row('− Cash refunds', fmt(x.refunds)) : ''}
+      ${row('− Paid out in cash (expenses, purchases)', fmt(x.paidOut))}
+      ${x.outLines.map(o => `<tr><td colspan="2" style="padding:0 6px 2px 18px; font-size:0.78rem; color:var(--muted);">${escH(o.what || '')}: ${fmt(o.amt)}</td></tr>`).join('')}
+      ${row('Cash that should be in the drawer', 'KD ' + fmt(x.expected), true)}
+      ${x.webCash ? row('🌐 Web order cash (keep apart: Website cash)', fmt(x.webCash)) : ''}
+      ${row('💳 Card (goes to bank)', fmt(x.cardSales))}
+    </table>
+    ${done && !isAdmin ? `<p style="margin-top:12px; font-weight:700; color:var(--sage);">✅ Already closed by ${escH(done.byName || '')}: counted KD ${fmt(done.counted)} (${done.diff >= 0 ? 'extra' : 'short'} ${fmt(Math.abs(done.diff))}). Ask Admin to redo it if needed.</p>`
+      : `${done ? `<p style="font-size:0.85rem; color:var(--rust);">Closed already by ${escH(done.byName || '')} (counted ${fmt(done.counted)}). Saving again replaces it.</p>` : ''}
+      <div class="field" style="margin-top:12px;"><label>Cash counted in the drawer (KD)</label><input type="number" id="bx-dc-counted" step="0.001" min="0" oninput="bxDcDiff(${x.expected})"></div>
+      <div id="bx-dc-diff" style="font-weight:700; min-height:1.2em;"></div>
+      ${x.webCash ? `<div class="field"><label>Web order cash counted (KD, kept apart)</label><input type="number" id="bx-dc-web" step="0.001" min="0" value="${x.webCash}"></div>` : ''}
+      <div class="field"><label>Note</label><input type="text" id="bx-dc-note" placeholder="Optional"></div>`}
+    <div style="display:flex; gap:10px; margin-top:12px;">
+      ${done && !isAdmin ? '' : `<button class="btn btn-sage" style="width:auto;" onclick="bxSaveDayClose('${branch}')">💾 Close the day</button>`}
+      <button class="btn btn-outline" style="width:auto;" onclick="document.getElementById('bx-dc-modal').remove()">Close window</button>
+    </div></div>`;
+}
+function bxDcDiff(expected) {
+  const c = parseFloat(document.getElementById('bx-dc-counted').value);
+  const el = document.getElementById('bx-dc-diff'); if (!el) return;
+  if (!(c >= 0)) { el.textContent = ''; return; }
+  const d = r3(c - expected);
+  el.style.color = Math.abs(d) < 0.0005 ? 'var(--sage)' : 'var(--rust)';
+  el.textContent = Math.abs(d) < 0.0005 ? '✅ Matches' : (d > 0 ? `Extra KD ${fmt(d)}` : `Short KD ${fmt(-d)}`);
+}
+function bxSaveDayClose(branch) {
+  const counted = parseFloat(document.getElementById('bx-dc-counted').value);
+  if (!(counted >= 0)) return toast('⚠️ Type the cash you counted.');
+  const date = kwToday(); const x = bxDrawer(branch, date); const actor = currentActorTag();
+  const diff = r3(counted - x.expected);
+  if (Math.abs(diff) > 0.0005 && !confirm(`The drawer is ${diff > 0 ? 'extra' : 'short'} KD ${fmt(Math.abs(diff))}. Close the day anyway?`)) return;
+  const webEl = document.getElementById('bx-dc-web');
+  const rec = { date, branch, cashSales: x.cashSales, codIn: x.codIn, refunds: x.refunds, paidOut: x.paidOut, expected: x.expected, counted: r3(counted), diff,
+    webCash: x.webCash, webCounted: webEl ? r3(parseFloat(webEl.value) || 0) : 0, cardSales: x.cardSales,
+    note: (document.getElementById('bx-dc-note').value || '').trim(), byUid: actor.uid, byName: actor.name, at: Date.now() };
+  dbRef.child(`dayClose/${date}_${branch}`).set(rec).then(() => {
+    toast(`✅ ${bxLocName(branch)} closed for today: KD ${fmt(counted)}${Math.abs(diff) > 0.0005 ? ` (${diff > 0 ? 'extra' : 'short'} ${fmt(Math.abs(diff))})` : ''}.`);
+    const m = document.getElementById('bx-dc-modal'); if (m) m.remove();
+  }).catch(e => toast('❌ Could not save (already closed today? Ask Admin): ' + (e && e.message)));
+}
+function bxDayClosesHtml() {
+  const list = Object.values(bxDayCloses).filter(Boolean).sort((a, b) => (b.date || '').localeCompare(a.date || '') || String(a.branch).localeCompare(String(b.branch))).slice(0, 40);
+  const today = kwToday();
+  const status = ['B1', 'B2'].map(l => { const d = bxDayCloses[`${today}_${l}`]; return `<span style="margin-right:14px;">${escH(bxLocName(l))}: ${d ? `✅ closed, counted KD ${fmt(d.counted)}${Math.abs(d.diff) > 0.0005 ? ` <b style="color:var(--rust)">(${d.diff > 0 ? '+' : ''}${fmt(d.diff)})</b>` : ''}` : '<span style="color:var(--rust)">not closed yet</span>'}</span>`; }).join('');
+  return `<div class="card admin-only" style="border-top:4px solid var(--sage);"><div class="card-title" style="color:var(--sage);">🔒 Daily cash closing (Admin)</div>
+    <div style="margin-bottom:8px;">Today: ${status} <button class="btn btn-outline" style="width:auto; padding:4px 10px;" onclick="bxOpenDayClose('B1')">Open</button></div>
+    <div class="table-scroll"><table class="desktop-table"><thead><tr><th>Date</th><th>Branch</th><th style="text-align:right;">Expected</th><th style="text-align:right;">Counted</th><th style="text-align:right;">Diff</th><th style="text-align:right;">Web cash</th><th style="text-align:right;">Card</th><th>By</th><th>Note</th></tr></thead><tbody>
+    ${list.map(d => `<tr><td>${escH(formatDate(d.date))}</td><td>${escH(bxLocName(d.branch))}</td><td style="text-align:right;">${fmt(d.expected)}</td><td style="text-align:right;">${fmt(d.counted)}</td><td style="text-align:right; ${Math.abs(d.diff) > 0.0005 ? 'color:var(--rust); font-weight:700;' : ''}">${fmt(d.diff)}</td><td style="text-align:right;">${fmt(d.webCounted || d.webCash || 0)}</td><td style="text-align:right;">${fmt(d.cardSales)}</td><td>${escH(d.byName || '')}</td><td>${escH(d.note || '')}</td></tr>`).join('') || '<tr><td colspan="9" class="empty-msg">No closings yet.</td></tr>'}
+    </tbody></table></div>
+    <p style="font-size:0.8rem; color:var(--muted);">A shortage or extra here is a record only. To put it in the books, use Partners &amp; Cash → 🧮 Count cash.</p></div>`;
 }
 
 </script>
