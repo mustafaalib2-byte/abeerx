@@ -24074,7 +24074,7 @@ function reviewTransactionMath() {
   });
   purchases.forEach(p => {
     passed++;
-    if (p.shopUse) return; // "Used in shop": stock out at cost, total 0 by design
+    if (p.shopUse || p.opening || p.isRepack) return; // "Used in shop", opening stock and repacks: total 0 by design (no supplier owed)
     const rows = p.rows || [];
     const expectedSub = money2(rows.reduce((s, r) => { const t = r.tax || 0; return s + (r.qty * r.rate * (1 + t / 100)); }, 0));
     const expectedTotal = money2(expectedSub + (p.logistics || 0));
