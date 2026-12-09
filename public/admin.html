@@ -4230,7 +4230,7 @@ var qrcode = function() {
           <p style="font-size:0.85rem; color:var(--muted);">Profit = Sales (KD) − Base Average Cost of Goods Sold (using historical exchange rates and landed logistics costs).</p>
         </div>
         <div style="text-align:right;">
-          <input type="text" id="filter-stock-text" oninput="renderStock()" placeholder="🔍 Search Item Name or SKU..." style="width:200px; display:inline-block; padding:10px; border-radius:6px; border:1px solid var(--border); margin-right:10px;">
+          <input type="text" id="filter-stock-text" oninput="bxDebounce('stk', renderStock)" placeholder="🔍 Search Item Name or SKU..." style="width:200px; display:inline-block; padding:10px; border-radius:6px; border:1px solid var(--border); margin-right:10px;">
           <label style="display:inline-block; margin-right:10px;">Global Conversion Rate (For Khata Display):</label>
           <input type="number" id="ex-rate" value="12.0" step="0.1" oninput="renderParties(); renderLedger(); renderStock();" style="width:100px; display:inline-block; text-align:center;">
           <button class="btn btn-outline" style="margin-left: 15px;" onclick="printScreen()">🖨️ Print View</button>
@@ -4402,7 +4402,7 @@ var qrcode = function() {
           <div class="card-title" style="margin-bottom:0;">📚 Full Catalog Browser</div>
           <button class="btn btn-outline" style="width:auto; padding:8px 16px; font-size:0.85rem;" onclick="scanCatalogForDuplicates()">🔎 Scan Entire Catalog for Duplicates</button>
         </div>
-        <input type="text" id="cat-search-input" placeholder="🔍 Search by name, SKU, or category..." oninput="renderCatalogTable()" style="margin-bottom:4px; border-width:2px;">
+        <input type="text" id="cat-search-input" placeholder="🔍 Search by name, SKU, or category..." oninput="bxDebounce('cat', renderCatalogTable)" style="margin-bottom:4px; border-width:2px;">
         <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:6px 0 4px; padding:8px 10px; background:#f3faf5; border:1px solid var(--border); border-radius:8px; font-size:0.82rem;">
           <strong>🌐 Website:</strong>
           <select id="cat-web-filter" onchange="renderCatalogTable()" style="width:auto; padding:4px 8px; margin:0;">
@@ -6569,7 +6569,12 @@ function getStaffCreationAuth() {
 // ==========================================
 // 3. GLOBAL VARIABLES & FORMATTERS
 // ==========================================
-const fmt = n => new Intl.NumberFormat('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(Number(n) || 0);
+// One formatter, made once (making a new Intl.NumberFormat on every call was slow with 2,000+ items).
+const _fmtNF = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+const fmt = n => _fmtNF.format(Number(n) || 0);
+// Search boxes over 2,000+ items: redraw once the typing pauses, not on every key.
+const _bxDeb = {};
+function bxDebounce(k, fn, ms) { clearTimeout(_bxDeb[k]); _bxDeb[k] = setTimeout(fn, ms || 180); }
 const fmtQty = n => parseInt(Number(n) || 0, 10);
 // Money is kept to the fils (3 decimals). Every calculated amount goes through this before it is
 // shown as a total or saved, so tiny float leftovers (23.2432657…) can never pile up into fake dues.
@@ -6581,12 +6586,20 @@ const escH = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/
 // A strict === comparison then silently fails and stock looks like "0 units" even though the
 // transaction is sitting right there. normKey() collapses all of that away for comparisons only
 // (display strings are untouched).
-const normKey = s => String(s || '')
+const _normKeyRaw = s => String(s || '')
   .normalize('NFKC')
   .replace(/[\u00A0\u2000-\u200B\u202F\u205F\u3000]/g, ' ')
   .replace(/\s+/g, ' ')
   .trim()
   .toLowerCase();
+// Same result, remembered: it is called millions of times on a big catalogue (Dec 2026 speed fix).
+const _normKeyMemo = new Map();
+const normKey = s => {
+  if (typeof s !== 'string') return _normKeyRaw(s);
+  let v = _normKeyMemo.get(s);
+  if (v === undefined) { if (_normKeyMemo.size > 200000) _normKeyMemo.clear(); v = _normKeyRaw(s); _normKeyMemo.set(s, v); }
+  return v;
+};
 const currCode = (type) => type === 'sale' || type === 'in' || type === 'quote' || type === 'po' ? 'KD' : (type === 'purchase' ? getPurCurrency() : 'DH');
 
 // ===== Purchase cost currency (per-invoice) =====
@@ -6817,20 +6830,28 @@ document.addEventListener('keydown', function (e) {
 // into memory while logged in as Admin (see attachPrivateListeners/detachPrivateListeners),
 // so this feature is naturally inert for non-admin/staff sessions in addition to the isAdmin checks below.
 let costRevealActive = false;
+// Average landed cost. The sums for every item are worked out in ONE pass over the purchases and
+// kept until the purchases change (it used to scan every purchase line for every item: with the
+// 2,269-line opening stock and 2,000+ items that was millions of steps and froze the POS).
+let _costSums = null, _costSumsSrc = null, _costSumsRate = null;
+function invalidateCostSums() { _costSums = null; }
 function getItemCostKD(itemName) {
   const pc = packCostKD(itemName); if (pc !== null) return pc; // pack sizes share one average cost
   const exRateGlobal = parseFloat(document.getElementById('ex-rate')?.value) || 12.0;
-  let bQty = 0, bAmtBaseKD = 0;
-  purchases.forEach(p => {
-    const rate = p.exRate || exRateGlobal;
-    (p.rows || []).forEach(r => {
-      if (normKey(r.item) === normKey(itemName)) {
-        bQty += r.qty;
-        bAmtBaseKD += ((r.landedAmount !== undefined ? r.landedAmount : r.amount) / rate);
-      }
+  if (!_costSums || _costSumsSrc !== purchases || _costSumsRate !== exRateGlobal) {
+    const m = new Map();
+    purchases.forEach(p => {
+      const rate = p.exRate || exRateGlobal;
+      (p.rows || []).forEach(r => {
+        const k = normKey(r.item); let x = m.get(k); if (!x) { x = { q: 0, a: 0 }; m.set(k, x); }
+        x.q += r.qty;
+        x.a += ((r.landedAmount !== undefined ? r.landedAmount : r.amount) / rate);
+      });
     });
-  });
-  return bQty > 0 ? (bAmtBaseKD / bQty) : 0;
+    _costSums = m; _costSumsSrc = purchases; _costSumsRate = exRateGlobal;
+  }
+  const x = _costSums.get(normKey(itemName));
+  return x && x.q > 0 ? (x.a / x.q) : 0;
 }
 
 // Best-guess purchase rate (KD) to pre-fill on a Purchase Order: prefer the historical
@@ -14430,7 +14451,7 @@ function renderAuditLog() {
 // lag. Fix: build the qty-by-normalized-name map ONCE, cache it, and only rebuild when the
 // underlying data actually changes (invalidateStockCache() is called from processDataUpdate()).
 let _stockCache = null;
-function invalidateStockCache() { try { bxInvalidate(); } catch (e) {} _stockCache = null; _partyDueCache = null; _lastRateCache = {}; _purHistCache = null; _packIdx = null; _packCost = null; _holdCache = null; }
+function invalidateStockCache() { try { bxInvalidate(); } catch (e) {} _costSums = null; _stockCache = null; _partyDueCache = null; _lastRateCache = {}; _purHistCache = null; _packIdx = null; _packCost = null; _holdCache = null; }
 // ---- Packed pickup orders hold their items for 24 hours (2 Dec 2026) ----
 // A pickup web order marked "📦 Packed" takes its items off the available stock for 24 hours, so
 // the website and the tills don't sell the same pieces again. No invoice is made: once the invoice
@@ -22788,7 +22809,9 @@ function renderCatalogTable() {
     // Every matching item is listed (photos load only as they scroll into view).
     const countEl = document.getElementById('cat-list-count');
     if (countEl) countEl.textContent = `${list.length} item${list.length === 1 ? '' : 's'}`;
-    body.innerHTML = list.map(name => {
+    // Big catalogues: the first rows show at once, the rest are added in small batches right after,
+    // so the page never freezes while 2,000+ rows are drawn (Dec 2026 speed fix). Same rows, same order.
+    const rowHtml = name => {
         const d = itemDetails[name] || {};
         const stk = getStock(name), cst = costs[name] || 0;
         return `<tr style="border-bottom:1px solid var(--border);">
@@ -22802,7 +22825,17 @@ function renderCatalogTable() {
             <td style="padding:7px 10px; text-align:center;"><input type="checkbox" ${webHidden[name] ? '' : 'checked'} style="width:18px; height:18px; margin:0; cursor:pointer;" title="${webHidden[name] ? 'Hidden from the website. Tick to show it.' : 'Shown on the website. Untick to hide it.'}" onchange="setWebVisible(['${escH(name).replace(/&#39;/g, "\\&#39;")}'], this.checked)"></td>
             <td style="padding:7px 10px; text-align:right; white-space:nowrap;"><button type="button" class="btn btn-outline" style="width:auto; padding:3px 8px; font-size:0.75rem; margin-right:6px;" title="Barcodes of this item (the SKU never changes)" onclick="editItemBarcodes(decodeURIComponent('${encodeURIComponent(name)}'))">▮▯ Barcodes</button><button type="button" class="btn btn-outline" style="width:auto; padding:3px 8px; font-size:0.75rem; margin-right:6px;" onclick="editCatalogItem('${escH(name).replace(/&#39;/g, "\\&#39;")}')" title="Edit name, SKU, category, details and photo">✏️ Edit</button><button class="del-btn" onclick="deleteCatalogItem('${escH(name).replace(/&#39;/g, "\\&#39;")}')" title="Delete Item">×</button></td>
         </tr>`;
-    }).join('');
+    };
+    const token = (renderCatalogTable._t = (renderCatalogTable._t || 0) + 1);
+    const FIRST = 150, STEP = 250;
+    body.innerHTML = list.slice(0, FIRST).map(rowHtml).join('');
+    let at = FIRST;
+    const more = () => {
+        if (token !== renderCatalogTable._t || at >= list.length) return;
+        body.insertAdjacentHTML('beforeend', list.slice(at, at + STEP).map(rowHtml).join(''));
+        at += STEP; setTimeout(more, 16);
+    };
+    if (list.length > FIRST) setTimeout(more, 30);
 }
 
 // ---- Website visibility (which items appear on abeerx.com) ----
@@ -28347,7 +28380,7 @@ function bxRenderPanel() {
 }
 function bxFinderHtml() {
   return `<div class="card"><div class="card-title">🔎 Find an item</div>
-    <input type="text" id="bx-find" placeholder="Type item name, SKU or barcode…" oninput="bxFind()" style="max-width:420px;">
+    <input type="text" id="bx-find" placeholder="Type item name, SKU or barcode…" oninput="bxDebounce('find', bxFind)" style="max-width:420px;">
     <label style="font-size:0.85rem; margin-left:10px; cursor:pointer;"><input type="checkbox" id="bx-find-instock" style="width:auto;" onchange="bxFind()" checked> In stock only</label>
     <div class="table-scroll" style="margin-top:10px;"><table class="desktop-table"><thead><tr><th>Item</th><th>SKU</th><th style="text-align:right;">Total</th>${BX_LOCS.map(l => `<th style="text-align:right;">${escH(bxLocName(l))}</th>`).join('')}<th style="text-align:right;">Min price</th><th>Bought from</th>${isAdmin ? '<th style="text-align:right;">Cost</th>' : ''}</tr></thead><tbody id="bx-find-body"></tbody></table></div></div>`;
 }
@@ -28888,7 +28921,7 @@ function bxCountHtml() {
     <div class="form-grid">
       ${isAdmin ? `<div class="field"><label>Place</label><select id="bx-ct-loc" onchange="bxCountEnsure(); bxRenderPanel();">${bxLocOptions(D.loc)}</select></div>` : ''}
       <div class="field"><label>Scan barcode / SKU (+1 each scan)</label><input type="text" id="bx-ct-scan" placeholder="Scan or type, then Enter" onkeydown="if(event.key==='Enter'){event.preventDefault(); bxCountScan(this);}"></div>
-      <div class="field"><label>Find</label><input type="text" id="bx-ct-q" placeholder="Item name or SKU" oninput="bxCountDraw()" value="${escH((document.getElementById('bx-ct-q') || {}).value || '')}"></div>
+      <div class="field"><label>Find</label><input type="text" id="bx-ct-q" placeholder="Item name or SKU" oninput="bxDebounce('ct', bxCountDraw)" value="${escH((document.getElementById('bx-ct-q') || {}).value || '')}"></div>
     </div>
     <label style="font-size:0.85rem; cursor:pointer;"><input type="checkbox" id="bx-ct-only" style="width:auto;" onchange="bxCountDraw()" ${(document.getElementById('bx-ct-only') || { checked: true }).checked ? 'checked' : ''}> Only items the POS shows here or that I counted</label>
     <div class="table-scroll" style="margin-top:8px; max-height:420px; overflow:auto;"><table class="desktop-table"><thead><tr><th>Item</th><th>SKU</th><th style="text-align:right;">POS shows</th><th style="width:110px;">Counted</th><th style="text-align:right;">Difference</th></tr></thead><tbody id="bx-ct-body"></tbody></table></div>
