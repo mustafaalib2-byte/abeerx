@@ -3,14 +3,15 @@
     "abeerx": {
       "invoices": {
         ".read": true,
-        ".write": "auth != null",
+        ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
         "$invoiceId": {
           "priceMode": {
             ".validate": "newData.val() === 'retail' || (auth != null && auth.token.email === 'mustafaalib2@gmail.com')"
           },
           "wholesaleDiscPct": {
             ".validate": "newData.val() === 0 || (auth != null && auth.token.email === 'mustafaalib2@gmail.com')"
-          }
+          },
+          ".write": "auth != null && (newData.exists() || auth.token.email === 'mustafaalib2@gmail.com')"
         },
         ".indexOn": [
           "_u"
@@ -212,7 +213,10 @@
       },
       "auditLog": {
         ".read": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
-        ".write": "auth != null"
+        ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
+        "$entry": {
+          ".write": "auth != null && !data.exists() && newData.exists()"
+        }
       },
       "counters": {
         ".read": "auth != null",
@@ -312,6 +316,13 @@
       "$other": {
         ".read": false,
         ".write": false
+      },
+      "stockCounts": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
+        "$id": {
+          ".write": "(auth != null && root.child('abeerx/staffAccounts/' + auth.uid).exists() && root.child('abeerx/staffAccounts/' + auth.uid + '/active').val() !== false) && !data.exists() && newData.exists() && newData.child('createdByUid').val() === auth.uid"
+        }
       }
     }
   }
