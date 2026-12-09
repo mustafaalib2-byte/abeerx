@@ -2959,6 +2959,7 @@ var qrcode = function() {
   #cost-reveal-btn.on { opacity: 1; background: rgba(34,139,84,0.18); }
   @media (hover: none), (pointer: coarse) { body.is-admin #cost-reveal-btn { display: flex; } }
   body:not(.is-admin) .paylink-btn { display: none !important; }
+  body:not(.is-admin) .admin-only { display: none !important; }
 </style>
 </head>
 <body>
@@ -2980,6 +2981,7 @@ var qrcode = function() {
       <button id="nav-analyzer" class="nav-btn nav-sub" onclick="showTab('analyzer',this)">🔍 Data Analyzer</button>
     </div>
     <button class="nav-btn" onclick="showTab('quote',this)">📝 Quotations</button>
+    <button id="nav-locstock" class="nav-btn" onclick="showTab('locstock',this)" style="display:none;">📍 Stock by Place</button>
     <button id="nav-purchase" class="nav-btn" onclick="showTab('purchase',this)" style="display:none;">🛒 Purchases</button>
     <button id="nav-po" class="nav-btn" onclick="showTab('po',this)" style="display:none;">🧰 Purchase Orders</button>
     <button id="nav-expense" class="nav-btn" onclick="showTab('expense',this)" style="display:none;">💸 Expenses</button>
@@ -3037,6 +3039,8 @@ var qrcode = function() {
           <div class="field"><label>Customer Name</label><input type="text" id="sale-party" class="tap-input" readonly placeholder="Select or Type Customer" onclick="openPicker('sale-party','party')" tabindex="3"></div>
           <div class="field"><label>Customer Mobile</label><input type="text" id="sale-mobile" placeholder="+965..." value="+965 " oninput="enforceMobilePrefix(this); custMobileHint('sale', true)" tabindex="4"><div id="sale-mobile-hint" style="display:none; font-size:0.75rem; color:#92400e; background:#fffbeb; border:1px solid #fde68a; border-radius:6px; padding:3px 6px; margin-top:4px; line-height:1.5;"></div></div>
           <div class="field"><label>Note / LPO Ref</label><input type="text" id="sale-note" placeholder="Optional Note" tabindex="5"></div>
+          <div class="field"><label>Stock goes out from <span id="bx-branch-tag" style="display:none; color:var(--brand-pink); font-weight:700;"></span></label><select id="sale-loc" data-bx-loc="1" onchange="bxSaleLocPicked(this)"></select></div>
+          <div class="field"><label>Sold by (commission)</label><select id="sale-salesperson"></select></div>
         </div>
 
         <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-top:14px; padding-top:14px; border-top:1px dashed var(--border);">
@@ -3196,6 +3200,7 @@ var qrcode = function() {
         <div class="card-title" style="color:var(--brand-pink)">Today's Invoices</div>
         <div id="today-sales-summary" style="display:flex; gap:14px; flex-wrap:wrap; margin-bottom:16px;"></div>
         <div style="text-align:right; margin-bottom:14px;">
+          <select id="today-branch-filter" class="admin-only" onchange="renderTodaySales()" style="width:auto; display:none; margin-right:8px;" title="Show one branch only"><option value="">All branches</option><option value="B1">Branch 1</option><option value="B2">Branch 2</option><option value="S">Store / Admin</option><option value="web">🌐 Web orders</option></select>
           <button class="btn btn-outline" id="todayinv-expand-btn" onclick="toggleExpandAll('todayinv')">🔽 Expand All</button>
         </div>
         <table class="data-table">
@@ -3495,6 +3500,7 @@ var qrcode = function() {
           <div class="field"><label>Exchange Rate (<span class="pur-cur-label">DH</span> in 1 KD) <span style="color:var(--rust)">*</span></label><input type="number" id="pur-ex-rate" value="" placeholder="Rate you actually got" step="0.0001" tabindex="3" oninput="pmPurUpdateSplitHint(); purOldRefresh()"><div id="pur-rate-hint" style="font-size:0.75rem; margin-top:2px;"></div></div>
           <div class="field"><label>Supplier Name</label><input type="text" id="pur-party" class="tap-input" readonly placeholder="Select or Type Supplier" onclick="openPicker('pur-party','party')" tabindex="4"></div>
           <div class="field"><label>Note</label><input type="text" id="pur-note" placeholder="Optional Note" tabindex="5"></div>
+          <div class="field"><label>Goods go into</label><select id="pur-loc" data-bx-loc="1"></select></div>
           <div class="field"><label>Logistics (<span class="pur-cur-label">DH</span>)</label><input type="number" id="pur-logistics" placeholder="0.00" oninput="calcTotal('purchase')" tabindex="6"></div>
           <div class="field"><label>Global VAT (%)</label><input type="number" id="pur-global-tax" placeholder="0" oninput="applyGlobalTax()" tabindex="7"></div>
         </div>
@@ -3520,14 +3526,14 @@ var qrcode = function() {
         </table>
         <div style="display:flex; gap:10px;">
           <button class="btn btn-outline" onclick="addRow('purchase',true)"><span style="font-size:1.2rem">＋</span> Add Row <span class="hotkey">Alt+A</span></button>
-          <label class="btn btn-outline" style="cursor:pointer; color:var(--rust); border-color:var(--rust);">
+          <label class="btn btn-outline admin-only" style="cursor:pointer; color:var(--rust); border-color:var(--rust);">
             📥 Import Supplier Bill by SKU (Excel/CSV)
             <input type="file" style="display:none;" accept=".xlsx, .xls, .csv" onchange="importPurchaseExcel(event)">
           </label>
-          <button class="btn btn-outline" style="color:#1d6b4f; border-color:#1d6b4f;" onclick="openOpeningStock()" title="One time: upload the stock list from your old system so the POS starts with that stock">📦 Opening stock (one time)</button>
-          <button class="btn btn-outline" style="color:var(--rust); border-color:var(--rust);" onclick="sbOpen()" title="Read a supplier bill, match its lines to your items, make the new items, and fill this bill">📥 Supplier bill → items</button>
-          <button class="btn btn-outline" style="color:var(--brand-pink); border-color:var(--brand-pink);" onclick="piOpen()" title="Products with no name yet: AI names them from photos, you check, then the items (SKU) and their website photos are made">📸 New items from photos</button>
-          <button class="btn btn-outline" style="color:#7a4b16; border-color:#ecd3ad;" onclick="purOldApplyAll()" title="Put each item's last purchase rate in every row at once (this supplier's last bill first, else any supplier). Ctrl+Z undoes it. Tap the small tag on a Rate box to pick a different old purchase for that row.">🕘 Last rates → all rows</button>
+          <button class="btn btn-outline admin-only" style="color:#1d6b4f; border-color:#1d6b4f;" onclick="openOpeningStock()" title="One time: upload the stock list from your old system so the POS starts with that stock">📦 Opening stock (one time)</button>
+          <button class="btn btn-outline admin-only" style="color:var(--rust); border-color:var(--rust);" onclick="sbOpen()" title="Read a supplier bill, match its lines to your items, make the new items, and fill this bill">📥 Supplier bill → items</button>
+          <button class="btn btn-outline admin-only" style="color:var(--brand-pink); border-color:var(--brand-pink);" onclick="piOpen()" title="Products with no name yet: AI names them from photos, you check, then the items (SKU) and their website photos are made">📸 New items from photos</button>
+          <button class="btn btn-outline admin-only" style="color:#7a4b16; border-color:#ecd3ad;" onclick="purOldApplyAll()" title="Put each item's last purchase rate in every row at once (this supplier's last bill first, else any supplier). Ctrl+Z undoes it. Tap the small tag on a Rate box to pick a different old purchase for that row.">🕘 Last rates → all rows</button>
           <button class="btn btn-outline" style="color:var(--rust); border-color:var(--rust);" onclick="clearRows('purchase')">🗑 Clear All Items</button>
         </div>
         <div class="grand-total">
@@ -3554,7 +3560,7 @@ var qrcode = function() {
       </div>
       <div class="action-buttons">
         <div style="display:flex; align-items:center; gap:10px; margin-right:auto;">
-          <button class="btn btn-outline" style="color:var(--brand-pink); border-color:var(--brand-pink);" onclick="initBatchPrintFromPurchase()">
+          <button class="btn btn-outline admin-only" style="color:var(--brand-pink); border-color:var(--brand-pink);" onclick="initBatchPrintFromPurchase()">
             🏷️ Setup Batch Print Labels
           </button>
         </div>
@@ -3716,6 +3722,7 @@ var qrcode = function() {
           <div class="field"><label>Date</label><input type="date" id="exp-date" tabindex="1"></div>
           <div class="field"><label>Voucher / Ref #</label><input type="text" id="exp-num" placeholder="Auto" tabindex="2"></div>
           <div class="field"><label>Paid from</label><select id="exp-paid-from" data-pm-from="normal" onchange="pmExpPaidFromChanged()"></select></div>
+          <div class="field"><label>Area (whose profit it reduces)</label><select id="exp-area"><option value="shop">🏬 Shop</option><option value="website">🌐 Website</option></select></div>
           <div class="field" id="exp-aed-wrap" style="display:none;"><label>AED he paid <span style="color:var(--rust)">*</span></label><input type="number" id="exp-aed" step="0.01" min="0" placeholder="AED"></div>
         </div>
       </div>
@@ -4432,6 +4439,14 @@ var qrcode = function() {
 
 
     <!-- PARTNERS & CASH PANEL -->
+    <div id="panel-locstock" class="panel">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+        <h2 style="font-family:'Playfair Display',serif; color:var(--brand-brown); margin:0;">📍 Stock by Place</h2>
+        <span style="font-size:0.85rem; color:var(--muted);">Store (warehouse), Branch 1 and Branch 2. Purchases go into the Store; move goods to a branch here.</span>
+      </div>
+      <div id="bx-body"></div>
+    </div>
+
     <div id="panel-partners" class="panel">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
         <h2 style="font-family:'Playfair Display',serif; color:var(--brand-brown); margin:0;">🤝 Partners &amp; Cash</h2>
@@ -7034,7 +7049,7 @@ localStorage.setItem('shop_is_admin', 'false');
 // "who did what" later (Ledger, Reports, etc.)
 function currentActorTag() {
   if (isAdmin) return { uid: 'admin', name: 'Admin (Owner)', role: 'admin' };
-  if (isStaff && currentStaff) return { uid: currentStaff.uid, name: currentStaff.name, role: 'staff' };
+  if (isStaff && currentStaff) return { uid: currentStaff.uid, name: currentStaff.name, role: 'staff', branch: bxMyBranch() };
   return { uid: null, name: 'Unknown', role: 'unknown' };
 }
 
@@ -7164,6 +7179,7 @@ function processDataUpdate() {
             if(currentTab === 'weborders') renderWebOrders();
             if(currentTab === 'staff') renderStaffTasks();
             if(currentTab === 'po') { renderReorderSuggestions(); renderPOList(); }
+            if(currentTab === 'locstock') bxRedraw();
         } else _redrawWhenShown = true;
 
         if (bvJobsHere()) {
@@ -7173,6 +7189,7 @@ function processDataUpdate() {
             syncPartyDues();
             syncHistoryOpening();
             syncPartnerAutoVouchers();
+            try { bxSyncPublished(); } catch (e) { console.warn('branch stock publish', e); }
             bpdfAutoSchedule();
         }
         if (onScreen) {
@@ -7269,7 +7286,7 @@ let _stockSyncPausedUntil = 0;
 //   • only ever DELETES a record this sync created itself (marked syncedFromStaffBill)
 //   • skips any bill with more than one linked record — that's for a human to look at
 function syncStaffBillPayments() {
-  if (!isAdmin || !invoicesLoaded || !paymentsLoaded || staffPaySyncBusy) return;
+  if (!isAdmin || !invoicesLoaded || !paymentsLoaded || !purchasesLoaded || staffPaySyncBusy) return;
   const updates = {};
   invoices.forEach(inv => {
     if (!inv || inv.id === undefined || inv.id === null) return;
@@ -7290,6 +7307,24 @@ function syncStaffBillPayments() {
       }
     } else if (linked.length === 1 && linked[0].syncedFromStaffBill) {
       updates[`payments/${linked[0].id}`] = null; // bill is now unpaid; remove only what this sync added
+    }
+  });
+  // Staff purchase bills (9 Dec 2026): the amount paid now becomes the supplier payment record,
+  // with the same id a normal save uses, paid from where the staff said (shop cash).
+  purchases.forEach(pb => {
+    if (!pb || pb.id === undefined || pb.id === null || !pb.createdByUid || pb.createdByUid === 'admin') return;
+    if (pb.opening || pb.isRepack) return;
+    const expected = r3(Math.max(0, Number(pb.paidAmt) || 0));
+    const linked = payments.filter(p => String(p.billId) === String(pb.id));
+    if (linked.length > 1) return;
+    if (expected > 0 && !linked.length) {
+      const payId = Number(pb.id) + 1;
+      if (payments.some(p => String(p.id) === String(payId))) return;
+      updates[`payments/${payId}`] = { id: payId, billId: pb.id, date: pb.date, party: pb.party, type: 'out', amount: expected, method: 'Cash',
+        note: `Advance / Payment for ${pb.num}`, exRate: pb.exRate || 1, currency: pb.currency || 'KWD', syncedFromStaffBill: true,
+        sources: Array.isArray(pb.staffPaidSources) && pb.staffPaidSources.length ? pb.staffPaidSources : [{ from: 'cash', amt: expected }] };
+    } else if (expected > 0 && linked.length === 1 && linked[0].syncedFromStaffBill && Math.abs((Number(linked[0].amount) || 0) - expected) > 0.0005) {
+      updates[`payments/${linked[0].id}/amount`] = expected;
     }
   });
   // Old due paid with a staff bill (prevDuePaid, bills saved from 21 Nov 2026): book the same
@@ -8554,6 +8589,7 @@ authTabReady.then(() => firebase.auth().onAuthStateChanged((user) => {
         updateLockUI();
         ensurePublicListeners();
         attachPrivateListeners();
+        try { bxAfterLogin(); } catch (e) { console.warn('branches', e); }
         processDataUpdate(); // redraw everything for the admin view immediately
     } else if (user && !user.isAnonymous && user.email) {
         // Could be a Staff login — verify it against the staffAccounts record Admin created for this uid.
@@ -8573,12 +8609,13 @@ authTabReady.then(() => firebase.auth().onAuthStateChanged((user) => {
                         return firebase.auth().signOut();
                     }
                     isAdmin = false; isStaff = true; bvReleaseJobs();
-                    currentStaff = { uid: user.uid, name: rec.name, email: rec.email };
+                    currentStaff = { uid: user.uid, name: rec.name, email: rec.email, branch: BX_LOCS.includes(rec.branch) ? rec.branch : '' };
                     localStorage.setItem('shop_is_admin', 'false');
                     hideLoginGate();
                     updateLockUI();
                     ensurePublicListeners();
                     attachTeamListeners();
+                    try { bxAfterLogin(); } catch (e) { console.warn('branches', e); }
                     // Redraw now that we know who this is. Without this, "Today's Invoices" kept
                     // whatever was drawn before login — empty, if the previous session was logged out.
                     processDataUpdate();
@@ -8598,6 +8635,7 @@ authTabReady.then(() => firebase.auth().onAuthStateChanged((user) => {
         bvReleaseJobs();
         updateLockUI();
         detachPrivateListeners();
+        try { bxDetach(); bxApplyRoleUI(); } catch (e) {}
         setCostBadgesVisible(false);
         if (!user) showLoginGate();
     }
@@ -8685,6 +8723,7 @@ function updateLockUI() {
   }
   updateSaleAssignInlineVisibility();
   applyPriceLockUI();
+  try { bxApplyRoleUI(); } catch (e) { console.warn('branches UI', e); }
   // Staff bill for today only — the date box is locked for them (the save enforces it too).
   const saleDateEl = document.getElementById('sale-date');
   if (saleDateEl) {
@@ -8720,6 +8759,7 @@ function showLoginGate() {
     </button>
   `).join('');
   
+  try { bxLoginButtons(); } catch (e) {} // one button per POS staff login (with its branch)
   // AUTO-SELECT ADMIN
   selectLoginUser('mustafaalib2@gmail.com', '👑 Admin');
 }
@@ -8864,7 +8904,7 @@ function wrapTablesForMobileScroll() {
 document.addEventListener('DOMContentLoaded', wrapTablesForMobileScroll);
 
 function showTab(name, btn, bypass = false) {
-  if(name !== 'sale' && name !== 'quote' && name !== 'weborders' && !(name === 'staff' && isStaff) && !isAdmin && !bypass) { pendingTab = name; pendingBtn = btn; openPinModal(); return; }
+  if(name !== 'sale' && name !== 'quote' && name !== 'weborders' && !(isStaff && ['staff', 'purchase', 'expense', 'parties', 'locstock'].includes(name)) && !isAdmin && !bypass) { pendingTab = name; pendingBtn = btn; openPinModal(); return; }
   toggleMobileSidebar(true);
   document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
@@ -8890,11 +8930,12 @@ function showTab(name, btn, bypass = false) {
   if(name === 'catalog') { renderCatalogTable(); populateCatalogCategoryList(); prefillCatalogSku(); catDhInit(); }
   if(name === 'po') { renderReorderSuggestions(); renderPOList(); }
   if(name === 'review') { reviewPendingAlertIds = new Set(); renderReviewAlertPill(); renderReviewPanel(); }
+  if(name === 'locstock') { bxRenderPanel(); bxMoveDraw(); }
 }
 
 function handleGlobalHotkeys(e) {
-  if(e.altKey && e.key.toLowerCase() === 'a') { e.preventDefault(); if(currentTab === 'sale' || currentTab === 'quote' || (currentTab === 'purchase' && isAdmin) || (currentTab === 'expense' && isAdmin)) addRow(currentTab, true); }
-  if(e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); if(currentTab === 'sale' || currentTab === 'quote') saveTransaction(currentTab); else if(currentTab === 'purchase' && isAdmin) saveTransaction('purchase'); else if(currentTab === 'expense' && isAdmin) saveExpense(); }
+  if(e.altKey && e.key.toLowerCase() === 'a') { e.preventDefault(); if(currentTab === 'sale' || currentTab === 'quote' || (currentTab === 'purchase' && (isAdmin || isStaff)) || (currentTab === 'expense' && (isAdmin || isStaff))) addRow(currentTab, true); }
+  if(e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); if(currentTab === 'sale' || currentTab === 'quote') saveTransaction(currentTab); else if(currentTab === 'purchase' && (isAdmin || isStaff)) saveTransaction('purchase'); else if(currentTab === 'expense' && (isAdmin || isStaff)) saveExpense(); }
   if(e.key === '/' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); document.getElementById('quick-search-input').focus(); }
 }
 
@@ -10126,6 +10167,7 @@ function acceptAndInvoiceWebOrder(orderId) {
   // used later by the tear-off delivery slip to decide whether a "collect on delivery" line makes
   // sense (only for web+COD orders; never for web+KNET, since that's already paid).
   document.getElementById('sale-is-web-order').value = '1';
+  try { bxSetSaleLoc('S'); } catch (e) {} // web orders go out of the Store first (can be changed on the bill)
   document.getElementById('sale-web-order-paymethod').value = pm;
   document.getElementById('sale-web-order-live-location').value = order.liveLocationUrl || order.livelocationurl || (c.liveLocationUrl || c.googleMapsUrl || c.locationUrl || '');
   document.getElementById('sale-web-order-id').value = order.id;
@@ -10366,6 +10408,7 @@ function renderStaffTasks() {
           <div style="font-size:0.75rem; color:var(--brand-brown); margin:2px 0;">${escH(s.email)} <br> Pass: <strong>${staffPass(s.uid || s.id) ? escH(staffPass(s.uid || s.id)) : '<span style="color:#aaa;">Not Saved</span>'}</strong></div>
           <div style="font-size:0.7rem; color:var(--muted);">${s.active === false ? 'Disabled' : `Active · ${(counts[s.id]||{active:0}).active} pending task${(counts[s.id]||{active:0}).active === 1 ? '' : 's'}`}</div>
           <select onchange="updateStaffDesignation('${escH(s.id)}', this.value)" style="margin-top:6px; font-size:0.72rem; padding:4px; max-width:100%;">${desigOptionsFor(s)}</select>
+          <select onchange="updateStaffBranch('${escH(s.id)}', this.value)" title="Which branch this login bills for" style="margin-top:6px; font-size:0.72rem; padding:4px; max-width:100%;"><option value="">🏬 Branch: not set (${escH(bxLocName(bxCfg().legacyLoc))})</option>${['B1', 'B2'].map(l => `<option value="${l}" ${s.branch === l ? 'selected' : ''}>🏬 ${escH(bxLocName(l))}</option>`).join('')}</select>
           <div style="font-size:0.7rem; margin-top:4px; font-weight:700; color:${!s.designation ? 'var(--rust)' : (isLabourStaff(s) ? 'var(--sage)' : 'var(--brand-brown)')};">${!s.designation ? '⚠️ No designation — treated as a POS user; set one above' : (isLabourStaff(s) ? '📦 Packer/Driver — receives tasks · no POS login' : '🖥️ POS user — bills & assigns tasks · receives no tasks')}</div>
         </div>
         <div style="display:flex; flex-direction:column; gap:6px; flex-shrink:0;">
@@ -10713,7 +10756,10 @@ async function saveExpense(postAction = null) {
   try { await saveExpenseInner(postAction); } finally { expenseSaveInFlight = false; }
 }
 async function saveExpenseInner(postAction = null) {
-  if(!isAdmin) return toast('❌ Admin login required to save expenses.');
+  if(!isAdmin && !isStaff) return toast('❌ Please log in to save expenses.');
+  // Staff may enter a new expense voucher for today; changing a saved one stays with Admin.
+  if(!isAdmin && editingId['expense']) return toast('❌ Only Admin can change a saved expense voucher.');
+  if(!isAdmin) document.getElementById('exp-date').value = kwToday();
 
   const rows = [];
   document.querySelectorAll('#expense-rows tr').forEach(row => {
@@ -10726,7 +10772,7 @@ async function saveExpenseInner(postAction = null) {
   if(!rows.length) return toast('⚠️ Add at least one valid expense row.');
   const pf = pmReadExpensePaidFrom(0);
   if (!pf.ok) return toast(pf.msg || '⚠️ Choose "Paid from": shop cash, bank, or which partner paid.');
-  {
+  if (isAdmin) {
     const ex0 = editingId['expense'] ? expenses.find(e => e.id === editingId['expense']) : null;
     const d0 = document.getElementById('exp-date').value;
     if (ex0 && !pmConfirmLocked(ex0.date, ex0.num || 'This voucher')) return;
@@ -10747,6 +10793,9 @@ async function saveExpenseInner(postAction = null) {
     createdByName: (existingExp && existingExp.createdByName) || actor.name,
     lastEditedByUid: actor.uid, lastEditedByName: actor.name
   };
+  // Which profit it comes out of: Shop (Unit 1) or Website (split). Old vouchers have none = Shop.
+  newExp.area = ((document.getElementById('exp-area') || {}).value === 'website') ? 'website' : 'shop';
+  newExp.branch = (isStaff && !isAdmin) ? bxMyBranch() : ((existingExp && existingExp.branch) || '');
 
   const updates = {};
   updates[`expenses/${finalId}`] = newExp;
@@ -10754,7 +10803,7 @@ async function saveExpenseInner(postAction = null) {
   let catsChanged = false;
   let updatedCats = [...expenseCats];
   rows.forEach(r => { if(!updatedCats.includes(r.cat)) { updatedCats.push(r.cat); catsChanged = true; } });
-  if(catsChanged) updates['expenseCats'] = updatedCats;
+  if(catsChanged && isAdmin) updates['expenseCats'] = updatedCats; // staff: a new category is kept on the voucher only
 
   return dbRef.update(updates).then(() => {
     if (isEdit && existingExp) writeAudit({ action: 'edit', docType: 'expense', docId: finalId, num, before: stripUndefined(existingExp), after: stripUndefined(newExp) });
@@ -10784,9 +10833,9 @@ function isCashCustomer(name) { return !name || /^Cash Customer( \d+)?$/.test(na
 // deleted (the count falls behind, so a "new" number collides with one already in use); reading the
 // real max is safe regardless of deletions or gaps in the sequence.
 function nextDocNumber(type) {
-  const prefixMap = { quote: 'QT', sale: 'INV', purchase: 'PB', expense: 'EXP', po: 'PO', move: 'MM', repack: 'RP', shopuse: 'SU', mix: 'MX' };
+  const prefixMap = { quote: 'QT', sale: 'INV', purchase: 'PB', expense: 'EXP', po: 'PO', move: 'MM', repack: 'RP', shopuse: 'SU', mix: 'MX', transfer: 'TR' };
   // Voided invoices still own their numbers, so they count too.
-  const arrMap = { quote: quotations, sale: [...invoices, ...voidedInvoices], purchase: purchases, expense: expenses, po: purchaseOrders, move: moneyMoves, repack: purchases, shopuse: purchases, mix: purchases };
+  const arrMap = { quote: quotations, sale: [...invoices, ...voidedInvoices], purchase: purchases, expense: expenses, po: purchaseOrders, move: moneyMoves, repack: purchases, shopuse: purchases, mix: purchases, transfer: (typeof stockMoves !== 'undefined' ? stockMoves : []) };
   const pfx = prefixMap[type];
   const arr = arrMap[type] || [];
   let maxN = 0;
@@ -10802,7 +10851,7 @@ function nextDocNumber(type) {
 // or the database rules don't allow it yet) it falls back to the old "highest number + 1" so a
 // sale is never blocked.
 function reserveDocNumber(type) {
-  const pfx = { quote: 'QT', sale: 'INV', purchase: 'PB', expense: 'EXP', move: 'MM', repack: 'RP', shopuse: 'SU', mix: 'MX' }[type];
+  const pfx = { quote: 'QT', sale: 'INV', purchase: 'PB', expense: 'EXP', move: 'MM', repack: 'RP', shopuse: 'SU', mix: 'MX', transfer: 'TR' }[type];
   const local = nextDocNumber(type);
   if (!pfx) return Promise.resolve(local);
   const localNext = parseInt(local.split('-')[1], 10) || 1;
@@ -11012,7 +11061,10 @@ async function saveTransactionInner(type, postAction = null) {
   const isSale = type === 'sale';
   const isQuote = type === 'quote';
   
-  if(!isSale && !isQuote && !isAdmin) return toast('❌ Admin login required for purchases.');
+  if(!isSale && !isQuote && !isAdmin && !isStaff) return toast('❌ Please log in to save purchases.');
+  // Staff may enter a new purchase bill (e.g. 1-2 bottles bought locally when short); changing a
+  // saved one stays with Admin (staff can't even read saved purchase bills).
+  if(!isSale && !isQuote && !isAdmin && editingId[type]) return toast('❌ Only Admin can change a saved purchase bill.');
 
   // Purchases may have a 0 cost line (free goods, opening stock); a line with 0 or minus qty is
   // not dropped quietly: the bill waits until it is fixed or deleted.
@@ -11139,7 +11191,7 @@ async function saveTransactionInner(type, postAction = null) {
   }
   // Purchases: where the money paid now came from (shop cash, bank, or one of the partners).
   // Goods from the cousin's company are paid by the cousin himself, so the bill is settled in full by him.
-  if (!isQuote && !isSale && pmIsCousinSupplier(party) && paidAmt < total - 0.0005
+  if (!isQuote && !isSale && isAdmin && pmIsCousinSupplier(party) && paidAmt < total - 0.0005
       && confirm(`${party} is your cousin's company. Record this bill as fully paid by ${pmName('cousin')} (${getPurCurrency()} ${fmt(total)})?
 
 OK = yes (his account gets the credit). Cancel = keep "${fmt(paidAmt)}" as typed.`)) {
@@ -11268,6 +11320,11 @@ OK = yes (his account gets the credit). Cancel = keep "${fmt(paidAmt)}" as typed
       if (paidAmt > paidCap + 0.0005) { changeGiven = r3(paidAmt - paidCap); paidAmt = paidCap; }
   }
 
+  // Staff: the bill can't go under the items' minimum prices (cost + Admin's %).
+  if (isSale && isStaff && !isAdmin) {
+      const mc = bxMinCheck(rows, total);
+      if (!mc.ok) return toast(mc.under.length ? `❌ ${mc.under[0]} is below its minimum price. Ask Admin.` : `❌ This bill is under the minimum price (KD ${fmt(mc.minTot)} for these items). Lower the discount or ask Admin.`);
+  }
   const actor = currentActorTag();
   if (!num) num = await reserveDocNumber(isQuote ? 'quote' : (isSale ? 'sale' : 'purchase'));
   const newBill = { 
@@ -11286,6 +11343,18 @@ OK = yes (his account gets the credit). Cancel = keep "${fmt(paidAmt)}" as typed
   };
   if (isSale && payOption) { newBill.payOption = payOption; if (payLink) newBill.payLink = payLink; }
   if (prevDueSplit) newBill.prevDuePaid = prevDuePaid;
+  // Branches (9 Dec 2026): where the goods came in / went out, whose sale it is, who sold it.
+  if (!isQuote) {
+      const staffOnly = isStaff && !isAdmin;
+      newBill.loc = bxReadLoc(isSale ? 'sale-loc' : 'pur-loc', isSale ? bxDefaultSaleLoc() : (staffOnly ? bxMyBranch() : 'S'));
+      if (isSale) {
+          newBill.branch = staffOnly ? bxMyBranch() : (newBill.loc === 'S' ? '' : newBill.loc);
+          if (staffOnly && existingBill) newBill.branch = bxInvBranch(existingBill);
+          const sp = ((document.getElementById('sale-salesperson') || {}).value || '').trim();
+          if (sp) newBill.salesperson = sp;
+      }
+      if (!isSale && staffOnly && purSources) newBill.staffPaidSources = purSources;
+  }
   if (webOrderId) { newBill.webOrderId = webOrderId; newBill.webOrderNum = (linkedWebOrder && linkedWebOrder.orderNum) || (existingBill && existingBill.webOrderNum) || ''; }
 
   // Editing rebuilds the whole bill from the form and overwrites it — which would silently erase
@@ -11405,7 +11474,7 @@ OK = yes (his account gets the credit). Cancel = keep "${fmt(paidAmt)}" as typed
             updates[`payments/${payId}`] = { id: payId, billId: finalId, date, party, type: isSale ? 'in' : 'out', amount: recordedPaidAmt, method: isSale ? payMethod : 'Cash', note: `Advance / Payment for ${num}`, exRate, currency,
                 cardType: (isSale && payMethod === 'Card') ? (saleCardType || 'KNET') : null, sources: isSale ? null : purSources };
         } else {
-            setTimeout(() => toast('⚠️ Staff Mode: Global payment entry requires Admin login. Invoice successfully saved!'), 3000);
+            setTimeout(() => toast(isSale ? '⚠️ Staff Mode: Global payment entry requires Admin login. Invoice successfully saved!' : 'ℹ️ Purchase saved. The amount paid is booked to the supplier\'s Khata when the Admin POS is next open.'), 3000);
         }
       } else {
         if (hasAuth) {
@@ -11416,7 +11485,7 @@ OK = yes (his account gets the credit). Cancel = keep "${fmt(paidAmt)}" as typed
   }
 
   // Pack sizes set from the 📦 chips on this purchase bill go in the same write as the bill.
-  const packSaves = type === 'purchase' ? packPendingFor(rows) : [];
+  const packSaves = (type === 'purchase' && isAdmin) ? packPendingFor(rows) : [];
   packSaves.forEach(b => Object.assign(updates, b.updates));
 
   const invToQuoteNow = (isQuote && !isEdit && invToQuotePending) ? invToQuotePending : null;
@@ -11442,6 +11511,19 @@ OK = yes (his account gets the credit). Cancel = keep "${fmt(paidAmt)}" as typed
         Object.keys(delta).forEach(k => { const m = packMember(k); if (m && delta[k]) { const pk = packLiveKey(m.g); packDelta[pk] = (packDelta[pk] || 0) + delta[k] * m.size; } });
         Object.keys(packDelta).forEach(pk => { if (packDelta[pk]) stockUpdates[pk] = firebase.database.ServerValue.increment(-r3(packDelta[pk])); });
         if (Object.keys(stockUpdates).length) dbRef.child('liveStock').update(stockUpdates).catch(e => console.warn('Stock update failed', e && e.message));
+    }
+    if (!isQuote && !isAdmin) {
+        // Staff till: move the place counts (Store / Branch 1 / Branch 2) by what this save changes.
+        const d = {};
+        bxBillDelta(rows, newBill.loc, isSale ? -1 : 1, d);
+        if (existingBill) bxBillDelta(existingBill.rows, bxRecLoc(existingBill), isSale ? 1 : -1, d);
+        bxBumpLoc(d);
+        if (!isSale) {
+            // A staff purchase adds to the shared stock straight away (the admin POS recounts later).
+            const su = {};
+            rows.forEach(r => { if (!r.item || FB_BAD_KEY.test(r.item) || !(Number(r.qty) > 0)) return; su[r.item] = firebase.database.ServerValue.increment(Number(r.qty)); });
+            if (Object.keys(su).length) dbRef.child('liveStock').update(su).catch(e => console.warn('Stock update failed', e && e.message));
+        }
     }
     if (newItemNames.length) appendToListTx('items', newItemNames);
     if (addPartyToList) appendToListTx('partiesList', [party]);
@@ -14329,7 +14411,7 @@ function renderAuditLog() {
 // lag. Fix: build the qty-by-normalized-name map ONCE, cache it, and only rebuild when the
 // underlying data actually changes (invalidateStockCache() is called from processDataUpdate()).
 let _stockCache = null;
-function invalidateStockCache() { _stockCache = null; _partyDueCache = null; _lastRateCache = {}; _purHistCache = null; _packIdx = null; _packCost = null; _holdCache = null; }
+function invalidateStockCache() { try { bxInvalidate(); } catch (e) {} _stockCache = null; _partyDueCache = null; _lastRateCache = {}; _purHistCache = null; _packIdx = null; _packCost = null; _holdCache = null; }
 // ---- Packed pickup orders hold their items for 24 hours (2 Dec 2026) ----
 // A pickup web order marked "📦 Packed" takes its items off the available stock for 24 hours, so
 // the website and the tills don't sell the same pieces again. No invoice is made: once the invoice
@@ -15029,7 +15111,7 @@ function handleSkuInput(inputEl, id, type) {
             const st = getStock(foundName); 
             const stockBadge = document.getElementById(`stock-${id}`);
             if(stockBadge) { 
-                stockBadge.textContent = `Stock: ${st}`; 
+                stockBadge.textContent = bxBadgeText(foundName, st); stockBadge.style.whiteSpace = 'nowrap'; 
                 stockBadge.style.display = 'block'; 
                 stockBadge.style.color = st <= 0 ? 'var(--rust)' : 'var(--sage)'; 
                 stockBadge.style.borderColor = st <= 0 ? '#ecd8d4' : '#c3deca'; 
@@ -15042,7 +15124,7 @@ function handleSkuInput(inputEl, id, type) {
             const st = getStock(foundName);
             const stockBadge = document.getElementById(`stock-${id}`);
             if(stockBadge) {
-                stockBadge.textContent = `Stock: ${st}`;
+                stockBadge.textContent = bxBadgeText(foundName, st); stockBadge.style.whiteSpace = 'nowrap';
                 stockBadge.style.display = 'block';
                 stockBadge.style.color = st <= 0 ? 'var(--rust)' : 'var(--sage)';
                 stockBadge.style.borderColor = st <= 0 ? '#ecd8d4' : '#c3deca';
@@ -16416,7 +16498,7 @@ function riPlace() {
 }
 function riRowHtml(x, i) {
   const s = riState;
-  return `<div class="qs-item ${i === s.idx ? 'on' : ''} ${riChecked.includes(x.name) ? 'ticked' : ''}" data-i="${i}" onmousedown="event.preventDefault(); riPick(${i});" onmouseenter="riHover(${i})"><div class="qs-item-left"><span class="ri-tick" title="Tick to add several items (or Shift+Enter)" onmousedown="event.preventDefault(); event.stopPropagation(); riTick(${i});">✓</span>${getItemThumbHtml(x.name, 28)}<div><div class="qs-name">${escH(x.name)}</div><div class="qs-sku">SKU ${x.sku ? escH(x.sku) : '—'}</div></div></div><div class="ri-right"><input class="ri-qty" type="number" min="1" step="1" inputmode="numeric" placeholder="Qty" title="Qty (typing a qty ticks the item)" value="${riQty[x.name] || ''}" onmousedown="event.stopPropagation()" oninput="riQtyIn(${i}, this)" onkeydown="riQtyKey(event, ${i}, this)" onblur="riQtyBlur()"><div class="qs-stats">${riCostHtml(x.name)}<div class="qs-price">KD ${fmt(itemRates[x.name] || 0)}</div><div class="qs-stock ${x.stock <= 0 ? 'low' : ''}">${fmtQty(x.stock)} in stock</div></div></div></div>`;
+  return `<div class="qs-item ${i === s.idx ? 'on' : ''} ${riChecked.includes(x.name) ? 'ticked' : ''}" data-i="${i}" onmousedown="event.preventDefault(); riPick(${i});" onmouseenter="riHover(${i})"><div class="qs-item-left"><span class="ri-tick" title="Tick to add several items (or Shift+Enter)" onmousedown="event.preventDefault(); event.stopPropagation(); riTick(${i});">✓</span>${getItemThumbHtml(x.name, 28)}<div><div class="qs-name">${escH(x.name)}</div><div class="qs-sku">SKU ${x.sku ? escH(x.sku) : '—'}</div><div class="qs-sku" style="color:#7a4b16;">${escH(bxLocLine(x.name))}</div></div></div><div class="ri-right"><input class="ri-qty" type="number" min="1" step="1" inputmode="numeric" placeholder="Qty" title="Qty (typing a qty ticks the item)" value="${riQty[x.name] || ''}" onmousedown="event.stopPropagation()" oninput="riQtyIn(${i}, this)" onkeydown="riQtyKey(event, ${i}, this)" onblur="riQtyBlur()"><div class="qs-stats">${riCostHtml(x.name)}<div class="qs-price">KD ${fmt(itemRates[x.name] || 0)}</div><div class="qs-stock ${x.stock <= 0 ? 'low' : ''}">${fmtQty(x.stock)} in stock</div></div></div></div>`;
 }
 // Admin holding Alt (or the 👁 spot on phones): cost shows in the results too, same as the item window.
 function riCostHtml(name) {
@@ -16914,7 +16996,7 @@ function selectPickerItem(val, multi = false) {
       if(itemRates[val] !== undefined) { const rateEl = row.querySelector('.r-rate'); rateEl.value = getEffectiveRate(currentTab, val, itemRates[val]); rateEl.dataset.manual = '0'; } 
       updateListRateCell(pickerActiveId, currentTab, val, true);
       const st = getStock(val); const stockBadge = document.getElementById(`stock-${pickerActiveId}`);
-      if(stockBadge) { stockBadge.textContent = `Stock: ${st}`; stockBadge.style.display = 'block'; stockBadge.style.color = st <= 0 ? 'var(--rust)' : 'var(--sage)'; stockBadge.style.borderColor = st <= 0 ? '#ecd8d4' : '#c3deca'; stockBadge.style.background = st <= 0 ? '#fff0ee' : '#eef7f1'; }
+      if(stockBadge) { stockBadge.textContent = bxBadgeText(val, st); stockBadge.style.whiteSpace = 'nowrap'; stockBadge.style.display = 'block'; stockBadge.style.color = st <= 0 ? 'var(--rust)' : 'var(--sage)'; stockBadge.style.borderColor = st <= 0 ? '#ecd8d4' : '#c3deca'; stockBadge.style.background = st <= 0 ? '#fff0ee' : '#eef7f1'; }
       const costBadge = document.getElementById(`cost-${pickerActiveId}`);
       if(costBadge) { costBadge.textContent = `${fmt(getItemCostKD(val))}`; costBadge.style.display = costRevealActive ? '' : 'none'; }
       // Picked item starts at Qty 1 (a qty already typed in this row is kept).
@@ -16923,7 +17005,7 @@ function selectPickerItem(val, multi = false) {
     } else if (currentTab === 'po') {
       row.querySelector('.r-rate').value = getSuggestedPoRate(val).toFixed(3);
       const st = getStock(val); const stockBadge = document.getElementById(`stock-${pickerActiveId}`);
-      if(stockBadge) { stockBadge.textContent = `Stock: ${st}`; stockBadge.style.display = 'block'; stockBadge.style.color = st <= 0 ? 'var(--rust)' : 'var(--sage)'; stockBadge.style.borderColor = st <= 0 ? '#ecd8d4' : '#c3deca'; stockBadge.style.background = st <= 0 ? '#fff0ee' : '#eef7f1'; }
+      if(stockBadge) { stockBadge.textContent = bxBadgeText(val, st); stockBadge.style.whiteSpace = 'nowrap'; stockBadge.style.display = 'block'; stockBadge.style.color = st <= 0 ? 'var(--rust)' : 'var(--sage)'; stockBadge.style.borderColor = st <= 0 ? '#ecd8d4' : '#c3deca'; stockBadge.style.background = st <= 0 ? '#fff0ee' : '#eef7f1'; }
       calcRow(pickerActiveId, currentTab);
     } else if (currentTab === 'purchase') {
       purOldRefresh();
@@ -17033,6 +17115,7 @@ function editEntry(id, type) {
     calcTotal(type);
   }
   editingId[type] = id; document.getElementById(`edit-banner-${type}`).style.display = 'flex'; 
+  try { bxFillForm(type, t); } catch (e) { console.warn('branches form', e); }
   if (type === 'sale' || type === 'quote') updatePrevDue(type);
   if (type === 'sale') {
       // A bill that was paid in full keeps following the total while it is edited, the same as a new
@@ -17088,6 +17171,7 @@ function cancelEdit(type) {
       document.getElementById(`${type}-rows`).innerHTML = ''; addRow(type, false); 
       if(type === 'sale' || type === 'quote') { setPricingMode(type, 'retail'); setCustomerType(type, 'walkin'); updatePrevDue(type); }
   }
+  try { bxStaffPaidFrom(); bxResetForm(type); } catch (e) {}
   updateHeaders();
 }
 
@@ -19155,7 +19239,12 @@ function renderTodaySales() {
     // and a session with no identity at all sees nothing rather than everything.
     if (!isAdmin) {
         const myUid = (isStaff && currentStaff) ? currentStaff.uid : null;
-        todayInvoices = myUid ? todayInvoices.filter(i => i.createdByUid === myUid) : [];
+        // A branch login sees its branch's bills (and any it made itself).
+        const myBr = bxMyBranch();
+        todayInvoices = myUid ? todayInvoices.filter(i => i.createdByUid === myUid || (myBr && bxInvBranch(i) === myBr)) : [];
+    } else {
+        const bf = (document.getElementById('today-branch-filter') || {}).value || '';
+        if (bf) todayInvoices = todayInvoices.filter(i => bf === 'web' ? !!i.isWebOrder : (bf === 'S' ? !bxInvBranch(i) : bxInvBranch(i) === bf));
     }
 
     // Cash/Card collected today — reconstructed from each invoice's own linked advance payment
@@ -19260,7 +19349,7 @@ function renderTodaySales() {
         const locLink = i.isWebOrder ? locationLinkHtml(i.liveLocationUrl) : '';
         // One line: time, invoice number, then badges. Cash is the default, so only Card is marked.
         const timeHtml = timeStr ? `<span style="font-size:0.75rem; color:var(--muted); font-weight:500; margin-right:8px;">${escH(timeStr)}</span>` : '';
-        const badgesHtml = `${i.isWebOrder ? badge('🌐 Web', '#3b6fb6') + (webOrderSource(invoiceWebOrder(i)) === 'ads' ? badge('📢 Ads', '#d97706') : '') : ''}${isCredit ? badge('Credit', 'var(--rust)') : ''}${isCard ? badge('💳 Card', 'var(--brand-pink)') : ''}${i.payOption === 'wamd' && !isCredit ? badge('📲 WAMD', '#3b6fb6') : ''}${codCashBadgeHtml(i, badge)}${driverBadgeHtml(i)}`;
+        const badgesHtml = `${(isAdmin && bxInvBranch(i)) ? badge('🏬 ' + bxLocName(bxInvBranch(i)), '#7a4b16') : ''}${(isAdmin && bxRecLoc(i) !== (bxInvBranch(i) || 'S')) ? badge('📦 from ' + bxLocName(bxRecLoc(i)), '#6b7280') : ''}${i.salesperson ? badge('🧑 ' + i.salesperson, '#0f766e') : ''}${i.isWebOrder ? badge('🌐 Web', '#3b6fb6') + (webOrderSource(invoiceWebOrder(i)) === 'ads' ? badge('📢 Ads', '#d97706') : '') : ''}${isCredit ? badge('Credit', 'var(--rust)') : ''}${isCard ? badge('💳 Card', 'var(--brand-pink)') : ''}${i.payOption === 'wamd' && !isCredit ? badge('📲 WAMD', '#3b6fb6') : ''}${codCashBadgeHtml(i, badge)}${driverBadgeHtml(i)}`;
         const mainRow = `<tr id="todayinv-row-${i.id}" onclick="toggleGenericDetailRow('todayinv-detail', ${i.id})" style="cursor:pointer;" onmouseover="this.style.background='#fffcfb'" onmouseout="this.style.background=''">
             <td style="font-weight:bold; font-family:'DM Mono',monospace;"><span style="white-space:nowrap;">${timeHtml}${escH(i.num)}</span>${badgesHtml}</td>
             <td>${escH(i.party)}${locLink ? `<span style="font-size:0.75rem; margin-left:8px; white-space:nowrap;">${locLink}</span>` : ''}${driverPaidNoteHtml(i)}</td>
@@ -20267,6 +20356,8 @@ function renderParties() {
   invoices.forEach(s => { if (!khata[s.party]) khata[s.party] = { billedKD:0, boughtKD:0, paidInKD:0, paidOutKD:0 }; khata[s.party].billedKD += invEffectiveBilled(s); });
   purchases.forEach(p => { if (!khata[p.party]) khata[p.party] = { billedKD:0, boughtKD:0, paidInKD:0, paidOutKD:0 }; khata[p.party].boughtKD += p.total / (p.exRate || exRate); });
   payments.forEach(pay => { if (!khata[pay.party]) khata[pay.party] = { billedKD:0, boughtKD:0, paidInKD:0, paidOutKD:0 }; if (pay.type === 'in') khata[pay.party].paidInKD += pay.amount; if (pay.type === 'out') khata[pay.party].paidOutKD += pay.amount / (pay.exRate || exRate); });
+  // Staff till (9 Dec 2026): customer Khata only. Supplier sides (purchases, payments out) stay off it.
+  if (!isAdmin) Object.keys(khata).forEach(p => { const d = khata[p]; d.boughtKD = 0; d.paidOutKD = 0; if (!(d.billedKD > 0.0005) && !(d.paidInKD > 0.0005)) delete khata[p]; });
   
   const partiesFilterEl = document.getElementById('filter-parties-text');
   const partiesFilter = partiesFilterEl ? partiesFilterEl.value.trim() : '';
@@ -20306,7 +20397,7 @@ function openPartyDetails(partyName) {
   
   document.getElementById('pd-name').innerHTML = `${escH(partyName)} ${mobileDisplay} <button class="btn btn-outline" style="padding:4px 8px; font-size:0.8rem; margin-left: 15px;" onclick="editPartyName('${escH(partyName)}')">✏️ Edit Name</button> <button class="btn btn-outline" style="padding:4px 8px; font-size:0.8rem; margin-left: 8px;" onclick="editPartyMobile('${escH(partyName)}')">📱 Edit Mobile</button> <button class="btn btn-outline" style="padding:4px 8px; font-size:0.8rem; margin-left: 8px; color:var(--rust); border-color:var(--rust);" onclick="deleteParty('${escH(partyName)}')">🗑 Delete Party</button>`;
   
-  const salesT = invoices.filter(i => i.party === partyName).map(i => ({...i, docType:'sale'})); const purT = purchases.filter(i => i.party === partyName).map(i => ({...i, docType:'purchase'})); const allPayT = payments.filter(i => i.party === partyName); 
+  const salesT = invoices.filter(i => i.party === partyName).map(i => ({...i, docType:'sale'})); const purT = purchases.filter(i => i.party === partyName).map(i => ({...i, docType:'purchase'})); const allPayT = payments.filter(i => i.party === partyName && (isAdmin || i.type === 'in')); 
   // Payments tied to a bill that's still visible in THIS list are folded into that bill's own row
   // (as a "Paid" sub-line) instead of duplicating as a separate row. A payment whose billId points
   // to a bill NOT in this list (deleted, or otherwise orphaned) still shows as its own row — that's
@@ -25101,7 +25192,7 @@ function pmVoidMove(id) {
 }
 
 // ==========================================================================
-// QUARTERLY CLOSE (50/50 profit split)
+// QUARTERLY CLOSE (profit split: shop → Unit 1, website → owner / Unit 1, see Branch settings)
 // ==========================================================================
 function pmQuarterOf(date) { const [y, m] = date.split('-').map(Number); const q = Math.floor((m - 1) / 3) + 1; const endM = q * 3; return { key: `${y}-Q${q}`, label: `Q${q} ${y}`, end: new Date(Date.UTC(y, endM, 0)).toISOString().slice(0, 10) }; }
 function pmFirstDate() {
@@ -25140,10 +25231,20 @@ function pmQuarterFigures(nq) {
   const upto = pmProfit('', nq.to, cm);
   const frozen = pmFrozenProfitTotal();
   const earlierAdj = r3(upto.profit - frozen - period.profit);
-  const profit = r3(upto.profit - frozen);
   ['sales', 'cogs', 'exp', 'income', 'profit'].forEach(k => { period[k] = r3(period[k]); });
-  const half = r3(profit / 2);
-  return { period, earlierAdj, profit, shares: { mustafa: half, cousin: r3(profit - half) } };
+  // 9 Dec 2026: split by channel. Shop profit → Unit 1; website profit → owner / Unit 1 (Branch settings).
+  // Quarters closed before this have no channel figures: their whole profit counts as Shop.
+  const ch = bxChannelProfit('', nq.to, cm);
+  const closedQ = pmClosedQuarters();
+  const frozenWeb = closedQ.reduce((t, q) => t + (Number(q.webProfit) || 0), 0);
+  const frozenShop = frozen - frozenWeb;
+  const shopProfit = r3(ch.shop.profit - frozenShop), webProfit = r3(ch.web.profit - frozenWeb);
+  const sp = bxSplit(shopProfit, webProfit);
+  const chP = bxChannelProfit(nq.from, nq.to, cm);
+  const P = bxPriv();
+  return { period, earlierAdj, profit: sp.profit, shopProfit, webProfit, shares: sp.shares,
+    channel: { shop: chP.shop, web: chP.web }, pct: { web: P.webMustafaPct, shop: P.shopMustafaPct },
+    commissions: bxCommissions(nq.from, nq.to) };
 }
 async function pmCloseQuarter() {
   if (!isAdmin) return toast('❌ Admin login required.');
@@ -25153,11 +25254,11 @@ async function pmCloseQuarter() {
   if (Math.abs(pos.diff) > 0.0005) return toast(`❌ The books don't balance (difference KD ${fmt(pos.diff)}). Fix that first — see Money position.`);
   if (Math.abs(pos.b.unset) > 0.0005) return toast(`❌ KD ${fmt(pos.b.unset)} has no "Paid from" yet. Set it in Setup first.`);
   const f = pmQuarterFigures(nq);
-  if (!confirm(`Close ${nq.label} (${formatDate(nq.from)} to ${formatDate(nq.to)})?\n\nProfit to split: KD ${fmt(f.profit)}\n  ${pmName('mustafa')}: KD ${fmt(f.shares.mustafa)}\n  ${pmName('cousin')}: KD ${fmt(f.shares.cousin)}\n\nRecords dated in this quarter will need a reason to change afterwards.`)) return;
+  if (!confirm(`Close ${nq.label} (${formatDate(nq.from)} to ${formatDate(nq.to)})?\n\nProfit to split: KD ${fmt(f.profit)}\n  Shop: KD ${fmt(f.shopProfit)} · Website: KD ${fmt(f.webProfit)}\n  ${pmName('mustafa')}: KD ${fmt(f.shares.mustafa)}\n  ${pmName('cousin')}: KD ${fmt(f.shares.cousin)}\n\nRecords dated in this quarter will need a reason to change afterwards.`)) return;
   const actor = currentActorTag();
   const rec = { key: nq.key, label: nq.label, from: nq.from, to: nq.to, sales: f.period.sales, cogs: f.period.cogs, expenses: f.period.exp, otherIncome: f.period.income,
-    periodProfit: f.period.profit, earlierAdj: f.earlierAdj, profit: f.profit, shares: f.shares, closedAt: Date.now(), byName: actor.name };
-  if (await pmWrite({ [`partnerQuarters/${nq.key}`]: rec }, `✅ ${nq.label} closed. KD ${fmt(f.profit)} split 50/50.`)) { pmCloseUpTo = ''; renderPartners(); }
+    periodProfit: f.period.profit, earlierAdj: f.earlierAdj, profit: f.profit, shopProfit: f.shopProfit, webProfit: f.webProfit, pct: f.pct, shares: f.shares, closedAt: Date.now(), byName: actor.name };
+  if (await pmWrite({ [`partnerQuarters/${nq.key}`]: rec }, `✅ ${nq.label} closed. KD ${fmt(f.profit)} split (shop ${fmt(f.shopProfit)}, website ${fmt(f.webProfit)}).`)) { pmCloseUpTo = ''; renderPartners(); }
 }
 
 // ==========================================================================
@@ -25867,9 +25968,12 @@ function pmQuartersHtml() {
       ${f.period.income ? `<tr><td>+ Other gains (cash counts)</td><td class="num">${pmMoney(f.period.income)}</td></tr>` : ''}
       <tr><td><b>Profit of this period</b></td><td class="num"><b>${pmMoney(f.period.profit)}</b></td></tr>
       ${Math.abs(f.earlierAdj) > 0.0005 ? `<tr><td>Changes to earlier closed quarters (late edits, average cost moves)</td><td class="num">${pmMoney(f.earlierAdj)}</td></tr>` : ''}
-      <tr style="font-weight:800;"><td>To split 50/50</td><td class="num">${pmMoney(f.profit)}</td></tr>
+      <tr><td>&nbsp;&nbsp;of which 🏬 Shop (sales ${fmt(f.channel.shop.sales)}, expenses ${fmt(f.channel.shop.exp)})</td><td class="num">${pmMoney(f.shopProfit)}</td></tr>
+      <tr><td>&nbsp;&nbsp;of which 🌐 Website (sales ${fmt(f.channel.web.sales)}, expenses ${fmt(f.channel.web.exp)})</td><td class="num">${pmMoney(f.webProfit)}</td></tr>
+      <tr style="font-weight:800;"><td>To split: shop ${100 - f.pct.shop}% ${escH(pmName('cousin'))} / ${f.pct.shop}% ${escH(pmName('mustafa'))}; website ${100 - f.pct.web}% / ${f.pct.web}%</td><td class="num">${pmMoney(f.profit)}</td></tr>
       <tr><td>${escH(pmName('mustafa'))}</td><td class="num">${pmMoney(f.shares.mustafa)}</td></tr>
       <tr><td>${escH(pmName('cousin'))}</td><td class="num">${pmMoney(f.shares.cousin)}</td></tr>
+      ${f.commissions.length ? `<tr><td colspan="2" style="font-size:0.85rem; color:var(--muted);">Commission earned this period (Unit 1 pays it from its share; book it as a Shop expense): ${f.commissions.map(c => `${escH(c.name)} KD ${fmt(c.amount)}`).join(' · ')}</td></tr>` : ''}
       </table></div>
       <button class="btn btn-brown" style="width:auto;" ${nq.ended ? '' : 'disabled title="The quarter has not ended yet"'} onclick="pmCloseQuarter()">🔒 Close ${escH(nq.label)} and split</button>
       ${nq.ended ? '' : `<span style="font-size:0.85rem; color:var(--muted); margin-left:8px;">Can be closed after ${escH(formatDate(nq.to))}. Figures so far.</span>`}</div>`;
@@ -27923,6 +28027,550 @@ function offerAddBarcode(code) {
     if (!name) return toast('❌ No item with that SKU or name.');
     if (!confirm(`Add barcode ${code} to "${name}" (SKU ${itemDetails[name].sku || '—'})?`)) return;
     saveItemBarcodes(name, itemBarcodes(name).concat([code])).then(ok => { if (ok) toast(`✅ Barcode ${code} added to ${name}. Scan it again.`); });
+}
+
+
+// ==========================================================================
+// BRANCHES & STOCK LOCATIONS (owner, 9 Dec 2026)
+// ==========================================================================
+// Stock sits in three places: S = Store (warehouse), B1 = Branch 1, B2 = Branch 2.
+//   • every purchase, sale and return carries .loc (where the goods came in / went out);
+//     records saved before this change have no .loc and count at the "old records" location
+//     (Settings → Branches, Branch 1 unless changed), so the stock you have today stays put.
+//   • stockMoves/{id} = { id, num, date, from, to, rows:[{item, sku, qty}], note, by... } moves
+//     goods between places (total stock does not change).
+//   • invoices also carry .branch (whose sale it is: B1 / B2, '' for Store / Admin) and
+//     .salesperson (Naser, Godari … for their commission).
+//   • expenses carry .area = 'shop' | 'website' (which profit they come out of).
+// Staff logins belong to one branch (staffAccounts/{uid}/branch). They see only their branch's
+// bills, and everyone sees the stock of all three places.
+// Cost stays off staff screens. The admin POS publishes, for each item:
+//   locStock/{key} = { S, B1, B2 }          the count in each place (staff tills add/take as they bill)
+//   itemInfo/{key} = { m, src }             minimum sale price (cost + the admin's %), where it was bought
+// The % itself lives in branchPrivate (admin only), never on a staff device.
+const BX_LOCS = ['S', 'B1', 'B2'];
+const BX_DEFAULT_NAMES = { S: 'Store', B1: 'Branch 1', B2: 'Branch 2' };
+const BX_DEFAULT_PRIV = { markupPct: 5, webMustafaPct: 50, shopMustafaPct: 0, commission: {} };
+let bxCfgRaw = {};            // settings/branches (names, legacyLoc, salespeople)
+let bxPrivRaw = null;         // branchPrivate (admin only)
+let bxLocStock = {};          // locStock (what staff tills read)
+let bxItemInfo = {};          // itemInfo (min price, source)
+let stockMoves = [];
+let stockMovesLoaded = false;
+let bxRefs = [];
+let bxSyncBusy = false;
+let _bxLocCache = null, _bxInfoCache = null;
+
+function bxCfg() {
+  const c = bxCfgRaw || {};
+  const names = Object.assign({}, BX_DEFAULT_NAMES, c.names || {});
+  const sp = Array.isArray(c.salespeople) ? c.salespeople.filter(Boolean) : (c.salespeople ? Object.values(c.salespeople).filter(Boolean) : ['Naser', 'Godari']);
+  return { names, legacyLoc: BX_LOCS.includes(c.legacyLoc) ? c.legacyLoc : 'B1', salespeople: sp };
+}
+function bxPriv() {
+  const p = bxPrivRaw || {};
+  return {
+    markupPct: Number.isFinite(Number(p.markupPct)) && p.markupPct !== '' && p.markupPct !== null ? Number(p.markupPct) : BX_DEFAULT_PRIV.markupPct,
+    webMustafaPct: Number.isFinite(Number(p.webMustafaPct)) && p.webMustafaPct !== null && p.webMustafaPct !== undefined ? Number(p.webMustafaPct) : BX_DEFAULT_PRIV.webMustafaPct,
+    shopMustafaPct: Number.isFinite(Number(p.shopMustafaPct)) && p.shopMustafaPct !== null && p.shopMustafaPct !== undefined ? Number(p.shopMustafaPct) : BX_DEFAULT_PRIV.shopMustafaPct,
+    commission: p.commission || {}
+  };
+}
+function bxLocName(l) { return bxCfg().names[l] || l || '—'; }
+function bxLocShort(l) { return l === 'S' ? 'Store' : l === 'B1' ? 'B1' : l === 'B2' ? 'B2' : l; }
+function bxKey(name) { return String(name || '').replace(/[.#$\[\]\/]/g, '_'); }
+function bxMyBranch() { return (isStaff && currentStaff) ? (BX_LOCS.includes(currentStaff.branch) ? currentStaff.branch : bxCfg().legacyLoc) : ''; }
+function bxRecLoc(rec) { return rec && BX_LOCS.includes(rec.loc) ? rec.loc : bxCfg().legacyLoc; }
+// Whose sale a bill is: B1 / B2, or '' (Store / Admin). Old bills belong to the old-records place.
+function bxInvBranch(inv) {
+  if (!inv) return '';
+  if (inv.branch !== undefined && inv.branch !== null) return inv.branch;
+  const l = bxRecLoc(inv); return l === 'S' ? '' : l;
+}
+function bxLocOptions(sel) { return BX_LOCS.map(l => `<option value="${l}" ${sel === l ? 'selected' : ''}>${escH(bxLocName(l))}</option>`).join(''); }
+
+// ---- Stock in each place, counted from the records (admin, every record in memory) ----
+function bxCanCount() { return isAdmin && purchasesLoaded && invoicesLoaded && stockMovesLoaded && (historyFull || historyOpeningReady()); }
+function bxLocCalc() {
+  if (_bxLocCache) return _bxLocCache;
+  const out = {};
+  const add = (item, loc, q) => { const k = normKey(item); if (!k) return; const x = out[k] || (out[k] = { S: 0, B1: 0, B2: 0 }); x[loc] = (x[loc] || 0) + (Number(q) || 0); };
+  const cut = historyFull ? 0 : historyCutKey();
+  const keep = d => !cut || Number(d.id) >= cut;
+  purchases.forEach(p => { const l = bxRecLoc(p); (p.rows || []).forEach(r => add(r.item, l, r.qty)); });
+  invoices.forEach(s => { if (keep(s)) { const l = bxRecLoc(s); (s.rows || []).forEach(r => add(r.item, l, -(Number(r.qty) || 0))); } });
+  allReturnLines().forEach(({ inv, row }) => { if (keep(inv)) add(row.item, bxRecLoc(inv), row.qty); });
+  if (!historyFull && historyOpening && historyOpening.stock) {
+    const l = bxCfg().legacyLoc;
+    Object.keys(historyOpening.stock).forEach(k => { const x = out[k] || (out[k] = { S: 0, B1: 0, B2: 0 }); x[l] += Number(historyOpening.stock[k]) || 0; });
+  }
+  stockMoves.forEach(m => {
+    if (!m || m.voided || !BX_LOCS.includes(m.from) || !BX_LOCS.includes(m.to)) return;
+    (m.rows || []).forEach(r => { add(r.item, m.from, -(Number(r.qty) || 0)); add(r.item, m.to, Number(r.qty) || 0); });
+  });
+  Object.values(out).forEach(x => BX_LOCS.forEach(l => { x[l] = r3(x[l]); }));
+  return (_bxLocCache = out);
+}
+// { S, B1, B2 } for an item: counted here on the admin POS, otherwise what the admin POS published.
+function bxLocFor(name) {
+  if (bxCanCount()) return bxLocCalc()[normKey(name)] || { S: 0, B1: 0, B2: 0 };
+  const v = bxLocStock[bxKey(name)] || {};
+  return { S: Number(v.S) || 0, B1: Number(v.B1) || 0, B2: Number(v.B2) || 0 };
+}
+// Where the item was last bought: "Dubai" for anything paid in AED (no supplier name), else the supplier.
+function bxSourceCalc(name) {
+  const k = normKey(name);
+  let opening = false;
+  for (const p of purchases) { // newest first
+    if (!(p.rows || []).some(r => normKey(r.item) === k && Number(r.qty) > 0)) continue;
+    if (p.opening) { opening = true; continue; }
+    if (p.isRepack || p.shopUse || p.mix) continue;
+    if (curIso(p.currency || 'DH') === 'AED') return 'Dubai';
+    return String(p.party || '').trim() || 'Local';
+  }
+  return opening ? 'Opening stock' : '';
+}
+function bxMinCalc(name) {
+  const c = getItemCostKD(name);
+  return c > 0 ? r3(c * (1 + bxPriv().markupPct / 100)) : 0;
+}
+function bxMinFor(name) {
+  if (isAdmin && purchasesLoaded) return bxMinCalc(name);
+  const v = bxItemInfo[bxKey(name)]; return v && Number(v.m) > 0 ? Number(v.m) : 0;
+}
+function bxSourceFor(name) {
+  if (isAdmin && purchasesLoaded) { if (!_bxInfoCache) _bxInfoCache = {}; const k = normKey(name); if (!(k in _bxInfoCache)) _bxInfoCache[k] = bxSourceCalc(name); return _bxInfoCache[k]; }
+  const v = bxItemInfo[bxKey(name)]; return v && v.src ? String(v.src) : '';
+}
+function bxLocLine(name, opts = {}) {
+  if (packMember(name)) return '';
+  const x = bxLocFor(name);
+  const parts = BX_LOCS.map(l => `${bxLocShort(l)} ${fmtQty(x[l])}`);
+  let s = parts.join(' · ');
+  if (opts.min !== false) { const m = bxMinFor(name); if (m > 0) s += ` · Min ${fmt(m)}`; }
+  if (opts.src !== false) { const src = bxSourceFor(name); if (src) s += ` · 📍 ${src}`; }
+  return s;
+}
+function bxBadgeText(name, st) { const l = bxLocLine(name, { src: false }); return `Stock: ${st}${l ? '  (' + l + ')' : ''}`; }
+
+// ---- Admin jobs: publish the place counts and the min price / source for staff tills ----
+function bxSyncPublished() {
+  if (!bxCanCount() || bxSyncBusy) return;
+  if (typeof fbOnline !== 'undefined' && !fbOnline) return;
+  const calc = bxLocCalc();
+  const upd = {};
+  const seen = new Set();
+  items.forEach(name => {
+    if (!name) return;
+    const key = bxKey(name); if (seen.has(key)) return; seen.add(key);
+    if (packMember(name)) return;
+    const x = calc[normKey(name)] || { S: 0, B1: 0, B2: 0 };
+    const want = {}; BX_LOCS.forEach(l => { if (x[l]) want[l] = x[l]; });
+    const have = bxLocStock[key] || {};
+    const same = BX_LOCS.every(l => (Number(have[l]) || 0) === (want[l] || 0)) && Object.keys(have).every(k => BX_LOCS.includes(k));
+    if (!same) upd[`locStock/${key}`] = Object.keys(want).length ? want : null;
+    const m = bxMinCalc(name), src = bxSourceFor(name);
+    const wi = {}; if (m > 0) wi.m = m; if (src) wi.src = src;
+    const hi = bxItemInfo[key] || {};
+    if ((Number(hi.m) || 0) !== (wi.m || 0) || (hi.src || '') !== (wi.src || '')) upd[`itemInfo/${key}`] = Object.keys(wi).length ? wi : null;
+  });
+  Object.keys(bxLocStock).forEach(k => { if (!seen.has(k)) upd[`locStock/${k}`] = null; });
+  Object.keys(bxItemInfo).forEach(k => { if (!seen.has(k)) upd[`itemInfo/${k}`] = null; });
+  const keys = Object.keys(upd);
+  if (!keys.length) return;
+  bxSyncBusy = true;
+  // Big first run: send in parts so one write never gets too large.
+  const chunks = []; for (let i = 0; i < keys.length; i += 400) chunks.push(keys.slice(i, i + 400));
+  chunks.reduce((p, ks) => p.then(() => { const u = {}; ks.forEach(k => { u[k] = upd[k]; }); return dbRef.update(u); }), Promise.resolve())
+    .catch(e => console.warn('Branch stock publish failed (publish the 9 Dec 2026 rules):', e && e.message))
+    .finally(() => { setTimeout(() => { bxSyncBusy = false; }, 1500); });
+}
+
+// ---- Listeners (both roles once logged in) ----
+function bxAttach() {
+  bxDetach();
+  const on = (path, fn, err) => { const ref = db.ref('abeerx/' + path); ref.on('value', s => fn(s.val()), e => { if (err) err(e); else console.warn(path, e && e.message); }); bxRefs.push(ref); };
+  on('settings/branches', v => { bxCfgRaw = v || {}; bxRefreshSelects(); _bxLocCache = null; processDataUpdate(); });
+  on('locStock', v => { bxLocStock = v || {}; bxRedraw(); });
+  on('itemInfo', v => { bxItemInfo = v || {}; bxRedraw(); });
+  on('stockMoves', v => { stockMoves = Object.values(v || {}).filter(Boolean).sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.id - a.id); stockMovesLoaded = true; _bxLocCache = null; processDataUpdate(); bxRedraw(); },
+     e => { stockMovesLoaded = true; console.warn('stockMoves not readable yet (publish the 9 Dec 2026 rules):', e && e.message); });
+  if (isAdmin) on('branchPrivate', v => { bxPrivRaw = v || null; _bxInfoCache = null; processDataUpdate(); bxRedraw(); }, e => console.warn('branchPrivate', e && e.message));
+  if (isStaff && !isAdmin) {
+    // Customer Khata on the staff till: payments and expense categories (rules of 9 Dec 2026).
+    try {
+      attachIncrementalCollection('payments', map => { payments = Object.values(map).sort(dateSorter); processDataUpdate(); }, e => console.warn('payments (staff)', e && e.message));
+    } catch (e) { console.warn('payments (staff)', e); }
+    on('expenseCats', v => { if (v) expenseCats = v; }, () => {});
+  }
+}
+function bxDetach() {
+  bxRefs.forEach(r => { try { r.off(); } catch (e) {} });
+  bxRefs = [];
+  bxLocStock = {}; bxItemInfo = {}; stockMoves = []; stockMovesLoaded = false; bxPrivRaw = null; _bxLocCache = null; _bxInfoCache = null;
+}
+let _bxRedrawT = null;
+function bxRedraw() {
+  clearTimeout(_bxRedrawT);
+  _bxRedrawT = setTimeout(() => { if (currentTab === 'locstock') bxRenderPanel(); }, 120);
+}
+function bxInvalidate() { _bxLocCache = null; _bxInfoCache = null; }
+
+// ---- Forms: sale (stock from / sold by), purchase (goes into), expense (area) ----
+function bxRefreshSelects() {
+  const C = bxCfg();
+  document.querySelectorAll('select[data-bx-loc]').forEach(sel => { const v = sel.value; sel.innerHTML = bxLocOptions(v); if (v) sel.value = v; });
+  const tf = document.getElementById('today-branch-filter');
+  if (tf) ['B1', 'B2'].forEach(l => { const o = [...tf.options].find(x => x.value === l); if (o) o.textContent = bxLocName(l); });
+  const sp = document.getElementById('sale-salesperson');
+  if (sp) { const v = sp.value; sp.innerHTML = `<option value="">— nobody —</option>` + C.salespeople.map(n => `<option value="${escH(n)}">${escH(n)}</option>`).join(''); if (v) sp.value = v; }
+}
+function bxDefaultSaleLoc() {
+  if (isStaff && !isAdmin) return bxMyBranch();
+  let v = ''; try { v = localStorage.getItem('bx_admin_sale_loc') || ''; } catch (e) {}
+  return BX_LOCS.includes(v) ? v : bxCfg().legacyLoc;
+}
+function bxSetSaleLoc(l) { const el = document.getElementById('sale-loc'); if (el && BX_LOCS.includes(l)) el.value = l; }
+function bxResetForm(type) {
+  bxRefreshSelects();
+  if (type === 'sale') {
+    const web = (document.getElementById('sale-is-web-order') || {}).value === '1';
+    bxSetSaleLoc(web ? 'S' : bxDefaultSaleLoc());
+    const sp = document.getElementById('sale-salesperson'); if (sp) sp.value = '';
+  }
+  if (type === 'purchase') { const el = document.getElementById('pur-loc'); if (el) el.value = (isStaff && !isAdmin) ? bxMyBranch() : 'S'; }
+  if (type === 'expense') { const el = document.getElementById('exp-area'); if (el) el.value = 'shop'; }
+}
+function bxFillForm(type, t) {
+  bxRefreshSelects();
+  if (type === 'sale') { bxSetSaleLoc(bxRecLoc(t)); const sp = document.getElementById('sale-salesperson'); if (sp) { if (t.salesperson && ![...sp.options].some(o => o.value === t.salesperson)) sp.insertAdjacentHTML('beforeend', `<option value="${escH(t.salesperson)}">${escH(t.salesperson)}</option>`); sp.value = t.salesperson || ''; } }
+  if (type === 'purchase') { const el = document.getElementById('pur-loc'); if (el) el.value = bxRecLoc(t); }
+  if (type === 'expense') { const el = document.getElementById('exp-area'); if (el) el.value = t.area === 'website' ? 'website' : 'shop'; }
+}
+function bxSaleLocPicked(sel) { if (isAdmin && (document.getElementById('sale-is-web-order') || {}).value !== '1') { try { localStorage.setItem('bx_admin_sale_loc', sel.value); } catch (e) {} } }
+function bxReadLoc(id, fallback) { const el = document.getElementById(id); return el && BX_LOCS.includes(el.value) ? el.value : fallback; }
+
+// Staff till: the shop-side controls they may use, and only shop cash as "Paid from".
+function bxApplyRoleUI() {
+  const staffOnly = isStaff && !isAdmin;
+  ['nav-purchase', 'nav-expense', 'nav-parties'].forEach(id => { const el = document.getElementById(id); if (el && staffOnly) el.style.display = 'flex'; });
+  const ls = document.getElementById('nav-locstock'); if (ls) ls.style.display = (isAdmin || isStaff) ? 'flex' : 'none';
+  const pt = document.getElementById('nav-parties'); if (pt) pt.innerHTML = staffOnly ? '👥 Customer Khata' : '👥 Customer / Supplier Khata';
+  bxStaffPaidFrom();
+  if (staffOnly) {
+    const cur = document.getElementById('pur-currency'); if (cur && !editingId.purchase && cur.value !== 'KWD') { cur.value = 'KWD'; try { updatePurchaseCurrency(); } catch (e) {} }
+  } else {
+    try { pmRefreshFromSelects(); } catch (e) {}
+  }
+  const tf = document.getElementById('today-branch-filter'); if (tf) tf.style.display = isAdmin ? 'inline-block' : 'none';
+  const br = document.getElementById('bx-branch-tag');
+  if (br) { br.style.display = staffOnly ? '' : 'none'; br.textContent = staffOnly ? `🏬 ${bxLocName(bxMyBranch())}` : ''; }
+  bxResetForm('sale'); bxResetForm('purchase'); bxResetForm('expense');
+}
+function bxAfterLogin() { bxAttach(); bxApplyRoleUI(); }
+
+function bxStaffPaidFrom() {
+  const staffOnly = isStaff && !isAdmin;
+  const split = document.getElementById('pur-paid-split');
+  if (!staffOnly) { if (split) split.disabled = false; return; }
+  ['pur-paid-from', 'exp-paid-from'].forEach(id => { const sel = document.getElementById(id); if (sel) { sel.innerHTML = `<option value="cash">${escH(pmName('cash'))}</option>`; sel.value = 'cash'; } });
+  if (split) { split.checked = false; split.disabled = true; const row = document.getElementById('pur-paid-split-row'); if (row) row.style.display = 'none'; }
+}
+// Staff bill: the bill (after discount) may not go under the minimum prices of its items.
+function bxMinCheck(rows, total) {
+  let minTot = 0; const under = [];
+  rows.forEach(r => {
+    if (r.sample) return;
+    const m = bxMinFor(r.item); if (!(m > 0)) return;
+    minTot += m * (Number(r.qty) || 0);
+    if ((Number(r.rate) || 0) < m - 0.0005) under.push(r.item);
+  });
+  minTot = r3(minTot);
+  return { ok: total >= minTot - 0.0005 && !under.length, minTot, under };
+}
+
+// Stock moves on a staff till (the admin POS recounts from the records anyway).
+function bxBumpLoc(delta) { // delta: { item: { loc: +/-qty } }
+  const u = {};
+  Object.keys(delta).forEach(item => {
+    if (!item || packMember(item)) return;
+    Object.keys(delta[item]).forEach(l => { const q = r3(delta[item][l]); if (q && BX_LOCS.includes(l)) u[`${bxKey(item)}/${l}`] = firebase.database.ServerValue.increment(q); });
+  });
+  if (Object.keys(u).length) return dbRef.child('locStock').update(u).catch(e => console.warn('locStock', e && e.message));
+  return Promise.resolve();
+}
+function bxBillDelta(rows, loc, sign, into) {
+  (rows || []).forEach(r => { if (!r || !r.item) return; const x = into[r.item] || (into[r.item] = {}); x[loc] = (x[loc] || 0) + sign * (Number(r.qty) || 0); });
+  return into;
+}
+
+// ==========================================================================
+// 📍 STOCK BY PLACE tab (everyone): find, move stock; Admin: branch sales + settings
+// ==========================================================================
+let bxMoveRows = [{ item: '', qty: '' }];
+function bxRenderPanel() {
+  const root = document.getElementById('bx-body'); if (!root) return;
+  root.innerHTML = bxFinderHtml() + bxMoveHtml() + bxMovesListHtml() + (isAdmin ? bxBranchSalesHtml() + bxSettingsHtml() : '');
+  bxFind();
+}
+function bxFinderHtml() {
+  return `<div class="card"><div class="card-title">🔎 Find an item</div>
+    <input type="text" id="bx-find" placeholder="Type item name, SKU or barcode…" oninput="bxFind()" style="max-width:420px;">
+    <label style="font-size:0.85rem; margin-left:10px; cursor:pointer;"><input type="checkbox" id="bx-find-instock" style="width:auto;" onchange="bxFind()" checked> In stock only</label>
+    <div class="table-scroll" style="margin-top:10px;"><table class="desktop-table"><thead><tr><th>Item</th><th>SKU</th><th style="text-align:right;">Total</th>${BX_LOCS.map(l => `<th style="text-align:right;">${escH(bxLocName(l))}</th>`).join('')}<th style="text-align:right;">Min price</th><th>Bought from</th>${isAdmin ? '<th style="text-align:right;">Cost</th>' : ''}</tr></thead><tbody id="bx-find-body"></tbody></table></div></div>`;
+}
+function bxFind() {
+  const body = document.getElementById('bx-find-body'); if (!body) return;
+  const q = ((document.getElementById('bx-find') || {}).value || '').trim();
+  const onlyIn = !!(document.getElementById('bx-find-instock') || {}).checked;
+  const res = [];
+  items.forEach(name => {
+    const d = itemDetails[name] || {}; const sku = d.sku ? String(d.sku) : '';
+    let score = 1;
+    if (q) { const bcs = itemBarcodes(name); score = getMatchScore(q, (sku ? name + ' ' + sku : name) + (bcs.length ? ' ' + bcs.join(' ') : '')); if (sku && sku.toLowerCase() === q.toLowerCase()) score += 20000; if (bcs.some(b => b.toLowerCase() === q.toLowerCase())) score += 20000; }
+    if (score <= 0) return;
+    const total = getStock(name);
+    if (onlyIn && !(total > 0) && !BX_LOCS.some(l => bxLocFor(name)[l] > 0)) return;
+    res.push({ name, sku, total, score });
+  });
+  res.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  const list = res.slice(0, 150);
+  body.innerHTML = list.length ? list.map(x => {
+    const L = bxLocFor(x.name); const pack = !!packMember(x.name);
+    const cell = v => `<td style="text-align:right; font-family:'DM Mono',monospace; ${v < 0 ? 'color:var(--rust);' : v > 0 ? 'font-weight:700;' : 'color:var(--muted);'}">${pack ? '—' : fmtQty(v)}</td>`;
+    const m = bxMinFor(x.name);
+    return `<tr><td>${getItemThumbHtml(x.name, 26)} ${escH(x.name)}</td><td>${escH(x.sku || '—')}</td><td style="text-align:right; font-weight:800; font-family:'DM Mono',monospace;">${fmtQty(x.total)}</td>${BX_LOCS.map(l => cell(L[l])).join('')}<td style="text-align:right; font-family:'DM Mono',monospace;">${m > 0 ? fmt(m) : '—'}</td><td>${escH(bxSourceFor(x.name) || '—')}</td>${isAdmin ? `<td style="text-align:right; font-family:'DM Mono',monospace; color:var(--rust);">${fmt(getItemCostKD(x.name))}</td>` : ''}</tr>`;
+  }).join('') + (res.length > list.length ? `<tr><td colspan="9" style="color:var(--muted); font-size:0.8rem;">${res.length - list.length} more — type more of the name.</td></tr>` : '')
+    : `<tr><td colspan="9" class="empty-msg">${q ? 'Nothing matches.' : 'No stock.'}</td></tr>`;
+}
+function bxMoveHtml() {
+  const my = bxMyBranch();
+  const from = (document.getElementById('bx-mv-from') || {}).value || 'S';
+  const to = (document.getElementById('bx-mv-to') || {}).value || (my && my !== 'S' ? my : 'B1');
+  return `<div class="card" style="border-top:4px solid var(--sage);"><div class="card-title" style="color:var(--sage);">🚚 Move stock between places</div>
+    <div class="form-grid">
+      <div class="field"><label>Date</label><input type="date" id="bx-mv-date" value="${escH((document.getElementById('bx-mv-date') || {}).value || kwToday())}" ${isAdmin ? '' : 'readonly'}></div>
+      <div class="field"><label>From</label><select id="bx-mv-from" onchange="bxMoveDraw()">${bxLocOptions(from)}</select></div>
+      <div class="field"><label>To</label><select id="bx-mv-to" onchange="bxMoveDraw()">${bxLocOptions(to)}</select></div>
+      <div class="field"><label>Note</label><input type="text" id="bx-mv-note" placeholder="Optional" value="${escH((document.getElementById('bx-mv-note') || {}).value || '')}"></div>
+    </div>
+    <datalist id="bx-items-dl">${items.map(n => `<option value="${escH(n)}">`).join('')}</datalist>
+    <table class="desktop-table" style="margin-top:8px;"><thead><tr><th>Item (name or SKU)</th><th style="width:120px;">Qty</th><th>Now there</th><th style="width:50px;"></th></tr></thead><tbody id="bx-mv-rows"></tbody></table>
+    <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:8px;">
+      <button class="btn btn-outline" style="width:auto;" onclick="bxMoveRows.push({item:'',qty:''}); bxMoveDraw();">＋ Add item</button>
+      <button class="btn btn-sage" style="width:auto;" onclick="bxSaveMove()">💾 Save move</button>
+    </div></div>`;
+}
+function bxResolveItem(txt) {
+  const t = String(txt || '').trim(); if (!t) return '';
+  if (items.includes(t)) return t;
+  const low = t.toLowerCase();
+  const bySku = items.find(n => itemDetails[n] && itemDetails[n].sku && String(itemDetails[n].sku).toLowerCase() === low);
+  if (bySku) return bySku;
+  const byBc = items.find(n => itemBarcodes(n).some(b => b.toLowerCase() === low));
+  if (byBc) return byBc;
+  return items.find(n => n.toLowerCase() === low) || '';
+}
+function bxMoveDraw() {
+  const tb = document.getElementById('bx-mv-rows'); if (!tb) return;
+  const from = document.getElementById('bx-mv-from').value, to = document.getElementById('bx-mv-to').value;
+  tb.innerHTML = bxMoveRows.map((r, i) => {
+    const name = bxResolveItem(r.item);
+    const L = name ? bxLocFor(name) : null;
+    const info = name ? `${escH(bxLocName(from))}: <b>${fmtQty(L[from])}</b> → ${escH(bxLocName(to))}: <b>${fmtQty(L[to])}</b>` : (r.item ? '<span style="color:var(--rust)">Not found</span>' : '');
+    return `<tr><td><input type="text" list="bx-items-dl" value="${escH(r.item)}" placeholder="Item name or SKU" onchange="bxMoveRows[${i}].item=this.value; bxMoveDraw();"></td>
+      <td><input type="number" min="1" step="1" value="${escH(r.qty)}" oninput="bxMoveRows[${i}].qty=this.value"></td>
+      <td style="font-size:0.85rem;">${info}</td>
+      <td><button class="del-btn" onclick="bxMoveRows.splice(${i},1); if(!bxMoveRows.length) bxMoveRows.push({item:'',qty:''}); bxMoveDraw();">×</button></td></tr>`;
+  }).join('');
+}
+async function bxSaveMove() {
+  if (!isAdmin && !isStaff) return toast('❌ Please log in.');
+  const from = document.getElementById('bx-mv-from').value, to = document.getElementById('bx-mv-to').value;
+  if (!BX_LOCS.includes(from) || !BX_LOCS.includes(to)) return toast('⚠️ Choose From and To.');
+  if (from === to) return toast('⚠️ From and To are the same place.');
+  const rows = []; const bad = [];
+  bxMoveRows.forEach(r => {
+    if (!String(r.item || '').trim() && !r.qty) return;
+    const name = bxResolveItem(r.item); const q = Number(r.qty);
+    if (!name) { bad.push(r.item || '(empty)'); return; }
+    if (!(q > 0) || Math.round(q) !== q) { bad.push(`${name} (qty)`); return; }
+    if (packMember(name)) { bad.push(`${name} (pack size — move the main item)`); return; }
+    const sku = (itemDetails[name] && itemDetails[name].sku) || '';
+    const ex = rows.find(x => x.item === name); if (ex) ex.qty += q; else rows.push({ item: name, sku: String(sku), qty: q });
+  });
+  if (bad.length) return toast(`⚠️ Fix these lines first: ${bad.slice(0, 3).join(', ')}`);
+  if (!rows.length) return toast('⚠️ Add at least one item and its qty.');
+  const short = rows.filter(r => bxLocFor(r.item)[from] < r.qty);
+  if (short.length && !confirm(`${bxLocName(from)} shows less than you are moving for:\n\n${short.map(r => `${r.item}: has ${fmtQty(bxLocFor(r.item)[from])}, moving ${r.qty}`).join('\n')}\n\nSave anyway? (Its count there goes below 0 until the records are fixed.)`)) return;
+  const actor = currentActorTag();
+  const id = Date.now();
+  const num = await reserveDocNumber('transfer');
+  const date = isAdmin ? (document.getElementById('bx-mv-date').value || kwToday()) : kwToday();
+  const rec = { id, num, date, from, to, rows, note: (document.getElementById('bx-mv-note').value || '').trim(),
+    createdAt: id, createdByUid: actor.uid, createdByName: actor.name, branch: actor.branch || '' };
+  dbRef.child(`stockMoves/${id}`).set(rec).then(() => {
+    if (!isAdmin) { const d = {}; rows.forEach(r => { d[r.item] = { [from]: -r.qty, [to]: r.qty }; }); bxBumpLoc(d); }
+    toast(`✅ ${num}: moved ${rows.reduce((t, r) => t + r.qty, 0)} pcs from ${bxLocName(from)} to ${bxLocName(to)}.`);
+    bxMoveRows = [{ item: '', qty: '' }]; document.getElementById('bx-mv-note').value = '';
+    bxRenderPanel();
+  }).catch(e => toast('❌ Could not save the move: ' + (e && e.message)));
+}
+function bxMovesListHtml() {
+  const my = bxMyBranch();
+  const list = stockMoves.filter(m => isAdmin || m.from === my || m.to === my || m.from === 'S' || m.to === 'S').slice(0, 60);
+  return `<div class="card"><div class="card-title">🧾 Recent stock moves</div><div class="table-scroll"><table class="desktop-table"><thead><tr><th>Date</th><th>No.</th><th>From → To</th><th>Items</th><th>By</th><th></th></tr></thead><tbody>
+    ${list.map(m => `<tr style="${m.voided ? 'opacity:0.5; text-decoration:line-through;' : ''}"><td>${escH(formatDate(m.date))}</td><td>${escH(m.num || '')}</td><td>${escH(bxLocName(m.from))} → ${escH(bxLocName(m.to))}</td>
+      <td style="font-size:0.85rem;">${(m.rows || []).map(r => `${escH(r.item)} × <b>${fmtQty(r.qty)}</b>`).join('<br>')}${m.note ? `<div style="color:var(--muted);">${escH(m.note)}</div>` : ''}${m.voided ? `<div style="color:var(--rust);">VOID: ${escH(m.voided.reason || '')}</div>` : ''}</td>
+      <td style="font-size:0.85rem;">${escH(m.createdByName || '')}</td>
+      <td>${isAdmin && !m.voided ? `<button class="btn btn-outline" style="width:auto; padding:4px 10px; color:var(--rust); border-color:var(--rust);" onclick="bxVoidMove(${Number(m.id)})">Void</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="empty-msg">No moves yet.</td></tr>'}
+    </tbody></table></div></div>`;
+}
+function bxVoidMove(id) {
+  if (!isAdmin) return toast('❌ Admin only.');
+  const m = stockMoves.find(x => Number(x.id) === Number(id)); if (!m) return;
+  const reason = prompt(`Void ${m.num}? The goods go back to ${bxLocName(m.from)}.\n\nReason:`);
+  if (reason === null) return;
+  const actor = currentActorTag();
+  dbRef.child(`stockMoves/${id}/voided`).set({ at: Date.now(), byName: actor.name, reason: reason.trim() || '—' })
+    .then(() => { writeAudit({ action: 'void', docType: 'stockMove', docId: id, num: m.num, before: stripUndefined(m) }); toast(`✅ ${m.num} voided.`); })
+    .catch(e => toast('❌ ' + (e && e.message)));
+}
+
+// ---- Admin: sales and profit by place, channel and salesperson ----
+function bxCostMap() { return pmCostMap(); }
+function bxSalesFigures(from, to) {
+  const cm = bxCostMap(); const inR = d => (!from || d >= from) && (!to || d <= to);
+  const B = {}; const get = k => (B[k] = B[k] || { bills: 0, sales: 0, cogs: 0 });
+  const P = {}; const getP = k => (P[k] = P[k] || { bills: 0, sales: 0, cogs: 0 });
+  invoices.forEach(i => {
+    if (!inR(i.date)) return;
+    const c = (i.rows || []).reduce((t, r) => t + (Number(r.qty) || 0) * pmAvg(cm, r.item), 0);
+    const keys = [i.isWebOrder ? 'web' : 'shop', 'loc:' + bxRecLoc(i), 'br:' + (bxInvBranch(i) || 'S')];
+    keys.forEach(k => { const x = get(k); x.bills++; x.sales += Number(i.total) || 0; x.cogs += c; });
+    if (i.salesperson) { const x = getP(i.salesperson); x.bills++; x.sales += Number(i.total) || 0; x.cogs += c; }
+  });
+  allReturnLines().forEach(({ inv, row }) => {
+    if (!inR(inv.date)) return;
+    const v = Number(row.value) || 0, c = (Number(row.qty) || 0) * pmAvg(cm, row.item);
+    [inv.isWebOrder ? 'web' : 'shop', 'loc:' + bxRecLoc(inv), 'br:' + (bxInvBranch(inv) || 'S')].forEach(k => { const x = get(k); x.sales -= v; x.cogs -= c; });
+    if (inv.salesperson) { const x = getP(inv.salesperson); x.sales -= v; x.cogs -= c; }
+  });
+  return { B, P };
+}
+// Commission each salesperson earned in [from, to] (paid by Unit 1 out of the shop share).
+function bxCommissions(from, to) {
+  const { P } = bxSalesFigures(from, to); const cfg = bxPriv().commission || {};
+  return Object.keys(P).map(n => {
+    const c = cfg[n] || {}; const pct = Number(c.pct) || 0; const basis = c.basis === 'profit' ? 'profit' : 'sale';
+    const x = P[n]; const base = basis === 'profit' ? x.sales - x.cogs : x.sales;
+    return { name: n, bills: x.bills, sales: r3(x.sales), profit: r3(x.sales - x.cogs), pct, basis, amount: r3(base * pct / 100) };
+  }).sort((a, b) => a.name.localeCompare(b.name));
+}
+function bxBranchSalesHtml() {
+  const from = (document.getElementById('bx-sales-from') || {}).value || kwMonthStart();
+  const to = (document.getElementById('bx-sales-to') || {}).value || kwToday();
+  let body = '';
+  if (!purchasesLoaded || !invoicesLoaded) body = '<p style="color:var(--muted)">Loading records…</p>';
+  else {
+    const { B } = bxSalesFigures(from, to);
+    const row = (label, k) => { const x = B[k] || { bills: 0, sales: 0, cogs: 0 }; return `<tr><td>${label}</td><td style="text-align:right;">${x.bills}</td><td style="text-align:right;">${fmt(x.sales)}</td><td style="text-align:right;">${fmt(x.cogs)}</td><td style="text-align:right; font-weight:700;">${fmt(x.sales - x.cogs)}</td></tr>`; };
+    const com = bxCommissions(from, to);
+    body = `<div class="table-scroll"><table class="desktop-table"><thead><tr><th></th><th style="text-align:right;">Bills</th><th style="text-align:right;">Sales KD</th><th style="text-align:right;">Cost KD</th><th style="text-align:right;">Gross profit KD</th></tr></thead><tbody>
+      <tr><td colspan="5" style="font-weight:800; background:#faf6f2;">Whose sale (branch)</td></tr>
+      ${row(escH(bxLocName('B1')), 'br:B1')}${row(escH(bxLocName('B2')), 'br:B2')}${row('Store / Admin', 'br:S')}
+      <tr><td colspan="5" style="font-weight:800; background:#faf6f2;">Stock taken from</td></tr>
+      ${BX_LOCS.map(l => row(escH(bxLocName(l)), 'loc:' + l)).join('')}
+      <tr><td colspan="5" style="font-weight:800; background:#faf6f2;">Channel (profit split)</td></tr>
+      ${row('🏬 Shop', 'shop')}${row('🌐 Website', 'web')}
+    </tbody></table></div>
+    <div style="font-weight:800; margin-top:12px;">Salespeople (commission, paid from Unit 1's shop share)</div>
+    <div class="table-scroll"><table class="desktop-table"><thead><tr><th>Name</th><th style="text-align:right;">Bills</th><th style="text-align:right;">Sales KD</th><th style="text-align:right;">Gross profit KD</th><th>Rate</th><th style="text-align:right;">Commission KD</th></tr></thead><tbody>
+    ${com.map(c => `<tr><td>${escH(c.name)}</td><td style="text-align:right;">${c.bills}</td><td style="text-align:right;">${fmt(c.sales)}</td><td style="text-align:right;">${fmt(c.profit)}</td><td>${c.pct ? `${c.pct}% of ${c.basis === 'profit' ? 'profit' : 'sales'}` : '<span style="color:var(--muted)">not set</span>'}</td><td style="text-align:right; font-weight:700;">${fmt(c.amount)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty-msg">No bills with a salesperson in these dates.</td></tr>'}
+    </tbody></table></div>
+    <p style="font-size:0.8rem; color:var(--muted);">To pay a commission, save it as an expense with Area = Shop: it then comes out of the shop profit, which is Unit 1's only.</p>`;
+  }
+  return `<div class="card admin-only" style="border-top:4px solid var(--brand-pink);"><div class="card-title" style="color:var(--brand-pink);">📊 Sales by branch (Admin)</div>
+    <div class="form-grid"><div class="field"><label>From</label><input type="date" id="bx-sales-from" value="${escH(from)}" onchange="bxRenderPanel()"></div><div class="field"><label>To</label><input type="date" id="bx-sales-to" value="${escH(to)}" onchange="bxRenderPanel()"></div></div>${body}</div>`;
+}
+function bxSettingsHtml() {
+  const C = bxCfg(), P = bxPriv();
+  return `<div class="card admin-only" style="border-top:4px solid var(--brand-brown);"><div class="card-title">⚙️ Branch settings (Admin)</div>
+    <div class="form-grid">
+      ${BX_LOCS.map(l => `<div class="field"><label>Name of ${l === 'S' ? 'the store (warehouse)' : l === 'B1' ? 'branch 1' : 'branch 2'}</label><input type="text" id="bx-set-name-${l}" value="${escH(C.names[l])}"></div>`).join('')}
+      <div class="field"><label>Old records (before branches) are in</label><select id="bx-set-legacy">${bxLocOptions(C.legacyLoc)}</select></div>
+      <div class="field"><label>Minimum price = cost + %  <span style="color:var(--muted); font-weight:400;">(staff never see this %)</span></label><input type="number" id="bx-set-markup" step="0.1" min="0" value="${P.markupPct}"></div>
+      <div class="field"><label>Salespeople (comma separated)</label><input type="text" id="bx-set-sp" value="${escH(C.salespeople.join(', '))}"></div>
+      <div class="field"><label>Your share of WEBSITE profit (%)</label><input type="number" id="bx-set-webpct" step="1" min="0" max="100" value="${P.webMustafaPct}"></div>
+      <div class="field"><label>Your share of SHOP profit (%)</label><input type="number" id="bx-set-shoppct" step="1" min="0" max="100" value="${P.shopMustafaPct}"></div>
+    </div>
+    <div style="font-weight:700; margin:8px 0 4px;">Commission (between Unit 1 and the salesperson)</div>
+    <div class="form-grid">${C.salespeople.map((n, i) => { const c = P.commission[bxKey(n)] || P.commission[n] || {}; return `<div class="field"><label>${escH(n)}</label><div style="display:flex; gap:6px;"><input type="number" id="bx-set-com-${i}" step="0.1" min="0" value="${Number(c.pct) || 0}" style="width:90px;"><select id="bx-set-comb-${i}"><option value="sale" ${c.basis !== 'profit' ? 'selected' : ''}>% of sales</option><option value="profit" ${c.basis === 'profit' ? 'selected' : ''}>% of gross profit</option></select></div></div>`; }).join('')}</div>
+    <button class="btn btn-brown" style="width:auto; margin-top:10px;" onclick="bxSaveSettings()">💾 Save branch settings</button>
+    <p style="font-size:0.8rem; color:var(--muted); margin-top:8px;">Each staff login belongs to one branch: set it in 👥 Staff Tasks → staff accounts.</p></div>`;
+}
+function bxSaveSettings() {
+  if (!isAdmin) return toast('❌ Admin only.');
+  const names = {}; BX_LOCS.forEach(l => { names[l] = (document.getElementById('bx-set-name-' + l).value || '').trim() || BX_DEFAULT_NAMES[l]; });
+  const sp = (document.getElementById('bx-set-sp').value || '').split(',').map(s => s.trim()).filter(Boolean);
+  const markup = Number(document.getElementById('bx-set-markup').value);
+  const web = Number(document.getElementById('bx-set-webpct').value), shop = Number(document.getElementById('bx-set-shoppct').value);
+  if (!(markup >= 0)) return toast('⚠️ Minimum price % must be 0 or more.');
+  if (!(web >= 0 && web <= 100) || !(shop >= 0 && shop <= 100)) return toast('⚠️ Profit shares must be between 0 and 100.');
+  const old = bxCfg().salespeople;
+  const commission = {};
+  old.forEach((n, i) => { const el = document.getElementById('bx-set-com-' + i); if (!el) return; const pct = Number(el.value) || 0; if (pct > 0) commission[bxKey(n)] = { pct, basis: document.getElementById('bx-set-comb-' + i).value === 'profit' ? 'profit' : 'sale' }; });
+  const legacy = document.getElementById('bx-set-legacy').value;
+  const legacyChanged = legacy !== bxCfg().legacyLoc;
+  if (legacyChanged && !confirm(`Move every old record (before branches) to ${names[legacy]}? Stock counts in each place change to match.`)) return;
+  dbRef.update({
+    'settings/branches': { names, legacyLoc: legacy, salespeople: sp },
+    'branchPrivate': { markupPct: markup, webMustafaPct: web, shopMustafaPct: shop, commission }
+  }).then(() => toast('✅ Branch settings saved.')).catch(e => toast('❌ Could not save (publish the 9 Dec 2026 database rules first): ' + (e && e.message)));
+}
+
+// ---- Partners: profit by channel (shop vs website) ----
+// Shop profit goes to Unit 1 in full (owner's share of it: shopMustafaPct, 0 by default); website
+// profit is split webMustafaPct (50) to the owner, the rest to Unit 1. Expenses carry an area;
+// old expenses and automatic vouchers have none and count as Shop. Other gains count as Shop.
+function bxChannelProfit(from, to, cm) {
+  cm = cm || pmCostMap();
+  const inR = d => (!from || d >= from) && (!to || d <= to);
+  const z = () => ({ sales: 0, cogs: 0, exp: 0, income: 0, profit: 0 });
+  const out = { shop: z(), web: z() };
+  invoices.forEach(i => { if (!inR(i.date)) return; const x = i.isWebOrder ? out.web : out.shop; x.sales += Number(i.total) || 0; (i.rows || []).forEach(r => { x.cogs += (Number(r.qty) || 0) * pmAvg(cm, r.item); }); });
+  allReturnLines().forEach(({ inv, row }) => { if (!inR(inv.date)) return; const x = inv.isWebOrder ? out.web : out.shop; x.sales -= Number(row.value) || 0; x.cogs -= (Number(row.qty) || 0) * pmAvg(cm, row.item); });
+  expenses.forEach(e => { if (inR(e.date)) (e.area === 'website' ? out.web : out.shop).exp += Number(e.total) || 0; });
+  moneyMoves.forEach(m => { if (!m.voided && m.kind === 'cashcount' && m.action === 'income' && inR(m.date)) out.shop.income += Number(m.diff) || 0; });
+  ['shop', 'web'].forEach(k => { const x = out[k]; x.profit = x.sales - x.cogs - x.exp + x.income; });
+  return out;
+}
+function bxSplit(shopProfit, webProfit) {
+  const P = bxPriv();
+  const profit = r3(shopProfit + webProfit);
+  const mustafa = r3(shopProfit * P.shopMustafaPct / 100 + webProfit * P.webMustafaPct / 100);
+  return { profit, shares: { mustafa, cousin: r3(profit - mustafa) } };
+}
+
+// ---- Login screen: a button for each POS staff login (from the staff list) ----
+function bxLoginButtons() {
+  const grid = document.getElementById('login-user-grid'); if (!grid) return;
+  db.ref('abeerx/staffAccounts').once('value').then(s => {
+    const all = Object.values(s.val() || {}).filter(x => x && x.email && x.active !== false);
+    if (!all.length) return;
+    const desigP = db.ref('abeerx/staffDesignations').once('value').then(d => d.val() || {}).catch(() => ({}));
+    return desigP.then(desig => {
+      const pos = all.filter(x => !(x.designation && desig[x.designation] && desig[x.designation].taskEligible !== false));
+      const btn = (email, label) => `<button class="btn btn-outline" style="width: 45%; padding: 15px; font-size: 1rem; border-color: var(--brand-brown); color: var(--brand-brown);" onclick="selectLoginUser(${escH(JSON.stringify(email))}, ${escH(JSON.stringify(label))})">${escH(label)}</button>`;
+      grid.innerHTML = btn(ADMIN_EMAIL, '👑 Admin') + pos.sort((a, b) => String(a.branch || '').localeCompare(String(b.branch || '')) || a.name.localeCompare(b.name))
+        .map(x => btn(x.email, `${x.branch ? '🏬 ' + bxLocName(x.branch) + ' — ' : '👤 '}${x.name}`)).join('');
+    });
+  }).catch(() => {});
+}
+function updateStaffBranch(uid, branch) {
+  if (!isAdmin) return toast('❌ Only Admin can manage staff accounts.');
+  dbRef.child(`staffAccounts/${uid}/branch`).set(BX_LOCS.includes(branch) && branch !== 'S' ? branch : null)
+    .then(() => toast(`✅ Branch saved.`)).catch(e => toast('❌ ' + (e && e.message)));
 }
 
 </script>

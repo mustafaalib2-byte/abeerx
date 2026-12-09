@@ -73,7 +73,10 @@
         ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
         ".indexOn": [
           "_u"
-        ]
+        ],
+        "$id": {
+          ".write": "(auth != null && root.child('abeerx/staffAccounts/' + auth.uid).exists() && root.child('abeerx/staffAccounts/' + auth.uid + '/active').val() !== false) && !data.exists() && newData.exists() && newData.child('createdByUid').val() === auth.uid"
+        }
       },
       "purchaseOrders": {
         ".read": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
@@ -87,10 +90,13 @@
         ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
         ".indexOn": [
           "_u"
-        ]
+        ],
+        "$id": {
+          ".write": "(auth != null && root.child('abeerx/staffAccounts/' + auth.uid).exists() && root.child('abeerx/staffAccounts/' + auth.uid + '/active').val() !== false) && !data.exists() && newData.exists() && newData.child('createdByUid').val() === auth.uid"
+        }
       },
       "payments": {
-        ".read": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
+        ".read": "auth != null",
         ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
         ".indexOn": [
           "_u"
@@ -105,7 +111,7 @@
         ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'"
       },
       "expenseCats": {
-        ".read": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
+        ".read": "auth != null",
         ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'"
       },
       "staffAccounts": {
@@ -274,6 +280,24 @@
             "at"
           ]
         }
+      },
+      "stockMoves": {
+        ".read": "auth != null",
+        "$id": {
+          ".write": "(auth != null && auth.token.email === 'mustafaalib2@gmail.com') || ((auth != null && root.child('abeerx/staffAccounts/' + auth.uid).exists() && root.child('abeerx/staffAccounts/' + auth.uid + '/active').val() !== false) && !data.exists() && newData.child('createdByUid').val() === auth.uid)"
+        }
+      },
+      "locStock": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      },
+      "itemInfo": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'"
+      },
+      "branchPrivate": {
+        ".read": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
+        ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'"
       },
       "$other": {
         ".read": false,
