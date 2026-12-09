@@ -299,6 +299,16 @@
         ".read": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'",
         ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'"
       },
+      "dayClose": {
+        ".read": "auth != null",
+        "$id": {
+          ".write": "(auth != null && auth.token.email === 'mustafaalib2@gmail.com') || (auth != null && !data.exists() && newData.child('byUid').val() === auth.uid)"
+        }
+      },
+      "dayCashOut": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      },
       "$other": {
         ".read": false,
         ".write": false
