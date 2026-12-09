@@ -10408,7 +10408,7 @@ function renderStaffTasks() {
           <div style="font-size:0.75rem; color:var(--brand-brown); margin:2px 0;">${escH(s.email)} <br> Pass: <strong>${staffPass(s.uid || s.id) ? escH(staffPass(s.uid || s.id)) : '<span style="color:#aaa;">Not Saved</span>'}</strong></div>
           <div style="font-size:0.7rem; color:var(--muted);">${s.active === false ? 'Disabled' : `Active · ${(counts[s.id]||{active:0}).active} pending task${(counts[s.id]||{active:0}).active === 1 ? '' : 's'}`}</div>
           <select onchange="updateStaffDesignation('${escH(s.id)}', this.value)" style="margin-top:6px; font-size:0.72rem; padding:4px; max-width:100%;">${desigOptionsFor(s)}</select>
-          <select onchange="updateStaffBranch('${escH(s.id)}', this.value)" title="Which branch this login bills for" style="margin-top:6px; font-size:0.72rem; padding:4px; max-width:100%;"><option value="">🏬 Branch: not set (${escH(bxLocName(bxCfg().legacyLoc))})</option>${['B1', 'B2'].map(l => `<option value="${l}" ${s.branch === l ? 'selected' : ''}>🏬 ${escH(bxLocName(l))}</option>`).join('')}</select>
+          <select onchange="updateStaffBranch('${escH(s.id)}', this.value)" title="Which branch this login bills for" style="margin-top:6px; font-size:0.72rem; padding:4px; max-width:100%;"><option value="">🏬 Branch: not set (${escH(bxLocName('B1'))})</option>${['B1', 'B2'].map(l => `<option value="${l}" ${s.branch === l ? 'selected' : ''}>🏬 ${escH(bxLocName(l))}</option>`).join('')}</select>
           <div style="font-size:0.7rem; margin-top:4px; font-weight:700; color:${!s.designation ? 'var(--rust)' : (isLabourStaff(s) ? 'var(--sage)' : 'var(--brand-brown)')};">${!s.designation ? '⚠️ No designation — treated as a POS user; set one above' : (isLabourStaff(s) ? '📦 Packer/Driver — receives tasks · no POS login' : '🖥️ POS user — bills & assigns tasks · receives no tasks')}</div>
         </div>
         <div style="display:flex; flex-direction:column; gap:6px; flex-shrink:0;">
@@ -24627,7 +24627,7 @@ function setReviewResolution(issueId, status) {
 //   purchases.isRepack (a repack: one item opened into another, total 0)
 const PM_PARTNERS = ['mustafa', 'cousin'];
 const PM_ACCOUNTS = ['cash', 'bank'];
-const PM_DEFAULTS = { names: { mustafa: 'Mustafa', cousin: 'Cousin (Dubai)' }, cousinSuppliers: ['Europe'], aedPerKd: 12,
+const PM_DEFAULTS = { names: { mustafa: 'Mustafa', cousin: 'Unit 1 (Founders)' }, cousinSuppliers: ['Europe'], aedPerKd: 12,
   salary: { amount: 600, startMonth: '2026-06' }, cardFees: { knetPct: 0.06, visaPct: 2.5 } };
 const PM_CAT_SALARY = 'Partner Salary', PM_CAT_CARD = 'Bank & Card Fees', PM_CAT_REMIT = 'Bank & Transfer Fees', PM_CAT_CASHDIFF = 'Cash Difference';
 const REPACK_PARTY = 'Repack (internal)';
@@ -28036,7 +28036,7 @@ function offerAddBarcode(code) {
 // Stock sits in three places: S = Store (warehouse), B1 = Branch 1, B2 = Branch 2.
 //   • every purchase, sale and return carries .loc (where the goods came in / went out);
 //     records saved before this change have no .loc and count at the "old records" location
-//     (Settings → Branches, Branch 1 unless changed), so the stock you have today stays put.
+//     (Branch settings; the Store unless changed, owner 9 Dec 2026).
 //   • stockMoves/{id} = { id, num, date, from, to, rows:[{item, sku, qty}], note, by... } moves
 //     goods between places (total stock does not change).
 //   • invoices also carry .branch (whose sale it is: B1 / B2, '' for Store / Admin) and
@@ -28065,7 +28065,7 @@ function bxCfg() {
   const c = bxCfgRaw || {};
   const names = Object.assign({}, BX_DEFAULT_NAMES, c.names || {});
   const sp = Array.isArray(c.salespeople) ? c.salespeople.filter(Boolean) : (c.salespeople ? Object.values(c.salespeople).filter(Boolean) : ['Naser', 'Godari']);
-  return { names, legacyLoc: BX_LOCS.includes(c.legacyLoc) ? c.legacyLoc : 'B1', salespeople: sp };
+  return { names, legacyLoc: BX_LOCS.includes(c.legacyLoc) ? c.legacyLoc : 'S', salespeople: sp };
 }
 function bxPriv() {
   const p = bxPrivRaw || {};
@@ -28079,7 +28079,7 @@ function bxPriv() {
 function bxLocName(l) { return bxCfg().names[l] || l || '—'; }
 function bxLocShort(l) { return l === 'S' ? 'Store' : l === 'B1' ? 'B1' : l === 'B2' ? 'B2' : l; }
 function bxKey(name) { return String(name || '').replace(/[.#$\[\]\/]/g, '_'); }
-function bxMyBranch() { return (isStaff && currentStaff) ? (BX_LOCS.includes(currentStaff.branch) ? currentStaff.branch : bxCfg().legacyLoc) : ''; }
+function bxMyBranch() { return (isStaff && currentStaff) ? (['B1', 'B2'].includes(currentStaff.branch) ? currentStaff.branch : 'B1') : ''; } // a login with no branch set counts as Branch 1
 function bxRecLoc(rec) { return rec && BX_LOCS.includes(rec.loc) ? rec.loc : bxCfg().legacyLoc; }
 // Whose sale a bill is: B1 / B2, or '' (Store / Admin). Old bills belong to the old-records place.
 function bxInvBranch(inv) {
@@ -28462,7 +28462,7 @@ function bxSalesFigures(from, to) {
 function bxCommissions(from, to) {
   const { P } = bxSalesFigures(from, to); const cfg = bxPriv().commission || {};
   return Object.keys(P).map(n => {
-    const c = cfg[n] || {}; const pct = Number(c.pct) || 0; const basis = c.basis === 'profit' ? 'profit' : 'sale';
+    const c = cfg[bxKey(n)] || cfg[n] || {}; const pct = Number(c.pct) || 0; const basis = c.basis === 'sale' ? 'sale' : 'profit';
     const x = P[n]; const base = basis === 'profit' ? x.sales - x.cogs : x.sales;
     return { name: n, bills: x.bills, sales: r3(x.sales), profit: r3(x.sales - x.cogs), pct, basis, amount: r3(base * pct / 100) };
   }).sort((a, b) => a.name.localeCompare(b.name));
@@ -28505,7 +28505,7 @@ function bxSettingsHtml() {
       <div class="field"><label>Your share of SHOP profit (%)</label><input type="number" id="bx-set-shoppct" step="1" min="0" max="100" value="${P.shopMustafaPct}"></div>
     </div>
     <div style="font-weight:700; margin:8px 0 4px;">Commission (between Unit 1 and the salesperson)</div>
-    <div class="form-grid">${C.salespeople.map((n, i) => { const c = P.commission[bxKey(n)] || P.commission[n] || {}; return `<div class="field"><label>${escH(n)}</label><div style="display:flex; gap:6px;"><input type="number" id="bx-set-com-${i}" step="0.1" min="0" value="${Number(c.pct) || 0}" style="width:90px;"><select id="bx-set-comb-${i}"><option value="sale" ${c.basis !== 'profit' ? 'selected' : ''}>% of sales</option><option value="profit" ${c.basis === 'profit' ? 'selected' : ''}>% of gross profit</option></select></div></div>`; }).join('')}</div>
+    <div class="form-grid">${C.salespeople.map((n, i) => { const c = P.commission[bxKey(n)] || P.commission[n] || {}; return `<div class="field"><label>${escH(n)}</label><div style="display:flex; gap:6px;"><input type="number" id="bx-set-com-${i}" step="0.1" min="0" value="${Number(c.pct) || 0}" style="width:90px;"><select id="bx-set-comb-${i}"><option value="profit" ${c.basis !== 'sale' ? 'selected' : ''}>% of gross profit</option><option value="sale" ${c.basis === 'sale' ? 'selected' : ''}>% of sales</option></select></div></div>`; }).join('')}</div>
     <button class="btn btn-brown" style="width:auto; margin-top:10px;" onclick="bxSaveSettings()">💾 Save branch settings</button>
     <p style="font-size:0.8rem; color:var(--muted); margin-top:8px;">Each staff login belongs to one branch: set it in 👥 Staff Tasks → staff accounts.</p></div>`;
 }
@@ -28519,7 +28519,7 @@ function bxSaveSettings() {
   if (!(web >= 0 && web <= 100) || !(shop >= 0 && shop <= 100)) return toast('⚠️ Profit shares must be between 0 and 100.');
   const old = bxCfg().salespeople;
   const commission = {};
-  old.forEach((n, i) => { const el = document.getElementById('bx-set-com-' + i); if (!el) return; const pct = Number(el.value) || 0; if (pct > 0) commission[bxKey(n)] = { pct, basis: document.getElementById('bx-set-comb-' + i).value === 'profit' ? 'profit' : 'sale' }; });
+  old.forEach((n, i) => { const el = document.getElementById('bx-set-com-' + i); if (!el) return; const pct = Number(el.value) || 0; if (pct > 0) commission[bxKey(n)] = { pct, basis: document.getElementById('bx-set-comb-' + i).value === 'sale' ? 'sale' : 'profit' }; });
   const legacy = document.getElementById('bx-set-legacy').value;
   const legacyChanged = legacy !== bxCfg().legacyLoc;
   if (legacyChanged && !confirm(`Move every old record (before branches) to ${names[legacy]}? Stock counts in each place change to match.`)) return;
