@@ -323,6 +323,10 @@
         "$id": {
           ".write": "(auth != null && root.child('abeerx/staffAccounts/' + auth.uid).exists() && root.child('abeerx/staffAccounts/' + auth.uid + '/active').val() !== false) && !data.exists() && newData.exists() && newData.child('createdByUid').val() === auth.uid"
         }
+      },
+      "itemPurHist": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'"
       }
     }
   }

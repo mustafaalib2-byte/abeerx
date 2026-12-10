@@ -3568,6 +3568,7 @@ var qrcode = function() {
         <button class="btn btn-brown" onclick="saveTransaction('purchase')">💾 Save Only <span class="hotkey">Alt+S</span></button>
         <label class="print-img-toggle-wrap" for="print-img-toggle" title="Toggle item images in printout">🖼 Print Images</label>
         <button class="btn btn-rust" id="btn-print-purchase" onclick="saveTransaction('purchase', 'print')">🖨️ Save & Print</button>
+        <button class="btn btn-outline" style="width:auto;" onclick="bxPurListOpen()" title="Item name, barcode, SKU, qty and sale price of this bill (or the bill just saved) — WhatsApp / print">📋 Item list</button>
       </div>
     </div>
 
@@ -11356,7 +11357,7 @@ OK = yes (his account gets the credit). Cancel = keep "${fmt(paidAmt)}" as typed
   }
 
   // Staff: the bill can't go under the items' minimum prices (cost + Admin's %).
-  if (isSale && isStaff && !isAdmin) {
+  if ((isSale || isQuote) && isStaff && !isAdmin) {
       const mc = bxMinCheck(rows, total);
       if (!mc.ok) return toast(mc.under.length ? `❌ ${mc.under[0]} is below its minimum price. Ask Admin.` : `❌ This bill is under the minimum price (KD ${fmt(mc.minTot)} for these items). Lower the discount or ask Admin.`);
   }
@@ -11565,6 +11566,7 @@ OK = yes (his account gets the credit). Cancel = keep "${fmt(paidAmt)}" as typed
     if (newItemNames.length) appendToListTx('items', newItemNames);
     if (addPartyToList) appendToListTx('partiesList', [party]);
     if (isSale && webOrderId) markWebOrderInvoiced(webOrderId, finalId, num);
+    if (!isSale && !isQuote) { try { bxLastPurBill = stripUndefined(newBill); } catch (e) {} }
     if (isEdit && existingBill && !isQuote) {
         writeAudit({ action: 'edit', docType: type, docId: finalId, num, party,
                      before: stripUndefined(existingBill), after: stripUndefined(newBill) });
@@ -15243,7 +15245,7 @@ function addRow(type = 'sale', openPickerImmediately = true, rowData = null) {
   const unmatchedStyle = rowData?.unmatched ? 'style="border: 2px solid var(--rust); background-color: #fff0ee; color: var(--rust);" title="Unmatched Item - Please Verify"' : '';
 
   // Staff (non-admin) can view the rate but cannot type over it — price changes are admin-only.
-  const rateLocked = (type === 'sale' || type === 'quote') && !isAdmin;
+  const rateLocked = false; // 10 Dec 2026: staff may change the selling price too (never below the minimum price)
   const rateLockAttrs = rateLocked ? `readonly title="Only Admin can change item prices"` : '';
   const rateLockStyle = rateLocked ? 'background:#f4f2ef; color:var(--muted); cursor:not-allowed;' : '';
 
@@ -15504,7 +15506,12 @@ function calcRow(id, type) {
   const rate = parseFloat(row.querySelector('.r-rate').value) || 0; 
   const tax = type === 'purchase' ? (parseFloat(row.querySelector('.r-tax').value) || 0) : 0;
   let amt = qty * rate; if(type === 'purchase') amt += amt * (tax/100);
-  row.querySelector('.amount-cell').textContent = (qty > 0 && rate > 0) ? currCode(type) + ' ' + fmt(amt) : '--'; 
+ row.querySelector('.amount-cell').textContent = (qty > 0 && rate > 0) ? currCode(type) + ' ' + fmt(amt) : '--'; 
+  if ((type === 'sale' || type === 'quote') && isStaff && !isAdmin) { // staff: show at once when a price is under the minimum
+    const it = ((row.querySelector('.item-name') || {}).value || '').trim(); const mn = it ? bxMinFor(it) : 0; const rEl = row.querySelector('.r-rate');
+    const low = mn > 0 && rate > 0 && rate < mn - 0.0005 && !row.querySelector('.r-sample:checked');
+    rEl.style.outline = low ? '2px solid var(--rust)' : ''; rEl.title = low ? `Below the minimum price KD ${fmt(mn)}` : '';
+  }
   calcTotal(type); 
 }
 
@@ -15623,12 +15630,13 @@ function purOldRefresh() {
     if (rateEl.dataset.oldApplied && (rateEl.dataset.oldItem !== item || Math.abs((parseFloat(rateEl.value) || 0) - Number(rateEl.dataset.oldApplied)) > 0.0005)) {
       delete rateEl.dataset.oldApplied; delete rateEl.dataset.oldBefore; delete rateEl.dataset.oldItem; delete rateEl.dataset.oldFrom;
     }
+    if (!isAdmin) { bxStaffPurTag(row, tag, item); return; }
     const list = purHistory(item);
     if (!list.length) { tag.style.display = 'none'; return; }
     const best = purOldBest(list), v = purOldConv(best), applied = !!rateEl.dataset.oldApplied;
     tag.style.display = '';
     tag.classList.toggle('applied', applied);
-    tag.textContent = applied ? `✓ ${fmt(Number(rateEl.dataset.oldApplied))}` : (v !== null ? `Last ${fmt(v)}` : `Last ${best.cur} ${fmt(best.rate)}`);
+    tag.textContent = (applied ? `✓ ${fmt(Number(rateEl.dataset.oldApplied))}` : (v !== null ? `Last ${fmt(v)}` : `Last ${best.cur} ${fmt(best.rate)}`)) + ` · ${curIso(best.cur) === 'AED' ? 'Dubai' : String(best.party || '').slice(0, 18)}`;
     tag.title = (applied ? `Old rate in use (${rateEl.dataset.oldFrom || ''}). ` : '')
       + `Last bought ${formatDate(best.date)} · ${best.num} · ${best.party} · ${best.cur} ${fmt(best.rate)}${best.tax ? ` +${best.tax}%` : ''} — tap to see all ${list.length} old purchase${list.length > 1 ? 's' : ''} and pick one`;
   });
@@ -19242,7 +19250,7 @@ function renderLedger() {
             ? `${printBtn} ${editBtn} ${rowMoreMenuHtml([
                 `<button class="btn btn-outline" style="padding:6px 10px; font-size:0.8rem; color:var(--brand-pink);" onclick="event.stopPropagation(); closeRowMore(); invoiceToQuotation(${t.id})">➡️ Make Quotation</button>`,
                 `<button class="btn btn-outline" style="padding:6px 10px; font-size:0.8rem; color:var(--rust);" onclick="event.stopPropagation(); closeRowMore(); deleteEntry(${t.id}, 'sale')">🚫 Void invoice</button>`])}`
-            : `${printBtn} ${editBtn} <button class="btn btn-outline" style="padding:4px 8px; font-size:0.75rem; color:var(--rust); border-color:var(--rust);" onclick="event.stopPropagation(); deleteEntry(${t.id}, '${t.docType}')" title="Delete">🗑</button>`)}</td>
+            : `${printBtn} ${editBtn}${t.docType === 'purchase' ? ` <button class="btn btn-outline" style="padding:4px 8px; font-size:0.75rem;" onclick="event.stopPropagation(); bxPurListOpen(${t.id})" title="Item list for WhatsApp / print">📋</button>` : ''} <button class="btn btn-outline" style="padding:4px 8px; font-size:0.75rem; color:var(--rust); border-color:var(--rust);" onclick="event.stopPropagation(); deleteEntry(${t.id}, '${t.docType}')" title="Delete">🗑</button>`)}</td>
       </tr>
       <tr id="ledger-detail-${t.id}" style="display:${expandAllState.ledger ? 'table-row' : 'none'}; background:#faf1ed;"><td colspan="6" style="padding: 15px;">${detailsHtml}</td></tr>`;
   }).join('');
@@ -28129,7 +28137,7 @@ function bxCfg() {
   const c = bxCfgRaw || {};
   const names = Object.assign({}, BX_DEFAULT_NAMES, c.names || {});
   const sp = Array.isArray(c.salespeople) ? c.salespeople.filter(Boolean) : (c.salespeople ? Object.values(c.salespeople).filter(Boolean) : ['Naser', 'Godari']);
-  return { names, legacyLoc: BX_LOCS.includes(c.legacyLoc) ? c.legacyLoc : 'S', salespeople: sp };
+  return { names, legacyLoc: BX_LOCS.includes(c.legacyLoc) ? c.legacyLoc : 'S', salespeople: sp, staffSeesBuyPrice: !!c.staffSeesBuyPrice };
 }
 function bxPriv() {
   const p = bxPrivRaw || {};
@@ -28233,6 +28241,7 @@ function bxSyncPublished() {
     const have = bxLocStock[key] || {};
     const same = BX_LOCS.every(l => (Number(have[l]) || 0) === (want[l] || 0)) && Object.keys(have).every(k => BX_LOCS.includes(k));
     if (!same) upd[`locStock/${key}`] = Object.keys(want).length ? want : null;
+    bxPurHistPublishInto(upd, name, key);
     const m = bxMinCalc(name), src = bxSourceFor(name);
     const wi = {}; if (m > 0) wi.m = m; if (src) wi.src = src;
     const hi = bxItemInfo[key] || {};
@@ -28240,6 +28249,7 @@ function bxSyncPublished() {
   });
   Object.keys(bxLocStock).forEach(k => { if (!seen.has(k)) upd[`locStock/${k}`] = null; });
   Object.keys(bxItemInfo).forEach(k => { if (!seen.has(k)) upd[`itemInfo/${k}`] = null; });
+  Object.keys(bxPurHistPub).forEach(k => { if (!seen.has(k)) upd[`itemPurHist/${k}`] = null; });
   const keys = Object.keys(upd);
   if (!keys.length) return;
   bxSyncBusy = true;
@@ -28257,6 +28267,7 @@ function bxAttach() {
   on('settings/branches', v => { bxCfgRaw = v || {}; bxRefreshSelects(); _bxLocCache = null; processDataUpdate(); });
   on('locStock', v => { bxLocStock = v || {}; bxRedraw(); });
   on('itemInfo', v => { bxItemInfo = v || {}; bxRedraw(); });
+  on('itemPurHist', v => { bxPurHistPub = v || {}; try { if (!isAdmin) purOldRefresh(); } catch (e) {} });
   on('stockMoves', v => { stockMoves = Object.values(v || {}).filter(Boolean).sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.id - a.id); stockMovesLoaded = true; _bxLocCache = null; processDataUpdate(); bxRedraw(); },
      e => { stockMovesLoaded = true; console.warn('stockMoves not readable yet (publish the 9 Dec 2026 rules):', e && e.message); });
   try { bxDayAttach(); } catch (e) { console.warn('day close', e); }
@@ -28272,7 +28283,7 @@ function bxAttach() {
 function bxDetach() {
   bxRefs.forEach(r => { try { r.off(); } catch (e) {} });
   bxRefs = [];
-  bxLocStock = {}; bxItemInfo = {}; bxDayCloses = {}; bxDayOut = {}; bxCounts = {}; stockMoves = []; stockMovesLoaded = false; bxPrivRaw = null; _bxLocCache = null; _bxInfoCache = null;
+  bxLocStock = {}; bxItemInfo = {}; bxPurHistPub = {}; bxDayCloses = {}; bxDayOut = {}; bxCounts = {}; stockMoves = []; stockMovesLoaded = false; bxPrivRaw = null; _bxLocCache = null; _bxInfoCache = null;
 }
 let _bxRedrawT = null;
 function bxRedraw() {
@@ -28404,7 +28415,7 @@ function bxFind() {
     const L = bxLocFor(x.name); const pack = !!packMember(x.name);
     const cell = v => `<td style="text-align:right; font-family:'DM Mono',monospace; ${v < 0 ? 'color:var(--rust);' : v > 0 ? 'font-weight:700;' : 'color:var(--muted);'}">${pack ? '—' : fmtQty(v)}</td>`;
     const m = bxMinFor(x.name);
-    return `<tr><td>${getItemThumbHtml(x.name, 26)} ${escH(x.name)}</td><td>${escH(x.sku || '—')}</td><td style="text-align:right; font-weight:800; font-family:'DM Mono',monospace;">${fmtQty(x.total)}</td>${BX_LOCS.map(l => cell(L[l])).join('')}<td style="text-align:right; font-family:'DM Mono',monospace;">${m > 0 ? fmt(m) : '—'}</td><td>${escH(bxSourceFor(x.name) || '—')}</td>${isAdmin ? `<td style="text-align:right; font-family:'DM Mono',monospace; color:var(--rust);">${fmt(getItemCostKD(x.name))}</td>` : ''}</tr>`;
+    return `<tr><td style="cursor:pointer;" title="See this item's history" onclick="bxItemHistory(decodeURIComponent('${encodeURIComponent(x.name)}'))">${getItemThumbHtml(x.name, 26)} ${escH(x.name)} <span style="font-size:0.75rem; color:var(--brand-pink);">🕘</span></td><td>${escH(x.sku || '—')}</td><td style="text-align:right; font-weight:800; font-family:'DM Mono',monospace;">${fmtQty(x.total)}</td>${BX_LOCS.map(l => cell(L[l])).join('')}<td style="text-align:right; font-family:'DM Mono',monospace;">${m > 0 ? fmt(m) : '—'}</td><td>${escH(bxSourceFor(x.name) || '—')}</td>${isAdmin ? `<td style="text-align:right; font-family:'DM Mono',monospace; color:var(--rust);">${fmt(getItemCostKD(x.name))}</td>` : ''}</tr>`;
   }).join('') + (res.length > list.length ? `<tr><td colspan="9" style="color:var(--muted); font-size:0.8rem;">${res.length - list.length} more — type more of the name.</td></tr>` : '')
     : `<tr><td colspan="9" class="empty-msg">${q ? 'Nothing matches.' : 'No stock.'}</td></tr>`;
 }
@@ -28567,6 +28578,7 @@ function bxSettingsHtml() {
       <div class="field"><label>Minimum price = cost + %  <span style="color:var(--muted); font-weight:400;">(staff never see this %)</span></label><input type="number" id="bx-set-markup" step="0.1" min="0" value="${P.markupPct}"></div>
       <div class="field"><label>Restock: keep at least this many of each item at ${escH(C.names.B1)}</label><input type="number" id="bx-set-rs-B1" step="1" min="0" value="${bxRestockMin('B1')}"></div>
       <div class="field"><label>Restock: keep at least this many of each item at ${escH(C.names.B2)}</label><input type="number" id="bx-set-rs-B2" step="1" min="0" value="${bxRestockMin('B2')}"></div>
+      <div class="field"><label>Staff see purchase prices (last price on purchase bills, item history)</label><select id="bx-set-buyprice"><option value="0" ${C.staffSeesBuyPrice ? '' : 'selected'}>No — only where it was bought</option><option value="1" ${C.staffSeesBuyPrice ? 'selected' : ''}>Yes — show the price too</option></select></div>
       <div class="field"><label>Salespeople (comma separated)</label><input type="text" id="bx-set-sp" value="${escH(C.salespeople.join(', '))}"></div>
       <div class="field"><label>Your share of WEBSITE profit (%)</label><input type="number" id="bx-set-webpct" step="1" min="0" max="100" value="${P.webMustafaPct}"></div>
       <div class="field"><label>Your share of SHOP profit (%)</label><input type="number" id="bx-set-shoppct" step="1" min="0" max="100" value="${P.shopMustafaPct}"></div>
@@ -28591,7 +28603,7 @@ function bxSaveSettings() {
   const legacyChanged = legacy !== bxCfg().legacyLoc;
   if (legacyChanged && !confirm(`Move every old record (before branches) to ${names[legacy]}? Stock counts in each place change to match.`)) return;
   dbRef.update({
-    'settings/branches': { names, legacyLoc: legacy, salespeople: sp, restockMin: { B1: Math.max(0, Math.round(Number(document.getElementById('bx-set-rs-B1').value) || 0)), B2: Math.max(0, Math.round(Number(document.getElementById('bx-set-rs-B2').value) || 0)) } },
+    'settings/branches': { names, legacyLoc: legacy, salespeople: sp, restockMin: { B1: Math.max(0, Math.round(Number(document.getElementById('bx-set-rs-B1').value) || 0)), B2: Math.max(0, Math.round(Number(document.getElementById('bx-set-rs-B2').value) || 0)) }, staffSeesBuyPrice: document.getElementById('bx-set-buyprice').value === '1' },
     'branchPrivate': { markupPct: markup, webMustafaPct: web, shopMustafaPct: shop, commission }
   }).then(() => toast('✅ Branch settings saved.')).catch(e => toast('❌ Could not save (publish the 9 Dec 2026 database rules first): ' + (e && e.message)));
 }
@@ -29133,6 +29145,135 @@ function bxReportsHtml() {
       ${S ? `<button class="btn btn-outline" style="width:auto;" onclick="bxPrintOpeningReport()">🖨 Opening stock sign-off</button><button class="btn btn-outline" style="width:auto;" onclick="bxExportOpeningReport()">⬇️ Opening stock (Excel)</button>` : ''}
       <button class="btn btn-outline" style="width:auto;" onclick="bxPrintMonthStatement('')">🖨 This month's statement</button>
     </div><p style="font-size:0.8rem; color:var(--muted); margin-top:8px;">Closed months: Partners &amp; Cash → Monthly split → 🖨 Statement.</p></div>`;
+}
+
+
+// ==========================================================================
+// 10 Dec 2026: staff item history, last purchase on purchase bills, item list from a purchase bill
+// ==========================================================================
+// Published by the admin POS for staff tills: itemPurHist/{item key} = last 5 purchases
+// [{ d: date, n: bill no., p: from (AED bills say "Dubai"), q: qty, r: rate (only if Admin allows), c: currency }].
+let bxPurHistPub = {};
+let bxLastPurBill = null;
+function bxStaffSeesBuyPrice() { return !!(bxCfgRaw && bxCfgRaw.staffSeesBuyPrice); }
+function bxPurFrom(p) { return p.opening ? 'Opening stock' : (curIso(p.currency || 'DH') === 'AED' ? 'Dubai' : (String(p.party || '').trim() || 'Local')); }
+let _bxPurHistCache = null, _bxPurHistSrc = null;
+function bxPurHistCalc() {
+  if (_bxPurHistCache && _bxPurHistSrc === purchases) return _bxPurHistCache;
+  const m = {};
+  const list = purchases.filter(p => p && !p.voided && (!p.isRepack || p.opening) && Array.isArray(p.rows))
+    .slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || (Number(b.id) || 0) - (Number(a.id) || 0));
+  list.forEach(p => p.rows.forEach(r => {
+    if (!r || !r.item || !(Number(r.qty) > 0)) return;
+    const k = normKey(r.item); const a = m[k] || (m[k] = []); if (a.length >= 5) return;
+    a.push({ d: p.date || '', n: p.num || '', p: bxPurFrom(p), q: Number(r.qty) || 0, r: r3(Number(r.rate) || 0), c: p.opening ? 'KWD' : curIso(p.currency || 'DH') });
+  }));
+  _bxPurHistSrc = purchases; return (_bxPurHistCache = m);
+}
+// What this till may show: Admin sees everything; staff see the published list (rates only if allowed).
+function bxPurHistFor(name) {
+  if (isAdmin && purchasesLoaded) return bxPurHistCalc()[normKey(name)] || [];
+  const v = bxPurHistPub[bxKey(name)]; return Array.isArray(v) ? v : (v ? Object.values(v) : []);
+}
+function bxPurHistPublishInto(upd, name, key) {
+  const want = (bxPurHistCalc()[normKey(name)] || []).map(h => { const o = { d: h.d, n: h.n, p: h.p, q: h.q }; if (bxStaffSeesBuyPrice()) { o.r = h.r; o.c = h.c; } return o; });
+  const have = bxPurHistPub[key];
+  if (JSON.stringify(have || []) !== JSON.stringify(want)) upd[`itemPurHist/${key}`] = want.length ? want : null;
+}
+function bxPurHistLine(h, showRate) { return `${formatDate(h.d)} · ${h.p}${showRate && h.r ? ` · ${h.c === 'KWD' ? 'KD' : h.c} ${fmt(h.r)}` : ''}`; }
+
+// Purchase bill row tag on a staff till (the admin one is the full "Last …" rate tag).
+function bxStaffPurTag(row, tag, item) {
+  const list = item ? bxPurHistFor(item) : [];
+  if (!list.length) { tag.style.display = 'none'; return; }
+  const h = list[0]; const showRate = bxStaffSeesBuyPrice() && h.r;
+  tag.style.display = ''; tag.classList.remove('applied');
+  tag.textContent = showRate ? `Last ${fmt(h.r)} · ${h.p}` : `📍 ${h.p}`;
+  tag.title = `Last bought ${formatDate(h.d)} from ${h.p} — tap for the item's history`;
+  tag.onclick = ev => { if (ev) ev.stopPropagation(); bxItemHistory(item); };
+}
+
+// ---- Item history (staff and Admin), outside the Master Ledger ----
+function bxItemHistory(name) {
+  name = bxResolveItem(name) || name; if (!name) return;
+  const my = bxMyBranch(); const staffOnly = !isAdmin;
+  const k = normKey(name); const rows = [];
+  const showBuy = isAdmin || bxStaffSeesBuyPrice();
+  bxPurHistFor(name).forEach(h => rows.push({ d: h.d, t: 'Bought', n: h.n, who: h.p, q: h.q, r: showBuy && h.r ? `${h.c === 'KWD' ? 'KD' : (h.c || '')} ${fmt(h.r)}` : '' }));
+  invoices.forEach(s => {
+    if (staffOnly && bxInvBranch(s) !== my && s.createdByUid !== (currentStaff && currentStaff.uid)) return;
+    (s.rows || []).forEach(r => { if (normKey(r.item) === k) rows.push({ d: s.date, t: 'Sold', n: s.num, who: `${s.party || ''} (${bxLocShort(bxRecLoc(s))})`, q: -(Number(r.qty) || 0), r: `KD ${fmt(r.rate)}` }); });
+  });
+  allReturnLines().forEach(({ inv, ret, row }) => {
+    if (normKey(row.item) !== k) return;
+    if (staffOnly && bxInvBranch(inv) !== my) return;
+    rows.push({ d: ret.date, t: 'Return', n: inv.num, who: inv.party || '', q: Number(row.qty) || 0, r: '' });
+  });
+  stockMoves.forEach(m => { if (m.voided) return; (m.rows || []).forEach(r => { if (normKey(r.item) === k) rows.push({ d: m.date, t: 'Moved', n: m.num, who: `${bxLocShort(m.from)} → ${bxLocShort(m.to)}`, q: Number(r.qty) || 0, r: '' }); }); });
+  rows.sort((a, b) => (b.d || '').localeCompare(a.d || ''));
+  const L = bxLocFor(name); const d = itemDetails[name] || {};
+  const html = `<h3 style="margin:0 0 4px;">🕘 ${escH(name)}</h3>
+    <div style="font-size:0.85rem; color:var(--muted); margin-bottom:8px;">SKU ${escH(d.sku || '—')} · Stock: ${BX_LOCS.map(l => `${escH(bxLocName(l))} <b>${fmtQty(L[l])}</b>`).join(' · ')} · Price KD ${fmt(itemRates[name] || 0)}${bxMinFor(name) > 0 ? ` · Min KD ${fmt(bxMinFor(name))}` : ''}</div>
+    <div style="max-height:60vh; overflow:auto;"><table class="desktop-table" style="font-size:0.85rem;"><thead><tr><th>Date</th><th>What</th><th>No.</th><th>From / to</th><th style="text-align:right;">Qty</th><th style="text-align:right;">Rate</th></tr></thead><tbody>
+    ${rows.map(x => `<tr><td>${escH(formatDate(x.d))}</td><td>${x.t}</td><td style="font-family:'DM Mono',monospace;">${escH(x.n || '')}</td><td>${escH(x.who || '')}</td><td style="text-align:right; font-weight:700; color:${x.q < 0 ? 'var(--rust)' : 'var(--sage)'};">${x.t === 'Moved' ? fmtQty(x.q) : (x.q > 0 ? '+' : '') + fmtQty(x.q)}</td><td style="text-align:right; font-family:'DM Mono',monospace;">${escH(x.r)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty-msg">No history yet.</td></tr>'}
+    </tbody></table></div>${staffOnly ? `<p style="font-size:0.75rem; color:var(--muted);">Sales shown are ${escH(bxLocName(my))}'s. Purchases show the last 5.</p>` : ''}`;
+  let m = document.getElementById('bx-hist-modal');
+  if (!m) { m = document.createElement('div'); m.className = 'modal-bg'; m.id = 'bx-hist-modal'; m.onclick = e => { if (e.target === m) m.classList.remove('open'); }; m.innerHTML = '<div class="modal" style="max-width:820px; width:95vw; max-height:90vh; overflow:auto;"><div id="bx-hist-body"></div><button class="btn btn-outline" style="width:auto; margin-top:10px;" onclick="document.getElementById(\'bx-hist-modal\').classList.remove(\'open\')">Close</button></div>'; document.body.appendChild(m); }
+  document.getElementById('bx-hist-body').innerHTML = html; m.classList.add('open');
+}
+
+// ---- Item list from a purchase bill (WhatsApp / print) ----
+function bxPurListRows(bill) {
+  if (bill) return (bill.rows || []).filter(r => r && r.item && Number(r.qty) > 0).map(r => ({ item: r.item, qty: Number(r.qty) || 0 }));
+  const out = [];
+  document.querySelectorAll('#purchase-rows tr').forEach(tr => { const it = ((tr.querySelector('.item-name') || {}).value || '').trim(); const q = parseFloat((tr.querySelector('.r-qty') || {}).value) || 0; if (it && q > 0) out.push({ item: it, qty: q }); });
+  return out;
+}
+function bxPurListOpen(billId) {
+  let bill = null;
+  if (billId) bill = purchases.find(p => String(p.id) === String(billId)) || (bxLastPurBill && String(bxLastPurBill.id) === String(billId) ? bxLastPurBill : null);
+  let rows = bxPurListRows(bill);
+  if (!rows.length && !bill && bxLastPurBill) { bill = bxLastPurBill; rows = bxPurListRows(bill); }
+  if (!rows.length) return toast('ℹ️ Add items to the purchase bill first (or save one).');
+  window._bxPurList = { bill, rows };
+  let m = document.getElementById('bx-plist-modal');
+  if (!m) { m = document.createElement('div'); m.className = 'modal-bg'; m.id = 'bx-plist-modal'; m.onclick = e => { if (e.target === m) m.classList.remove('open'); }; m.innerHTML = '<div class="modal" style="max-width:760px; width:95vw; max-height:90vh; overflow:auto;"><div id="bx-plist-body"></div></div>'; document.body.appendChild(m); }
+  bxPurListDraw(); m.classList.add('open');
+}
+function bxPurListPrice() { const el = document.getElementById('bx-plist-price'); return el ? el.value : 'price'; }
+function bxPurListData() {
+  const { rows } = window._bxPurList || { rows: [] }; const useMin = bxPurListPrice() === 'min';
+  return rows.map(r => { const d = itemDetails[r.item] || {}; return { item: r.item, bc: itemBarcodes(r.item)[0] || '', sku: d.sku ? String(d.sku) : '', qty: r.qty, price: useMin ? bxMinFor(r.item) : (Number(itemRates[r.item]) || 0) }; });
+}
+function bxPurListDraw() {
+  const b = (window._bxPurList || {}).bill; const L = bxPurListData(); const useMin = bxPurListPrice() === 'min';
+  document.getElementById('bx-plist-body').innerHTML = `<h3 style="margin:0 0 4px;">📋 Item list${b ? ` — ${escH(b.num || '')} · ${escH(formatDate(b.date))}` : ' — this purchase bill'}</h3>
+    <div class="field" style="max-width:260px;"><label>Price to show</label><select id="bx-plist-price" onchange="bxPurListDraw()"><option value="price" ${useMin ? '' : 'selected'}>Sale price</option><option value="min" ${useMin ? 'selected' : ''}>Minimum sale price</option></select></div>
+    <div class="table-scroll" style="max-height:50vh; overflow:auto;"><table class="desktop-table" style="font-size:0.85rem;"><thead><tr><th>Item</th><th>Barcode</th><th>SKU</th><th style="text-align:right;">Qty</th><th style="text-align:right;">${useMin ? 'Min price' : 'Price'} KD</th></tr></thead><tbody>
+    ${L.map(x => `<tr><td>${escH(x.item)}</td><td>${escH(x.bc || '—')}</td><td>${escH(x.sku || '—')}</td><td style="text-align:right;">${fmtQty(x.qty)}</td><td style="text-align:right; font-family:'DM Mono',monospace;">${x.price > 0 ? fmt(x.price) : '—'}</td></tr>`).join('')}</tbody></table></div>
+    <div style="margin:6px 0; font-weight:700;">${L.length} items · ${fmtQty(L.reduce((t, x) => t + x.qty, 0))} pcs</div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:8px;">
+      <button class="btn" style="width:auto; background:#25D366; border-color:#25D366;" onclick="bxPurListWhatsApp()">💬 WhatsApp</button>
+      <button class="btn btn-outline" style="width:auto;" onclick="bxPurListPrint()">🖨 Print</button>
+      <button class="btn btn-outline" style="width:auto;" onclick="bxPurListExcel()">⬇️ Excel</button>
+      <button class="btn btn-outline" style="width:auto;" onclick="document.getElementById('bx-plist-modal').classList.remove('open')">Close</button></div>`;
+}
+function bxPurListTitle() { const b = (window._bxPurList || {}).bill; return `ABEERX — items${b ? ` ${b.num || ''} (${formatDate(b.date)})` : ''}`; }
+function bxPurListWhatsApp() {
+  const useMin = bxPurListPrice() === 'min'; const L = bxPurListData();
+  const lines = [`*${bxPurListTitle()}*`, ''].concat(L.map((x, i) => `${i + 1}. ${x.item}\n   SKU ${x.sku || '-'} · BC ${x.bc || '-'} · Qty ${fmtQty(x.qty)} · ${useMin ? 'Min' : 'Price'} KD ${x.price > 0 ? fmt(x.price) : '-'}`)).concat(['', `${L.length} items · ${fmtQty(L.reduce((t, x) => t + x.qty, 0))} pcs`]);
+  window.open('https://wa.me/?text=' + encodeURIComponent(lines.join('\n')), '_blank');
+}
+function bxPurListPrint() {
+  const useMin = bxPurListPrice() === 'min'; const L = bxPurListData();
+  bxPrint(`<h2 style="margin:0;">${escH(bxPurListTitle())}</h2><div style="font-size:12px; margin:4px 0 10px;">${L.length} items · ${fmtQty(L.reduce((t, x) => t + x.qty, 0))} pcs · printed ${escH(kwToday())}</div>
+    <table style="${BX_PT} font-size:11px;"><tr>${['Item', 'Barcode', 'SKU', 'Qty', (useMin ? 'Min price' : 'Price') + ' KD'].map(h => `<th style="text-align:left; padding:4px; border-bottom:2px solid #000;">${h}</th>`).join('')}</tr>
+    ${L.map(x => `<tr>${bxTd(escH(x.item))}${bxTd(escH(x.bc))}${bxTd(escH(x.sku))}${bxTd(fmtQty(x.qty), 0, 1)}${bxTd(x.price > 0 ? fmt(x.price) : '—', 1, 1)}</tr>`).join('')}</table>`);
+}
+function bxPurListExcel() {
+  const useMin = bxPurListPrice() === 'min'; const L = bxPurListData();
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Item', 'Barcode', 'SKU', 'Qty', (useMin ? 'Min price' : 'Price') + ' KD']].concat(L.map(x => [x.item, x.bc, x.sku, x.qty, x.price]))), 'Items');
+  const b = (window._bxPurList || {}).bill; XLSX.writeFile(wb, `Items_${(b && b.num) || 'purchase'}_${kwToday()}.xlsx`);
 }
 
 </script>
