@@ -27,8 +27,30 @@ export default function ProductPageClient({ product, locale }: { product: Produc
   const displaySalePrice = currentVariant ? currentVariant.salePrice : product.salePrice;
   const isAvailable = currentVariant ? currentVariant.isAvailable : product.isAvailable;
 
+  // Meta Pixel: content_ids must match the catalog feed's g:id (variant sku, see api/feeds/google-shopping).
+  const contentId = String(currentVariant?.sku || currentVariant?.key || product.sku);
+  const pixelData = () => ({
+    content_ids: [contentId],
+    content_type: 'product',
+    content_name: product.name,
+    value: Number(displaySalePrice || displayPrice) || 0,
+    currency: 'KWD',
+  });
+  useEffect(() => {
+    const w = window as unknown as { fbq?: (...args: unknown[]) => void };
+    let tries = 0;
+    const t = setInterval(() => {
+      if (typeof w.fbq === 'function') { w.fbq('track', 'ViewContent', pixelData()); clearInterval(t); }
+      else if (++tries > 20) clearInterval(t);
+    }, 500);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contentId]);
+
   const handleAddToCart = () => {
     addToCart(product, currentVariant, quantity);
+    const w = window as unknown as { fbq?: (...args: unknown[]) => void };
+    if (typeof w.fbq === 'function') w.fbq('track', 'AddToCart', { ...pixelData(), value: (Number(displaySalePrice || displayPrice) || 0) * quantity });
   };
 
   return (
