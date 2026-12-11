@@ -28389,11 +28389,38 @@ function bxBillDelta(rows, loc, sign, into) {
 // 📍 STOCK BY PLACE tab (everyone): find, move stock; Admin: branch sales + settings
 // ==========================================================================
 let bxMoveRows = [{ item: '', qty: '' }];
+// 11 Dec 2026: one section at a time, picked from buttons at the top (no long scrolling).
+// Staff: find, move, restock list, stock count. Admin also: reports, cash closing, sales, settings.
+let bxSection = 'find';
+const BX_SECTIONS = [
+  { k: 'find', t: '🔎 Find item', d: 'See how many pieces of an item are in the Store, Branch 1 and Branch 2. Tap an item to see its history.' },
+  { k: 'move', t: '🚚 Move stock', d: 'Send goods from one place to another, for example from the Store to your branch. Pick From and To, add the items, press Save move.' },
+  { k: 'restock', t: '📦 What to bring', d: 'A ready list of items your branch is short of that the Store has. Print it or send it straight into Move stock.' },
+  { k: 'count', t: '📋 Stock count', d: 'Once a month, count what is really on the shelf and type it (or scan each piece). The POS shows what is missing or extra.' },
+  { k: 'reports', t: '🤝 Partner reports', admin: true, d: 'Opening stock sign-off and the monthly statement to sign.' },
+  { k: 'cash', t: '🔒 Cash closing', admin: true, d: 'Each branch\'s daily cash closings.' },
+  { k: 'sales', t: '📊 Sales by branch', admin: true, d: 'Sales and profit by branch, place, channel and salesperson.' },
+  { k: 'settings', t: '⚙️ Settings', admin: true, d: 'Branch names, minimum price %, profit shares, commission, restock numbers.' }
+];
+function bxShow(k) { bxSection = k; bxRenderPanel(); const r = document.getElementById('bx-body'); if (r) r.scrollIntoView({ block: 'start' }); }
 function bxRenderPanel() {
   const root = document.getElementById('bx-body'); if (!root) return;
-  // 11 Dec 2026: staff find items, move stock (with the restock list) and do stock counts.
-  // Partner reports, cash closings, branch sales, commission and settings are Admin only.
-  root.innerHTML = bxFinderHtml() + bxRestockHtml() + bxMoveHtml() + bxMovesListHtml() + bxCountHtml() + bxCountsListHtml() + (isAdmin ? bxReportsHtml() + bxDayClosesHtml() + bxBranchSalesHtml() + bxSettingsHtml() : '');
+  const list = BX_SECTIONS.filter(x => isAdmin || !x.admin);
+  if (!list.some(x => x.k === bxSection)) bxSection = 'find';
+  const cur = list.find(x => x.k === bxSection);
+  const bar = `<div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">${list.map(x => `<button class="btn ${x.k === bxSection ? 'btn-brown' : 'btn-outline'}" style="width:auto; padding:10px 16px; font-size:0.95rem;" onclick="bxShow('${x.k}')">${x.t}</button>`).join('')}</div>
+    <div style="font-size:0.9rem; color:var(--muted); margin-bottom:12px;">${escH(cur.d)}</div>`;
+  const body = {
+    find: () => bxFinderHtml(),
+    move: () => bxMoveHtml() + bxMovesListHtml(),
+    restock: () => bxRestockHtml(),
+    count: () => bxCountHtml() + bxCountsListHtml(),
+    reports: () => bxReportsHtml(),
+    cash: () => bxDayClosesHtml(),
+    sales: () => bxBranchSalesHtml(),
+    settings: () => bxSettingsHtml()
+  }[bxSection]();
+  root.innerHTML = bar + body;
   bxFind(); bxMoveDraw(); bxCountDraw();
 }
 function bxFinderHtml() {
@@ -28437,6 +28464,7 @@ function bxMoveHtml() {
       <div class="field"><label>To</label><select id="bx-mv-to" onchange="bxMoveDraw()">${bxLocOptions(to)}</select></div>
       <div class="field"><label>Note</label><input type="text" id="bx-mv-note" placeholder="Optional" value="${escH((document.getElementById('bx-mv-note') || {}).value || '')}"></div>
     </div>
+    <div class="field" style="max-width:420px; margin-top:6px;"><label>📷 Scan barcode / SKU — the name fills in (+1 each scan)</label><input type="text" id="bx-mv-scan" placeholder="Scan or type, then Enter" onkeydown="if(event.key==='Enter'){event.preventDefault(); bxMoveScan(this);}"></div>
     <datalist id="bx-items-dl">${items.map(n => `<option value="${escH(n)}">`).join('')}</datalist>
     <table class="desktop-table" style="margin-top:8px;"><thead><tr><th>Item (name or SKU)</th><th style="width:120px;">Qty</th><th>Now there</th><th style="width:50px;"></th></tr></thead><tbody id="bx-mv-rows"></tbody></table>
     <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:8px;">
@@ -28454,6 +28482,14 @@ function bxResolveItem(txt) {
   if (byBc) return byBc;
   return items.find(n => n.toLowerCase() === low) || '';
 }
+function bxMoveScan(el) {
+  const name = bxResolveItem(el.value); el.value = ''; el.focus();
+  if (!name) return toast('⚠️ Not found. Check the barcode.');
+  let r = bxMoveRows.find(x => bxResolveItem(x.item) === name);
+  if (r) { r.item = name; r.qty = String((Number(r.qty) || 0) + 1); }
+  else { r = bxMoveRows.find(x => !String(x.item || '').trim()); if (r) { r.item = name; r.qty = '1'; } else bxMoveRows.push(r = { item: name, qty: '1' }); }
+  bxMoveDraw(); toast(`${name}: ${r.qty}`);
+}
 function bxMoveDraw() {
   const tb = document.getElementById('bx-mv-rows'); if (!tb) return;
   const from = document.getElementById('bx-mv-from').value, to = document.getElementById('bx-mv-to').value;
@@ -28461,7 +28497,7 @@ function bxMoveDraw() {
     const name = bxResolveItem(r.item);
     const L = name ? bxLocFor(name) : null;
     const info = name ? `${escH(bxLocName(from))}: <b>${fmtQty(L[from])}</b> → ${escH(bxLocName(to))}: <b>${fmtQty(L[to])}</b>` : (r.item ? '<span style="color:var(--rust)">Not found</span>' : '');
-    return `<tr><td><input type="text" list="bx-items-dl" value="${escH(r.item)}" placeholder="Item name or SKU" onchange="bxMoveRows[${i}].item=this.value; bxMoveDraw();"></td>
+    return `<tr><td><input type="text" list="bx-items-dl" value="${escH(r.item)}" placeholder="Item name or SKU" onchange="bxMoveRows[${i}].item=bxResolveItem(this.value)||this.value; bxMoveDraw();"></td>
       <td><input type="number" min="1" step="1" value="${escH(r.qty)}" oninput="bxMoveRows[${i}].qty=this.value"></td>
       <td style="font-size:0.85rem;">${info}</td>
       <td><button class="del-btn" onclick="bxMoveRows.splice(${i},1); if(!bxMoveRows.length) bxMoveRows.push({item:'',qty:''}); bxMoveDraw();">×</button></td></tr>`;
@@ -29137,7 +29173,7 @@ function bxRestockToMove(br) {
   const L = bxRestockList(br, !!(document.getElementById('bx-rs-sold') || {}).checked);
   if (!L.length) return toast('Nothing to bring.');
   bxMoveRows = L.map(x => ({ item: x.name, qty: String(x.bring) }));
-  bxRenderPanel();
+  bxSection = 'move'; bxRenderPanel();
   const f = document.getElementById('bx-mv-from'), t = document.getElementById('bx-mv-to'); if (f) f.value = 'S'; if (t) t.value = br; bxMoveDraw();
   const el = document.getElementById('bx-mv-rows'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   toast(`${L.length} lines put into Move stock. Remove what you could not find, then Save move.`);
