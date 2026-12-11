@@ -3039,8 +3039,6 @@ var qrcode = function() {
           <div class="field"><label>Customer Name</label><input type="text" id="sale-party" class="tap-input" readonly placeholder="Select or Type Customer" onclick="openPicker('sale-party','party')" tabindex="3"></div>
           <div class="field"><label>Customer Mobile</label><input type="text" id="sale-mobile" placeholder="+965..." value="+965 " oninput="enforceMobilePrefix(this); custMobileHint('sale', true)" tabindex="4"><div id="sale-mobile-hint" style="display:none; font-size:0.75rem; color:#92400e; background:#fffbeb; border:1px solid #fde68a; border-radius:6px; padding:3px 6px; margin-top:4px; line-height:1.5;"></div></div>
           <div class="field"><label>Note / LPO Ref</label><input type="text" id="sale-note" placeholder="Optional Note" tabindex="5"></div>
-          <div class="field"><label>Stock goes out from <span id="bx-branch-tag" style="display:none; color:var(--brand-pink); font-weight:700;"></span></label><select id="sale-loc" data-bx-loc="1" onchange="bxSaleLocPicked(this)"></select></div>
-          <div class="field"><label>Sold by (commission)</label><select id="sale-salesperson"></select></div>
         </div>
 
         <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-top:14px; padding-top:14px; border-top:1px dashed var(--border);">
@@ -3186,6 +3184,10 @@ var qrcode = function() {
             <option value="__skip__">Don't assign</option>
           </select>
           <span id="sale-assign-inline-preview" style="font-size:0.82rem; font-weight:600; color:var(--sage);"></span>
+        </div>
+        <div id="sale-bx-row" class="form-grid" style="margin-top:14px; padding-top:14px; border-top:1px dashed var(--border);">
+          <div class="field"><label>Stock goes out from <span id="bx-branch-tag" style="display:none; color:var(--brand-pink); font-weight:700;"></span></label><select id="sale-loc" data-bx-loc="1" onchange="bxSaleLocPicked(this)"></select></div>
+          <div class="field"><label>Sold by</label><select id="sale-salesperson"></select></div>
         </div>
       </div>
       <div class="action-buttons">
@@ -28331,6 +28333,9 @@ function bxApplyRoleUI() {
   const staffOnly = isStaff && !isAdmin;
   ['nav-purchase', 'nav-expense', 'nav-parties'].forEach(id => { const el = document.getElementById(id); if (el && staffOnly) el.style.display = 'flex'; });
   const ls = document.getElementById('nav-locstock'); if (ls) ls.style.display = (isAdmin || isStaff) ? 'flex' : 'none';
+  // 11 Dec 2026: the Website menu is Admin only.
+  const wb = document.getElementById('nav-website'), wg = document.getElementById('nav-website-group');
+  if (wb) wb.style.display = isAdmin ? '' : 'none'; if (wg && !isAdmin) wg.style.display = 'none';
   const pt = document.getElementById('nav-parties'); if (pt) pt.innerHTML = staffOnly ? '👥 Customer Khata' : '👥 Customer / Supplier Khata';
   bxStaffPaidFrom();
   if (staffOnly) {
@@ -28386,6 +28391,8 @@ function bxBillDelta(rows, loc, sign, into) {
 let bxMoveRows = [{ item: '', qty: '' }];
 function bxRenderPanel() {
   const root = document.getElementById('bx-body'); if (!root) return;
+  // 11 Dec 2026: staff find items, move stock (with the restock list) and do stock counts.
+  // Partner reports, cash closings, branch sales, commission and settings are Admin only.
   root.innerHTML = bxFinderHtml() + bxRestockHtml() + bxMoveHtml() + bxMovesListHtml() + bxCountHtml() + bxCountsListHtml() + (isAdmin ? bxReportsHtml() + bxDayClosesHtml() + bxBranchSalesHtml() + bxSettingsHtml() : '');
   bxFind(); bxMoveDraw(); bxCountDraw();
 }
