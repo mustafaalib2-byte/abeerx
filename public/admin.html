@@ -3111,7 +3111,6 @@ var qrcode = function() {
           <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
             <label for="qsale-in" style="margin:0; font-weight:800; color:var(--brand-pink); white-space:nowrap;">⚡ Quick sale</label>
             <input type="text" id="qsale-in" autocomplete="off" spellcheck="false" placeholder="Scan barcode or type SKU / name, then Enter" style="flex:1; min-width:240px; font-size:1.05rem; font-weight:700; border:2px solid var(--brand-pink);" oninput="qsaleSearch()" onkeydown="qsaleKey(event)" onblur="setTimeout(qsaleHide, 150)">
-            <label style="margin:0; font-size:0.85rem; white-space:nowrap; cursor:pointer;" title="When you save with Enter, also print the bill"><input type="checkbox" id="qsale-print" style="width:auto;" onchange="try{localStorage.setItem('qsalePrint', this.checked ? '1' : '')}catch(e){}"> 🖨 Print on save</label>
           </div>
           <div id="qsale-hint" style="font-size:0.8rem; color:var(--muted); margin-top:6px;">Enter adds the item (again = +1). <b>3*</b> before a code adds 3 (e.g. 3*1001). <b>*2</b> sets the last item's Qty to 2. Esc clears. <b>Enter on an empty box saves the bill as Cash</b> and starts the next one.</div>
           <div id="qsale-dd" style="display:none; position:absolute; left:14px; right:14px; z-index:50; background:#fff; border:1px solid var(--border); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,0.15); max-height:340px; overflow:auto;"></div>
@@ -8741,7 +8740,6 @@ window.onload = () => {
 
   // Auto-focus SKU on load
   setTimeout(() => {
-      try { const pr = document.getElementById('qsale-print'); if (pr) pr.checked = localStorage.getItem('qsalePrint') === '1'; } catch (e) {}
       const qs = document.getElementById('qsale-in');
       if (qs && window.matchMedia && matchMedia('(pointer:fine)').matches) qs.focus();
       else { const firstSku = document.querySelector('#sale-rows .r-sku'); if (firstSku) firstSku.focus(); }
@@ -9059,8 +9057,7 @@ async function qsaleFinish() {
   if (!lines.length) return toast('Scan or type an item first.');
   if (!salePayChosen && !editingId.sale) { setPayMethod('sale-pay-method', 'Cash'); salePayChosen = true; }
   salePaidSync(); // Amount Paid = the bill total (unless someone typed a different amount)
-  const pr = document.getElementById('qsale-print');
-  await saveTransaction('sale', pr && pr.checked ? 'print' : null);
+  await saveTransaction('sale'); // save only, no print (owner, 12 Dec)
   qsaleLastName = '';
   setTimeout(qsaleFocus, 600);
 }
