@@ -3107,6 +3107,14 @@ var qrcode = function() {
       
       <div class="card">
         <div class="card-title">Sold Items</div>
+        <div id="qsale-wrap" style="position:relative; margin-bottom:12px; padding:12px 14px; background:#fff5f9; border:2px solid var(--brand-pink); border-radius:10px;">
+          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <label for="qsale-in" style="margin:0; font-weight:800; color:var(--brand-pink); white-space:nowrap;">⚡ Quick sale</label>
+            <input type="text" id="qsale-in" autocomplete="off" spellcheck="false" placeholder="Scan barcode or type SKU / name, then Enter" style="flex:1; min-width:240px; font-size:1.05rem; font-weight:700; border:2px solid var(--brand-pink);" oninput="qsaleSearch()" onkeydown="qsaleKey(event)" onblur="setTimeout(qsaleHide, 150)">
+          </div>
+          <div id="qsale-hint" style="font-size:0.8rem; color:var(--muted); margin-top:6px;">Enter adds the item (again = +1). <b>3*</b> before a code adds 3 (e.g. 3*1001). <b>*2</b> sets the last item's Qty to 2. Esc clears. <b>Enter on an empty box saves the bill as Cash</b> and starts the next one.</div>
+          <div id="qsale-dd" style="display:none; position:absolute; left:14px; right:14px; z-index:50; background:#fff; border:1px solid var(--border); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,0.15); max-height:340px; overflow:auto;"></div>
+        </div>
         <table class="desktop-table">
           <thead>
             <tr>
@@ -4877,7 +4885,7 @@ var qrcode = function() {
     <p class="modal-sub" style="margin-bottom:6px;">Amount paid now: <strong id="sale-paymethod-amt" style="color:var(--brand-brown);">KD 0.000</strong></p>
     <p class="modal-sub" style="margin-bottom:18px; font-size:0.8rem;">Pick one to save the invoice.</p>
     <div style="display:flex; flex-direction:column; gap:12px;">
-      <button class="btn btn-sage" style="width:100%; justify-content:center; font-size:1.15rem; padding:16px;" onclick="salePayMethodPicked('Cash')">💵 Cash <span class="hotkey">C</span></button>
+      <button class="btn btn-sage" style="width:100%; justify-content:center; font-size:1.15rem; padding:16px;" onclick="salePayMethodPicked('Cash')">💵 Cash <span class="hotkey">Enter / C</span></button>
       <button class="btn btn-pink" style="width:100%; justify-content:center; font-size:1.15rem; padding:16px;" onclick="salePayMethodPicked('KNET')">💳 KNET <span class="hotkey">K</span></button>
       <button class="btn btn-outline" style="width:100%; justify-content:center; color:var(--brand-pink); border-color:var(--brand-pink);" onclick="salePayMethodPicked('VISA')">💳 Visa / Credit card <span class="hotkey">V</span></button>
       <button class="btn btn-outline" style="width:100%; justify-content:center;" onclick="salePayMethodPicked(null)">Cancel (don't save yet)</button>
@@ -8732,8 +8740,9 @@ window.onload = () => {
 
   // Auto-focus SKU on load
   setTimeout(() => {
-      const firstSku = document.querySelector('#sale-rows .r-sku');
-      if (firstSku) firstSku.focus();
+      const qs = document.getElementById('qsale-in');
+      if (qs && window.matchMedia && matchMedia('(pointer:fine)').matches) qs.focus();
+      else { const firstSku = document.querySelector('#sale-rows .r-sku'); if (firstSku) firstSku.focus(); }
   }, 500);
 };
 
@@ -8966,8 +8975,115 @@ function showTab(name, btn, bypass = false) {
   if(name === 'po') { renderReorderSuggestions(); renderPOList(); }
   if(name === 'review') { reviewPendingAlertIds = new Set(); renderReviewAlertPill(); renderReviewPanel(); }
   if(name === 'locstock') { bxRenderPanel(); bxMoveDraw(); }
+  if(name === 'sale' && window.matchMedia && matchMedia('(pointer:fine)').matches) setTimeout(qsaleFocus, 80);
 }
 
+// ===== ⚡ Quick sale (owner, 12 Dec): most bills are walk-in cash customers with no name or number,
+// so the whole bill can be done with the keyboard: scan / type + Enter adds an item, Enter on the
+// empty box saves it as a Cash sale and the box is ready for the next customer.
+let qsaleList = [], qsaleIdx = 0, qsaleLastAdd = 0, qsaleLastName = '';
+function qsaleFocus() {
+  if (currentTab !== 'sale') return;
+  const el = document.getElementById('qsale-in'); if (!el) return;
+  const a = document.activeElement;
+  if (a && a !== document.body && a !== el && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !a.closest('#sale-rows')) return; // typing somewhere else: leave it
+  el.focus();
+}
+function qsaleHide() { const dd = document.getElementById('qsale-dd'); if (dd) dd.style.display = 'none'; qsaleList = []; qsaleIdx = 0; }
+function qsaleParse(raw) {
+  let t = String(raw || '').trim(), qty = 1;
+  const m = t.match(/^(\d+)\s*[*xX×]\s*(.+)$/);
+  if (m) { qty = parseFloat(m[1]); t = m[2].trim(); }
+  return { t, qty };
+}
+function qsaleSearch() {
+  const el = document.getElementById('qsale-in'), dd = document.getElementById('qsale-dd'); if (!el || !dd) return;
+  const { t } = qsaleParse(el.value);
+  if (t.length < 2 || /^\*/.test(t)) return qsaleHide();
+  const low = t.toLowerCase(), res = [];
+  items.forEach(name => {
+    const d = itemDetails[name] || {}; const sku = d.sku ? String(d.sku) : ''; const bcs = itemBarcodes(name);
+    let sc = getMatchScore(t, (sku ? name + ' ' + sku : name) + (bcs.length ? ' ' + bcs.join(' ') : ''));
+    if (sku && sku.toLowerCase() === low) sc += 20000;
+    if (bcs.some(b => b.toLowerCase() === low)) sc += 20000;
+    if (sc > 0) res.push({ name, sku, sc });
+  });
+  res.sort((a, b) => b.sc - a.sc || a.name.localeCompare(b.name));
+  qsaleList = res.slice(0, 8); qsaleIdx = 0;
+  qsaleDraw();
+}
+function qsaleDraw() {
+  const dd = document.getElementById('qsale-dd'); if (!dd) return;
+  if (!qsaleList.length) { dd.innerHTML = '<div style="padding:10px 14px; color:var(--muted);">Nothing matches.</div>'; dd.style.display = 'block'; return; }
+  dd.innerHTML = qsaleList.map((x, i) => `<div class="qs-item" data-i="${i}" style="cursor:pointer; ${i === qsaleIdx ? 'background:#fdeef4;' : ''}" onmousedown="event.preventDefault(); qsalePickIdx(${i});"><div class="qs-item-left">${getItemThumbHtml(x.name, 28)} <div><div class="qs-name">${escH(x.name)}</div><div class="qs-sku">SKU ${x.sku ? escH(x.sku) : '—'}</div></div></div><div class="qs-stats"><div class="qs-price">KD ${fmt(itemRates[x.name] || 0)}</div><div class="qs-stock ${getStock(x.name) <= 0 ? 'low' : ''}">${fmtQty(getStock(x.name))} in stock</div></div></div>`).join('');
+  dd.style.display = 'block';
+  const on = dd.querySelector(`[data-i="${qsaleIdx}"]`); if (on) on.scrollIntoView({ block: 'nearest' });
+}
+function qsalePickIdx(i) {
+  const x = qsaleList[i]; if (!x) return;
+  const el = document.getElementById('qsale-in'); const { qty } = qsaleParse(el.value);
+  qsaleAdd(x.name, qty);
+}
+function qsaleAdd(name, qty) {
+  qty = qty > 0 ? qty : 1;
+  const el = document.getElementById('qsale-in');
+  qsaleHide(); if (el) el.value = '';
+  let row = findDuplicateItemRow('sale', name, null);
+  if (row) {
+    const q = row.querySelector('.r-qty'); q.value = String(r3((parseFloat(q.value) || 0) + qty));
+    calcRow(row.id, 'sale'); flashDuplicateRow(row);
+  } else {
+    row = [...document.querySelectorAll('#sale-rows tr')].find(r => { const n = r.querySelector('.item-name'); return n && !n.value.trim(); });
+    if (!row) { addRow('sale', false); row = document.getElementById(`row-sale-${rowCount}`); }
+    if (!row) return;
+    pickerActiveId = row.id; pickerMode = 'item';
+    selectPickerItem(name, true); // fills the line (rate, stock, Qty 1) without moving the cursor
+    const n = row.querySelector('.item-name'); if (n) n.dataset.prev = n.value;
+    if (qty !== 1) { const q = row.querySelector('.r-qty'); q.value = String(qty); calcRow(row.id, 'sale'); }
+  }
+  qsaleLastAdd = Date.now(); qsaleLastName = name;
+  if (el) el.focus();
+}
+function qsaleSetLastQty(qty) {
+  const row = qsaleLastName ? findDuplicateItemRow('sale', qsaleLastName, null) : [...document.querySelectorAll('#sale-rows tr')].reverse().find(r => { const n = r.querySelector('.item-name'); return n && n.value.trim(); });
+  if (!row) return toast('Add an item first.');
+  const q = row.querySelector('.r-qty'); q.value = String(qty); calcRow(row.id, 'sale'); flashDuplicateRow(row);
+  document.getElementById('qsale-in').value = '';
+}
+async function qsaleFinish() {
+  if (Date.now() - qsaleLastAdd < 700) return; // the scanner's own Enter right after an item: never save by accident
+  qsaleHide();
+  const lines = getRowData('sale').filter(r => r.qty > 0);
+  if (!lines.length) return toast('Scan or type an item first.');
+  if (!salePayChosen && !editingId.sale) { setPayMethod('sale-pay-method', 'Cash'); salePayChosen = true; }
+  salePaidSync(); // Amount Paid = the bill total (unless someone typed a different amount)
+  await saveTransaction('sale'); // save only, no print (owner, 12 Dec)
+  qsaleLastName = '';
+  setTimeout(qsaleFocus, 600);
+}
+function qsaleKey(e) {
+  // This box handles its own Enter: keep the page-wide barcode catcher from adding the item a second time.
+  if (e.key === 'Enter') { e.stopPropagation(); globalScanBuffer = ''; globalScanStartTime = 0; globalScanLastTime = 0; }
+  const el = e.target, open = document.getElementById('qsale-dd').style.display === 'block' && qsaleList.length;
+  if (e.key === 'ArrowDown' && open) { e.preventDefault(); qsaleIdx = (qsaleIdx + 1) % qsaleList.length; qsaleDraw(); return; }
+  if (e.key === 'ArrowUp' && open) { e.preventDefault(); qsaleIdx = (qsaleIdx - 1 + qsaleList.length) % qsaleList.length; qsaleDraw(); return; }
+  if (e.key === 'Escape') { e.preventDefault(); if (open) qsaleHide(); else el.value = ''; return; }
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  const raw = el.value.trim();
+  if (!raw) return qsaleFinish();
+  const lq = raw.match(/^\*\s*(\d+)$/);
+  if (lq) return qsaleSetLastQty(parseFloat(lq[1]));
+  const { t, qty } = qsaleParse(raw);
+  const exact = bxResolveItem(t);
+  if (exact) return qsaleAdd(exact, qty);
+  if (open) return qsalePickIdx(qsaleIdx); // results were showing: Enter takes the highlighted one
+  qsaleSearch();
+  if (qsaleList.length === 1) return qsalePickIdx(0);
+  if (qsaleList.length) return; // several match: they are showing now, pick with ↑ ↓ and Enter
+  toast('⚠️ Not found. Check the barcode or name.');
+  el.select();
+}
 function handleGlobalHotkeys(e) {
   if(e.altKey && e.key.toLowerCase() === 'a') { e.preventDefault(); if(currentTab === 'sale' || currentTab === 'quote' || (currentTab === 'purchase' && (isAdmin || isStaff)) || (currentTab === 'expense' && (isAdmin || isStaff))) addRow(currentTab, true); }
   if(e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); if(currentTab === 'sale' || currentTab === 'quote') saveTransaction(currentTab); else if(currentTab === 'purchase' && (isAdmin || isStaff)) saveTransaction('purchase'); else if(currentTab === 'expense' && (isAdmin || isStaff)) saveExpense(); }
@@ -11089,7 +11205,7 @@ function salePayMethodPicked(pick) {
 document.addEventListener('keydown', e => {
   if (!salePayMethodResolve) return;
   const k = (e.key || '').toLowerCase();
-  const pick = k === 'c' ? 'Cash' : k === 'k' ? 'KNET' : k === 'v' ? 'VISA' : null;
+  const pick = (k === 'c' || k === 'enter') ? 'Cash' : k === 'k' ? 'KNET' : k === 'v' ? 'VISA' : null;
   if (pick || k === 'escape') { e.preventDefault(); e.stopPropagation(); salePayMethodPicked(pick); }
 }, true);
 
