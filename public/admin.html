@@ -22976,8 +22976,7 @@ function renderCatalogTable() {
     if (wf === 'shown') list = list.filter(n => !webHidden[n]);
     else if (wf === 'hidden') list = list.filter(n => !!webHidden[n]);
     catListedNames = list;
-    const sumEl = document.getElementById('cat-web-summary');
-    if (sumEl) { const nh = items.filter(n => webHidden[n]).length; sumEl.textContent = nh ? `${nh} item${nh === 1 ? '' : 's'} hidden from the website` : 'All items are allowed on the website'; }
+    catWebSummary();
     const costs = catalogCostMap(list);
     sortCatalogList(list, costs);
     updateCatalogSortHeads();
@@ -23004,7 +23003,7 @@ function renderCatalogTable() {
             <td style="padding:7px 10px; text-align:right; font-family:'DM Mono',monospace; ${stk <= 0 ? 'color:var(--rust); font-weight:700;' : ''}">${fmtQty(stk)}</td>
             <td style="padding:7px 10px; text-align:right; font-family:'DM Mono',monospace; color:var(--muted);">${cst > 0 ? cst.toFixed(3) : '—'}</td>
             <td style="padding:7px 10px;"><input type="number" min="0" step="0.001" value="${itemRates[name] || 0}" style="width:90px; padding:4px 6px;" onchange="updateCatalogItemPrice('${escH(name).replace(/&#39;/g, "\\&#39;")}', this.value)"></td>
-            <td style="padding:7px 10px; text-align:center;"><input type="checkbox" ${webHidden[name] ? '' : 'checked'} style="width:18px; height:18px; margin:0; cursor:pointer;" title="${webHidden[name] ? 'Hidden from the website. Tick to show it.' : 'Shown on the website. Untick to hide it.'}" onchange="setWebVisible(['${escH(name).replace(/&#39;/g, "\\&#39;")}'], this.checked)"></td>
+            <td style="padding:7px 10px; text-align:center;"><input type="checkbox" ${webHidden[name] ? '' : 'checked'} style="width:18px; height:18px; margin:0; cursor:pointer;" title="${webHidden[name] ? 'Hidden from the website. Tick to show it.' : 'Shown on the website. Untick to hide it.'}" onchange="setWebVisible(['${escH(name).replace(/&#39;/g, "\\&#39;")}'], this.checked, this)"></td>
             <td style="padding:7px 10px; text-align:right; white-space:nowrap;"><button type="button" class="btn btn-outline" style="width:auto; padding:3px 8px; font-size:0.75rem; margin-right:6px;" title="Barcodes of this item (the SKU never changes)" onclick="editItemBarcodes(decodeURIComponent('${encodeURIComponent(name)}'))">▮▯ Barcodes</button><button type="button" class="btn btn-outline" style="width:auto; padding:3px 8px; font-size:0.75rem; margin-right:6px;" onclick="editCatalogItem('${escH(name).replace(/&#39;/g, "\\&#39;")}')" title="Edit name, SKU, category, details and photo">✏️ Edit</button><button class="del-btn" onclick="deleteCatalogItem('${escH(name).replace(/&#39;/g, "\\&#39;")}')" title="Delete Item">×</button></td>
         </tr>`;
     };
@@ -23024,22 +23023,35 @@ function renderCatalogTable() {
 // Saved at settings/webHidden as { "<item key>": true }; an item not listed is shown. The website
 // (services/ProductService.ts and lib/catalogBuilder.ts) leaves hidden items out everywhere.
 let catListedNames = [];
-function setWebVisible(names, show) {
-    if (!isAdmin) { toast('❌ Admin login required.'); renderCatalogTable(); return Promise.resolve(false); }
+function catWebSummary() {
+    const sumEl = document.getElementById('cat-web-summary');
+    if (sumEl) { const nh = items.filter(n => webHidden[n]).length; sumEl.textContent = nh ? `${nh} item${nh === 1 ? '' : 's'} hidden from the website` : 'All items are allowed on the website'; }
+}
+// 13 Dec (owner): a tick used to redraw the whole catalog (twice) and ask the website to rebuild its
+// full catalog from Firebase, which costs a big Firebase download each time. Now: the list here is
+// changed in memory first (so the settings listener sees nothing new and does not redraw), one tick
+// only updates its own box, and nothing is rebuilt: the website reads settings/webHidden by itself
+// (services/ProductService.ts, refreshed every minute).
+function setWebVisible(names, show, box) {
+    if (!isAdmin) { toast('❌ Admin login required.'); if (box) box.checked = !show; return Promise.resolve(false); }
     const upd = {};
     names.forEach(n => { if (!!webHidden[n] === show) upd[n] = show ? null : true; });
     const changed = Object.keys(upd).length;
     if (!changed) { toast(show ? 'Already shown on the website.' : 'Already hidden from the website.'); return Promise.resolve(false); }
+    const before = Object.assign({}, webHidden);
+    const apply = () => {
+        if (box && changed === 1) { box.title = show ? 'Shown on the website. Untick to hide it.' : 'Hidden from the website. Tick to show it.'; catWebSummary(); }
+        else renderCatalogTable();
+    };
+    Object.keys(upd).forEach(n => { if (show) delete webHidden[n]; else webHidden[n] = true; });
+    apply();
     return dbRef.child('settings/webHidden').update(upd).then(() => {
-        Object.keys(upd).forEach(n => { if (show) delete webHidden[n]; else webHidden[n] = true; });
         try { writeAudit({ action: 'webVisibility', docType: 'settings', docId: String(Date.now()), num: changed === 1 ? Object.keys(upd)[0] : `${changed} items`, after: { show, items: Object.keys(upd).slice(0, 50) } }); } catch (e) {}
-        renderCatalogTable();
-        requestWebsiteCatalogRefresh();
         toast(changed === 1
-            ? (show ? `✅ "${Object.keys(upd)[0]}" will show on the website.` : `🚫 "${Object.keys(upd)[0]}" is now hidden from the website.`)
+            ? (show ? `✅ "${Object.keys(upd)[0]}" will show on the website (within about 2 minutes).` : `🚫 "${Object.keys(upd)[0]}" is now hidden from the website (within about 2 minutes).`)
             : (show ? `✅ ${changed} items will show on the website.` : `🚫 ${changed} items are now hidden from the website.`));
         return true;
-    }).catch(e => { console.error(e); toast('❌ Not saved: ' + ((e && e.message) || e)); renderCatalogTable(); return false; });
+    }).catch(e => { console.error(e); webHidden = before; if (box) box.checked = !show; toast('❌ Not saved: ' + ((e && e.message) || e)); apply(); return false; });
 }
 function setWebVisibleForListed(show) {
     const list = catListedNames.slice();
