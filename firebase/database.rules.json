@@ -236,7 +236,11 @@
         ".write": "auth != null",
         ".indexOn": [
           "at"
-        ]
+        ],
+        "$reqId": {
+          ".write": "auth != null || !data.exists()",
+          ".validate": "auth != null || (newData.hasChildren(['item', 'at']) && newData.child('item').isString() && newData.child('item').val().length <= 200 && newData.child('at').isNumber() && newData.child('at').val() <= now + 60000 && (!newData.child('phone').exists() || (newData.child('phone').isString() && newData.child('phone').val().length <= 16)))"
+        }
       },
       "webOrderConfirm": {
         ".read": "auth != null",
@@ -325,6 +329,10 @@
         }
       },
       "itemPurHist": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'"
+      },
+      "supLedgerKD": {
         ".read": "auth != null",
         ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'"
       }

@@ -2968,7 +2968,7 @@ var qrcode = function() {
 <div class="sidebar">
   <div class="brand-area">
     <div class="live-indicator"><div class="live-dot"></div> Live</div>
-    <img id="sidebar-logo" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100'><rect width='100' height='100' fill='%23f2387c'/><text x='50' y='55' font-family='Arial' font-size='14' fill='white' text-anchor='middle'>Logo Here</text></svg>" alt="Logo">
+    <img id="sidebar-logo" onclick="bxSecretTap()" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100'><rect width='100' height='100' fill='%23f2387c'/><text x='50' y='55' font-family='Arial' font-size='14' fill='white' text-anchor='middle'>Logo Here</text></svg>" alt="Logo">
     <p>Luxury Perfumes in Kuwait</p>
   </div>
   <div class="nav-menu">
@@ -3510,11 +3510,11 @@ var qrcode = function() {
             </select>
           </div>
           <div class="field" id="pur-currency-custom-wrap" style="display:none;"><label>Currency Code</label><input type="text" id="pur-currency-custom" maxlength="6" placeholder="e.g. NZD" oninput="updatePurchaseCurrency()"></div>
-          <div class="field"><label>Exchange Rate (<span class="pur-cur-label">DH</span> in 1 KD) <span style="color:var(--rust)">*</span></label><input type="number" id="pur-ex-rate" value="" placeholder="Rate you actually got" step="0.0001" tabindex="3" oninput="pmPurUpdateSplitHint(); purOldRefresh()"><div id="pur-rate-hint" style="font-size:0.75rem; margin-top:2px;"></div></div>
+          <div class="field"><label>Exchange Rate (<span class="pur-cur-label">DH</span> in 1 KD) <span style="color:var(--rust)">*</span></label><input type="number" id="pur-ex-rate" value="" placeholder="Rate you actually got" step="0.0001" tabindex="3" oninput="pmPurUpdateSplitHint(); purOldRefresh(); calcTotal('purchase')"><div id="pur-rate-hint" style="font-size:0.75rem; margin-top:2px;"></div></div>
           <div class="field"><label>Supplier Name</label><input type="text" id="pur-party" class="tap-input" readonly placeholder="Select or Type Supplier" onclick="openPicker('pur-party','party')" tabindex="4"></div>
           <div class="field"><label>Note</label><input type="text" id="pur-note" placeholder="Optional Note" tabindex="5"></div>
           <div class="field"><label>Goods go into</label><select id="pur-loc" data-bx-loc="1"></select></div>
-          <div class="field"><label>Logistics (<span class="pur-cur-label">DH</span>)</label><input type="number" id="pur-logistics" placeholder="0.00" oninput="calcTotal('purchase')" tabindex="6"></div>
+          <div class="field"><label>Logistics</label><div style="display:flex; gap:6px;"><input type="number" id="pur-logistics" placeholder="0.00" oninput="calcTotal('purchase')" tabindex="6" style="flex:1; min-width:0;"><select id="pur-log-cur" onchange="calcTotal('purchase')" title="Currency of the logistics amount" style="width:auto;"><option value="KD">KD</option><option value="BILL">Bill currency</option></select></div><div id="pur-log-hint" style="font-size:0.75rem; margin-top:2px; color:var(--muted);"></div></div>
           <div class="field"><label>Global VAT (%)</label><input type="number" id="pur-global-tax" placeholder="0" oninput="applyGlobalTax()" tabindex="7"></div>
         </div>
       </div>
@@ -4872,8 +4872,8 @@ var qrcode = function() {
 
 <div class="modal-bg" id="pin-modal">
   <div class="modal" style="max-width: 400px; text-align:center;">
-    <h3 style="color:var(--brand-pink);">Admin Login Required</h3>
-    <p class="modal-sub" style="margin-bottom:20px;">Please enter your password to unlock restricted features.</p>
+    <h3 style="color:var(--brand-pink);">🔐 Unlock</h3>
+    <p class="modal-sub" style="margin-bottom:20px;">Enter the password.</p>
     <input type="password" id="admin-password-input" style="width: 100%; padding: 12px; margin-bottom: 20px; border-radius: 8px; border: 1px solid var(--border);" placeholder="Password" onkeydown="if(event.key==='Enter')loginAdmin()">
     <div class="action-buttons" style="justify-content:center;">
       <button class="btn btn-outline" onclick="closePinModal()">Cancel</button>
@@ -5082,7 +5082,7 @@ var qrcode = function() {
      email + password before the app is usable. Nobody browses anonymously anymore. -->
 <div id="login-gate-overlay">
   <div class="login-gate-box">
-    <h2>🔐 Login Required</h2>
+    <h2 onclick="bxSecretTap()" style="user-select:none;">🔐 Login</h2>
     <div id="login-user-grid" style="display:flex; flex-wrap:wrap; gap:10px; margin-bottom:20px; justify-content:center;">
        <!-- Buttons injected by JavaScript -->
     </div>
@@ -6449,8 +6449,22 @@ function hideLoading() {
   document.getElementById('loading-overlay').classList.remove('show');
   document.getElementById('error-diagnostic').style.display = 'none';
 }
+// Owner, 13 Dec: staff must not learn that an Admin login exists, so on a staff till any message that
+// mentions Admin is reworded ("Ask Admin" -> "Ask the manager", "Admin only" -> "Not available").
+function bxStaffWording(msg) {
+  if (typeof isAdmin === 'undefined' || isAdmin || !msg || !/admin/i.test(msg)) return msg;
+  let m = String(msg)
+    .replace(/(Security Block: )?Must be logged in as Admin[^.]*\.?/gi, 'Not available.')
+    .replace(/Admin login (is )?(required|needed)( to [^.]*)?\.?/gi, 'Not available.')
+    .replace(/\bAdmin[- ]only\b\.?|\bAdmin required\b\.?/gi, 'Not available.')
+    .replace(/\bthe Admin POS\b/gi, 'the main POS')
+    .replace(/\b(ask|contact|by|only|tell|for|from|to) Admin\b/gi, '$1 the manager')
+    .replace(/\bAdmin\b/g, 'Manager').replace(/\badmin\b/g, 'manager');
+  return m;
+}
 function toast(msg) {
   const t = document.getElementById('toast');
+  msg = bxStaffWording(msg);
   t.textContent = msg;
   t.classList.add('show');
   setTimeout(() => t.classList.remove('show'), 3000);
@@ -6616,6 +6630,14 @@ const normKey = s => {
 const currCode = (type) => type === 'sale' || type === 'in' || type === 'quote' || type === 'po' ? 'KD' : (type === 'purchase' ? getPurCurrency() : 'DH');
 
 // ===== Purchase cost currency (per-invoice) =====
+// Logistics typed in KD (default) unless "Bill currency" is picked; a KD bill needs no conversion.
+function purLogInKD() { const c = document.getElementById('pur-log-cur'); return !!c && c.value === 'KD' && curIso(getPurCurrency()) !== 'KWD'; }
+function purLogisticsBill() {
+  const v = r3(parseFloat((document.getElementById('pur-logistics') || {}).value) || 0); if (!v) return 0;
+  if (!purLogInKD()) return v;
+  const rate = parseFloat((document.getElementById('pur-ex-rate') || {}).value) || 0;
+  return rate > 0 ? r3(v * rate) : null;
+}
 function getPurCurrency() {
   const sel = document.getElementById('pur-currency');
   if (!sel) return 'DH';
@@ -8759,7 +8781,7 @@ function updateLockUI() {
     btn.innerHTML = '🔓 Admin Logged In (Click to Logout)'; btn.style.color = 'var(--sage)'; btn.style.borderColor = 'var(--sage)';
     adminNavs.forEach(id => { const el = document.getElementById(id); if(el) el.style.display = 'flex'; });
   } else if (isStaff && currentStaff) {
-    btn.innerHTML = `👤 ${escH(currentStaff.name)} (Staff — Click for Admin)`; btn.style.color = 'var(--brand-pink)'; btn.style.borderColor = 'var(--brand-pink)';
+    btn.innerHTML = `👤 ${escH(currentStaff.name)} (Click to log out)`; btn.style.color = 'var(--brand-pink)'; btn.style.borderColor = 'var(--brand-pink)';
     adminNavs.forEach(id => { const el = document.getElementById(id); if(el) el.style.display = 'none'; });
     // Billers assign tasks, so they get the Staff Tasks page (account management stays hidden there).
     const staffNav = document.getElementById('nav-staff'); if (staffNav) staffNav.style.display = 'flex';
@@ -8798,7 +8820,7 @@ function showLoginGate() {
   
   // Build the big touch buttons (hidden by default since Admin is auto-selected)
   const grid = document.getElementById('login-user-grid');
-  grid.innerHTML = PREDEFINED_USERS.map(user => `
+  grid.innerHTML = PREDEFINED_USERS.filter(user => user.email !== ADMIN_EMAIL).map(user => `
     <button class="btn btn-outline" style="width: 45%; padding: 15px; font-size: 1rem; border-color: var(--brand-brown); color: var(--brand-brown);" 
             onclick="selectLoginUser('${user.email}', '${user.name}')">
       ${user.name}
@@ -8806,8 +8828,11 @@ function showLoginGate() {
   `).join('');
   
   try { bxLoginButtons(); } catch (e) {} // one button per POS staff login (with its branch)
-  // AUTO-SELECT ADMIN
-  selectLoginUser('mustafaalib2@gmail.com', '👑 Admin');
+  // Owner, 13 Dec: staff must never see that an Admin login exists. Only a device that last signed
+  // in as Admin goes straight to the Admin password; every other device shows just the staff names.
+  // Secret way in: tap the "Login" heading (or the logo) 5 times quickly.
+  if (bxIsAdminDevice()) selectLoginUser(ADMIN_EMAIL, '👑 Admin');
+  else resetLoginSelection();
 }
 
 // Triggers when a name is selected (or auto-selected above)
@@ -8854,7 +8879,7 @@ function gateLogin() {
   showLoading('Logging in...');
   
   authTabReady.then(() => firebase.auth().signInWithEmailAndPassword(email, pass)).then(() => {
-    hideLoading(); 
+    hideLoading(); try { localStorage.setItem('bxAdminDevice', email === ADMIN_EMAIL ? '1' : ''); } catch (e) {}
   }).catch(e => {
     hideLoading();
     errEl.textContent = '❌ ' + (e.message || 'Login failed.');
@@ -8872,12 +8897,10 @@ function applyPriceLockUI() {
         setPricingMode(type, 'retail'); // silently drop back to retail; no toast needed during a lock-state refresh
     }
 
+    // 10 Dec 2026: staff may change the selling price too (never below the minimum price). This used to
+    // lock the rows already on the screen at login, so the first scanned item's rate could not be edited.
     document.querySelectorAll(`#${type}-rows .r-rate`).forEach(input => {
-        input.readOnly = !isAdmin;
-        input.title = isAdmin ? '' : 'Only Admin can change item prices';
-        input.style.background = isAdmin ? '' : '#f4f2ef';
-        input.style.color = isAdmin ? '' : 'var(--muted)';
-        input.style.cursor = isAdmin ? '' : 'not-allowed';
+        input.readOnly = false; input.title = ''; input.style.background = ''; input.style.color = ''; input.style.cursor = '';
     });
   });
 }
@@ -8888,13 +8911,24 @@ function toggleAdminLock() {
         toast('🔒 Logged out.');
     });
   } else if (isStaff) {
-    // Staff is already signed in — let Admin unlock on this device without forcing a full logout first.
-    pendingTab = null; openPinModal();
+    // Staff: this button just logs out (13 Dec: no sign of an Admin login for staff; Admin uses the secret taps).
+    firebase.auth().signOut().then(() => toast('🔒 Logged out.'));
   } else {
     showLoginGate();
   }
 }
 
+// ===== Secret Admin way in (owner, 13 Dec) =====
+function bxIsAdminDevice() { try { return localStorage.getItem('bxAdminDevice') === '1'; } catch (e) { return false; } }
+let bxSecretTaps = 0, bxSecretLast = 0;
+function bxSecretTap() {
+  const now = Date.now(); if (now - bxSecretLast > 1500) bxSecretTaps = 0; bxSecretLast = now;
+  if (++bxSecretTaps < 5) return;
+  bxSecretTaps = 0;
+  if (isAdmin) return;
+  if (isStaff) { pendingTab = null; openPinModal(); } // Admin unlocks on a staff till without logging the staff out first
+  else selectLoginUser(ADMIN_EMAIL, '👑 Admin');
+}
 function openPinModal() { 
   document.getElementById('admin-password-input').value = ''; 
   document.getElementById('pin-modal').classList.add('open'); 
@@ -8950,7 +8984,7 @@ function wrapTablesForMobileScroll() {
 document.addEventListener('DOMContentLoaded', wrapTablesForMobileScroll);
 
 function showTab(name, btn, bypass = false) {
-  if(name !== 'sale' && name !== 'quote' && name !== 'weborders' && !(isStaff && ['staff', 'purchase', 'expense', 'parties', 'locstock'].includes(name)) && !isAdmin && !bypass) { pendingTab = name; pendingBtn = btn; openPinModal(); return; }
+  if(name !== 'sale' && name !== 'quote' && name !== 'weborders' && !(isStaff && ['staff', 'purchase', 'expense', 'parties', 'locstock'].includes(name)) && !isAdmin && !bypass) { if (isStaff) return; pendingTab = name; pendingBtn = btn; openPinModal(); return; }
   toggleMobileSidebar(true);
   document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
@@ -11294,7 +11328,7 @@ async function saveTransactionInner(type, postAction = null) {
   }
   
   let total = subtotal;
-  let logistics = 0;
+  let logistics = 0, logInKD = null;
   let mobile = "";
   let exRate = 12.0;
   
@@ -11334,7 +11368,9 @@ async function saveTransactionInner(type, postAction = null) {
       currency = getPurCurrency();
       exRate = curIso(currency) === 'KWD' ? 1 : readRateOrAsk('pur-ex-rate', currency);
       if (!exRate) return;
-      logistics = r3(parseFloat(document.getElementById('pur-logistics').value) || 0);
+      // 13 Dec: logistics is typed in KD by default (or in the bill's currency); the bill keeps it in its own currency.
+      logInKD = purLogInKD() ? r3(parseFloat(document.getElementById('pur-logistics').value) || 0) : null;
+      logistics = logInKD !== null ? r3(logInKD * exRate) : r3(parseFloat(document.getElementById('pur-logistics').value) || 0);
       total = r3(subtotal + logistics);
       rows.forEach(r => {
           let share = subtotal > 0 ? (r.amount / subtotal) : 0;
@@ -11491,7 +11527,7 @@ OK = yes (his account gets the credit). Cancel = keep "${fmt(paidAmt)}" as typed
   const actor = currentActorTag();
   if (!num) num = await reserveDocNumber(isQuote ? 'quote' : (isSale ? 'sale' : 'purchase'));
   const newBill = { 
-      id: finalId, type, num, date, party, mobile, exRate, currency, note, logistics, 
+      id: finalId, type, num, date, party, mobile, exRate, currency, note, logistics, logisticsKD: logInKD, 
       subtotal, discountVal, discountType, discountAmt, payMethod, total, rows,
       sampleAmt: isSale ? sampleAmt : 0,
       priceMode, wholesaleDiscPct,
@@ -11639,7 +11675,7 @@ OK = yes (his account gets the credit). Cancel = keep "${fmt(paidAmt)}" as typed
             updates[`payments/${payId}`] = { id: payId, billId: finalId, date, party, type: isSale ? 'in' : 'out', amount: recordedPaidAmt, method: isSale ? payMethod : 'Cash', note: `Advance / Payment for ${num}`, exRate, currency,
                 cardType: (isSale && payMethod === 'Card') ? (saleCardType || 'KNET') : null, sources: isSale ? null : purSources };
         } else {
-            setTimeout(() => toast(isSale ? '⚠️ Staff Mode: Global payment entry requires Admin login. Invoice successfully saved!' : 'ℹ️ Purchase saved. The amount paid is booked to the supplier\'s Khata when the Admin POS is next open.'), 3000);
+            // (no "Admin login" wording for staff, 13 Dec: the payment is booked automatically later)
         }
       } else {
         if (hasAuth) {
@@ -15872,7 +15908,11 @@ function calcTotal(type) {
   
   if (type === 'purchase') {
       document.getElementById('pur-subtotal').textContent = fmt(sub);
-      const log = parseFloat(document.getElementById('pur-logistics').value) || 0;
+      const lb = purLogisticsBill(); const log = lb === null ? 0 : lb;
+      const lh = document.getElementById('pur-log-hint');
+      if (lh) { const v = parseFloat(document.getElementById('pur-logistics').value) || 0;
+        lh.textContent = !v || !purLogInKD() ? '' : lb === null ? 'Type the exchange rate to add it to the bill.' : `= ${getPurCurrency()} ${fmt(lb)} on this bill`;
+        lh.style.color = lb === null ? 'var(--rust)' : 'var(--muted)'; }
       const total = sub + log;
       document.getElementById('purchase-total').textContent = fmt(total);
 
@@ -17265,7 +17305,9 @@ function editEntry(id, type) {
         }
     }
     if (type === 'purchase') {
-        document.getElementById('pur-logistics').value = t.logistics || '';
+        const logKD = t.logisticsKD !== undefined && t.logisticsKD !== null;
+        document.getElementById('pur-logistics').value = logKD ? t.logisticsKD : (t.logistics || '');
+        document.getElementById('pur-log-cur').value = logKD || !(t.logistics > 0) ? 'KD' : 'BILL';
         setPurCurrency(t.currency || 'DH');
         document.getElementById('pur-ex-rate').value = t.exRate || '';   // an old bill with no rate asks for one
         document.getElementById('pur-global-tax').value = ''; 
@@ -17346,7 +17388,7 @@ function cancelEdit(type) {
       if(type === 'sale' || type === 'quote') {
           document.getElementById(`${type}-wholesale-disc`).value = '';
       }
-      if(type === 'purchase') { document.getElementById('pur-logistics').value = ''; document.getElementById('pur-global-tax').value = ''; document.getElementById('pur-subtotal').textContent = '0.000'; setPurCurrency('DH'); document.getElementById('pur-ex-rate').value = ''; purRateHint(); pmRefreshFromSelects(); pmFillPurchaseSources(null, ''); }
+      if(type === 'purchase') { document.getElementById('pur-logistics').value = ''; document.getElementById('pur-log-cur').value = 'KD'; document.getElementById('pur-global-tax').value = ''; document.getElementById('pur-subtotal').textContent = '0.000'; setPurCurrency('DH'); document.getElementById('pur-ex-rate').value = ''; purRateHint(); pmRefreshFromSelects(); pmFillPurchaseSources(null, ''); }
       if (type === 'purchase') packPending = {};
       document.getElementById(`${type}-rows`).innerHTML = ''; addRow(type, false); 
       if(type === 'sale' || type === 'quote') { setPricingMode(type, 'retail'); setCustomerType(type, 'walkin'); updatePrevDue(type); }
@@ -20539,6 +20581,8 @@ function renderParties() {
   payments.forEach(pay => { if (!khata[pay.party]) khata[pay.party] = { billedKD:0, boughtKD:0, paidInKD:0, paidOutKD:0 }; if (pay.type === 'in') khata[pay.party].paidInKD += pay.amount; if (pay.type === 'out') khata[pay.party].paidOutKD += pay.amount / (pay.exRate || exRate); });
   // Staff till (9 Dec 2026): customer Khata only. Supplier sides (purchases, payments out) stay off it.
   if (!isAdmin) Object.keys(khata).forEach(p => { const d = khata[p]; d.boughtKD = 0; d.paidOutKD = 0; if (!(d.billedKD > 0.0005) && !(d.paidInKD > 0.0005)) delete khata[p]; });
+  // 13 Dec: KD (local) suppliers do show for staff, from the ledger the admin POS publishes.
+  if (!isAdmin && bxSupLed) Object.keys(bxSupLed).forEach(p => { const t = bxSupLedgerTotals(p); if (!khata[p]) khata[p] = { billedKD: 0, boughtKD: 0, paidInKD: 0, paidOutKD: 0 }; khata[p].boughtKD = t.bought; khata[p].paidOutKD = t.paid; });
   
   const partiesFilterEl = document.getElementById('filter-parties-text');
   const partiesFilter = partiesFilterEl ? partiesFilterEl.value.trim() : '';
@@ -20569,6 +20613,7 @@ function renderParties() {
 }
 
 function openPartyDetails(partyName) {
+  if (!isAdmin && bxSupLed && bxSupLed[partyName] && !invoices.some(i => i.party === partyName)) return bxSupLedgerOpen(partyName);
   if (!historyFull && isAdmin) { loadFullHistory().then(() => openPartyDetails(partyName)).catch(() => {}); return; }
   document.getElementById('parties-main-view').style.display = 'none'; document.getElementById('party-detail-view').style.display = 'block'; 
   currentOpenPartyName = partyName; // tracked so processDataUpdate() can live-refresh this view on any data change
@@ -28379,6 +28424,7 @@ function bxSyncPublished() {
   Object.keys(bxLocStock).forEach(k => { if (!seen.has(k)) upd[`locStock/${k}`] = null; });
   Object.keys(bxItemInfo).forEach(k => { if (!seen.has(k)) upd[`itemInfo/${k}`] = null; });
   Object.keys(bxPurHistPub).forEach(k => { if (!seen.has(k)) upd[`itemPurHist/${k}`] = null; });
+  try { const j = JSON.stringify(bxSupLedgerCalc()); if (!bxSupLedRaw || bxSupLedRaw.json !== j) upd['supLedgerKD'] = { json: j, at: Date.now() }; } catch (e) { console.warn('supplier ledger', e); }
   const keys = Object.keys(upd);
   if (!keys.length) return;
   bxSyncBusy = true;
@@ -28397,6 +28443,7 @@ function bxAttach() {
   on('locStock', v => { bxLocStock = v || {}; bxRedraw(); });
   on('itemInfo', v => { bxItemInfo = v || {}; bxRedraw(); });
   on('itemPurHist', v => { bxPurHistPub = v || {}; try { if (!isAdmin) purOldRefresh(); } catch (e) {} });
+  on('supLedgerKD', v => { bxSupLedRaw = v || null; bxSupLed = null; try { if (v && v.json) bxSupLed = JSON.parse(v.json); } catch (e) {} if (!isAdmin && currentTab === 'parties') renderParties(); }, e => console.warn('supLedgerKD not readable yet (publish the 13 Dec rules):', e && e.message));
   on('stockMoves', v => { stockMoves = Object.values(v || {}).filter(Boolean).sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.id - a.id); stockMovesLoaded = true; _bxLocCache = null; processDataUpdate(); bxRedraw(); },
      e => { stockMovesLoaded = true; console.warn('stockMoves not readable yet (publish the 9 Dec 2026 rules):', e && e.message); });
   try { bxDayAttach(); } catch (e) { console.warn('day close', e); }
@@ -28811,7 +28858,7 @@ function bxLoginButtons() {
     return desigP.then(desig => {
       const pos = all.filter(x => !(x.designation && desig[x.designation] && desig[x.designation].taskEligible !== false));
       const btn = (email, label) => `<button class="btn btn-outline" style="width: 45%; padding: 15px; font-size: 1rem; border-color: var(--brand-brown); color: var(--brand-brown);" onclick="selectLoginUser(${escH(JSON.stringify(email))}, ${escH(JSON.stringify(label))})">${escH(label)}</button>`;
-      grid.innerHTML = btn(ADMIN_EMAIL, '👑 Admin') + pos.sort((a, b) => String(a.branch || '').localeCompare(String(b.branch || '')) || a.name.localeCompare(b.name))
+      grid.innerHTML = pos.sort((a, b) => String(a.branch || '').localeCompare(String(b.branch || '')) || a.name.localeCompare(b.name))
         .map(x => btn(x.email, `${x.branch ? '🏬 ' + bxLocName(x.branch) + ' — ' : '👤 '}${x.name}`)).join('');
     });
   }).catch(() => {});
@@ -29344,6 +29391,45 @@ function bxPurHistCalc() {
 function bxPurHistFor(name) {
   if (isAdmin && purchasesLoaded) return bxPurHistCalc()[normKey(name)] || [];
   const v = bxPurHistPub[bxKey(name)]; return Array.isArray(v) ? v : (v ? Object.values(v) : []);
+}
+// ---- Supplier ledger for staff, KD suppliers only (owner, 13 Dec) ----
+// Published by the admin POS: supLedgerKD = { json: {supplier: [[date, bill/payment no., 'b'|'p', KD, place]]}, at }.
+// Only suppliers whose every bill is in KD (local suppliers). Bill totals and payments only: no item prices.
+let bxSupLedRaw = null, bxSupLed = null;
+function bxSupLedgerCalc() {
+  const exG = parseFloat((document.getElementById('ex-rate') || {}).value) || 12.0;
+  const by = {};
+  purchases.forEach(p => {
+    if (!p || !p.party || p.isRepack || p.opening || p.countAdj || p.voided) return;
+    if (p.party === REPACK_PARTY || (typeof SHOPUSE_PARTY !== 'undefined' && p.party === SHOPUSE_PARTY)) return;
+    (by[p.party] = by[p.party] || []).push(p);
+  });
+  const out = {};
+  Object.keys(by).sort().forEach(party => {
+    const list = by[party]; if (!list.every(p => curIso(p.currency || 'DH') === 'KWD')) return;
+    const e = list.map(p => [p.date || '', p.num || '', 'b', r3(p.total), p.loc || '']);
+    payments.forEach(pay => { if (pay && pay.party === party && pay.type === 'out' && !pay.voided) e.push([pay.date || '', pay.num || '', 'p', r3(pay.amount / (pay.exRate || exG)), '']); });
+    e.sort((a, b) => a[0].localeCompare(b[0]) || (a[2] === b[2] ? 0 : a[2] === 'b' ? -1 : 1));
+    out[party] = e;
+  });
+  return out;
+}
+function bxSupLedgerTotals(party) {
+  const e = (bxSupLed && bxSupLed[party]) || []; let b = 0, p = 0;
+  e.forEach(x => { if (x[2] === 'b') b += x[3]; else p += x[3]; });
+  return { bought: r3(b), paid: r3(p), due: r3(b - p) };
+}
+function bxSupLedgerOpen(party) {
+  const e = (bxSupLed && bxSupLed[party]) || []; let bal = 0;
+  const rows = e.map(x => { bal = r3(bal + (x[2] === 'b' ? x[3] : -x[3]));
+    return `<tr><td>${formatDate(x[0])}</td><td>${escH(x[1] || '—')}</td><td>${x[2] === 'b' ? '🧾 Bill' + (x[4] ? ' · ' + escH(bxLocName(x[4])) : '') : '💸 Paid'}</td><td style="text-align:right; font-family:'DM Mono',monospace;">${x[2] === 'b' ? fmt(x[3]) : ''}</td><td style="text-align:right; font-family:'DM Mono',monospace; color:var(--sage);">${x[2] === 'p' ? fmt(x[3]) : ''}</td><td style="text-align:right; font-family:'DM Mono',monospace; font-weight:700;">${fmt(bal)}</td></tr>`; }).join('');
+  const t = bxSupLedgerTotals(party);
+  const html = `<h3 style="color:var(--brand-pink); margin-top:0;">📒 ${escH(party)} — supplier ledger (KD)</h3>
+    <div style="display:flex; gap:16px; flex-wrap:wrap; margin-bottom:10px; font-weight:700;"><span>Bills: KD ${fmt(t.bought)}</span><span style="color:var(--sage);">Paid: KD ${fmt(t.paid)}</span><span style="color:${t.due > 0.0005 ? 'var(--rust)' : 'var(--sage)'};">${t.due > 0.0005 ? 'Still to pay' : t.due < -0.0005 ? 'Paid extra' : 'Settled'}: KD ${fmt(Math.abs(t.due))}</span></div>
+    <div class="table-scroll"><table class="desktop-table"><thead><tr><th>Date</th><th>No.</th><th>What</th><th style="text-align:right;">Bill (KD)</th><th style="text-align:right;">Paid (KD)</th><th style="text-align:right;">Balance</th></tr></thead><tbody>${rows || '<tr><td colspan="6" class="empty-msg">Nothing yet.</td></tr>'}</tbody></table></div>`;
+  let m = document.getElementById('bx-hist-modal');
+  if (!m) { m = document.createElement('div'); m.className = 'modal-bg'; m.id = 'bx-hist-modal'; m.onclick = ev => { if (ev.target === m) m.classList.remove('open'); }; m.innerHTML = '<div class="modal" style="max-width:820px; width:95vw; max-height:90vh; overflow:auto;"><div id="bx-hist-body"></div><button class="btn btn-outline" style="width:auto; margin-top:10px;" onclick="document.getElementById(\'bx-hist-modal\').classList.remove(\'open\')">Close</button></div>'; document.body.appendChild(m); }
+  document.getElementById('bx-hist-body').innerHTML = html; m.classList.add('open');
 }
 function bxPurHistPublishInto(upd, name, key) {
   const want = (bxPurHistCalc()[normKey(name)] || []).map(h => { const o = { d: h.d, n: h.n, p: h.p, q: h.q }; if (bxStaffSeesBuyPrice()) { o.r = h.r; o.c = h.c; } return o; });
