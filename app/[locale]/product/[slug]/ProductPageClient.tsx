@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Product } from "@/types/product";
 import { useCart } from "@/features/cart/CartContext";
 import SprayExperience from "@/components/SprayExperience";
+import StockRequest from "@/components/StockRequest";
 
 export default function ProductPageClient({ product, locale }: { product: Product, locale: string }) {
   const isArabic = locale === 'ar';
@@ -142,6 +143,10 @@ export default function ProductPageClient({ product, locale }: { product: Produc
                 : (isArabic ? "أضف للسلة" : "Add to Cart")}
             </button>
           </div>
+
+          {!isAvailable && (
+            <StockRequest item={currentVariant?.key || product.name} sku={currentVariant?.sku || product.sku} size={currentVariant?.size} isArabic={isArabic} />
+          )}
 
           <p className="text-muted-foreground mb-6 leading-relaxed">
             {(isArabic && product.descriptionAr) ? product.descriptionAr : product.description}
