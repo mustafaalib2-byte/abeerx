@@ -20582,7 +20582,7 @@ function renderParties() {
   // Staff till (9 Dec 2026): customer Khata only. Supplier sides (purchases, payments out) stay off it.
   if (!isAdmin) Object.keys(khata).forEach(p => { const d = khata[p]; d.boughtKD = 0; d.paidOutKD = 0; if (!(d.billedKD > 0.0005) && !(d.paidInKD > 0.0005)) delete khata[p]; });
   // 13 Dec: KD (local) suppliers do show for staff, from the ledger the admin POS publishes.
-  if (!isAdmin && bxSupLed) Object.keys(bxSupLed).forEach(p => { const t = bxSupLedgerTotals(p); if (!khata[p]) khata[p] = { billedKD: 0, boughtKD: 0, paidInKD: 0, paidOutKD: 0 }; khata[p].boughtKD = t.bought; khata[p].paidOutKD = t.paid; });
+  if (!isAdmin && bxSupLed) Object.keys(bxSupLed).forEach(p => { const t = bxSupLedgerTotals(p); if (!khata[p]) khata[p] = { billedKD: 0, boughtKD: 0, paidInKD: 0, paidOutKD: 0 }; khata[p].boughtKD = t.bought; khata[p].paidOutKD = t.paid; khata[p].billedKD = t.sold; khata[p].paidInKD = t.received; });
   
   const partiesFilterEl = document.getElementById('filter-parties-text');
   const partiesFilter = partiesFilterEl ? partiesFilterEl.value.trim() : '';
@@ -20613,7 +20613,7 @@ function renderParties() {
 }
 
 function openPartyDetails(partyName) {
-  if (!isAdmin && bxSupLed && bxSupLed[partyName] && !invoices.some(i => i.party === partyName)) return bxSupLedgerOpen(partyName);
+  if (!isAdmin && bxSupLed && bxSupLed[partyName]) return bxSupLedgerOpen(partyName);
   if (!historyFull && isAdmin) { loadFullHistory().then(() => openPartyDetails(partyName)).catch(() => {}); return; }
   document.getElementById('parties-main-view').style.display = 'none'; document.getElementById('party-detail-view').style.display = 'block'; 
   currentOpenPartyName = partyName; // tracked so processDataUpdate() can live-refresh this view on any data change
@@ -29383,7 +29383,7 @@ function bxPurHistCalc() {
   list.forEach(p => p.rows.forEach(r => {
     if (!r || !r.item || !(Number(r.qty) > 0)) return;
     const k = normKey(r.item); const a = m[k] || (m[k] = []); if (a.length >= 5) return;
-    a.push({ d: p.date || '', n: p.num || '', p: bxPurFrom(p), q: Number(r.qty) || 0, r: r3(Number(r.rate) || 0), c: p.opening ? 'KWD' : curIso(p.currency || 'DH') });
+    a.push({ d: p.date || '', n: p.num || '', p: bxPurFrom(p), q: Number(r.qty) || 0, r: r3(Number(r.rate) || 0), c: p.opening ? 'KWD' : curIso(p.currency || 'DH'), op: !!p.opening });
   }));
   _bxPurHistSrc = purchases; return (_bxPurHistCache = m);
 }
@@ -29393,8 +29393,8 @@ function bxPurHistFor(name) {
   const v = bxPurHistPub[bxKey(name)]; return Array.isArray(v) ? v : (v ? Object.values(v) : []);
 }
 // ---- Supplier ledger for staff, KD suppliers only (owner, 13 Dec) ----
-// Published by the admin POS: supLedgerKD = { json: {supplier: [[date, bill/payment no., 'b'|'p', KD, place]]}, at }.
-// Only suppliers whose every bill is in KD (local suppliers). Bill totals and payments only: no item prices.
+// Published by the admin POS: supLedgerKD = { json: {supplier: [[date, no., 'b'|'p'|'s'|'r', KD, place, [[item, qty, rate]]]]}, at }.
+// Only suppliers whose every bill is in KD (local suppliers): b bought, p we paid, s sold to them, r they paid us.
 let bxSupLedRaw = null, bxSupLed = null;
 function bxSupLedgerCalc() {
   const exG = parseFloat((document.getElementById('ex-rate') || {}).value) || 12.0;
@@ -29404,35 +29404,52 @@ function bxSupLedgerCalc() {
     if (p.party === REPACK_PARTY || (typeof SHOPUSE_PARTY !== 'undefined' && p.party === SHOPUSE_PARTY)) return;
     (by[p.party] = by[p.party] || []).push(p);
   });
+  const lines = rows => (rows || []).filter(r => r && r.item).map(r => [r.item, Number(r.qty) || 0, r3(Number(r.rate) || 0)]);
   const out = {};
   Object.keys(by).sort().forEach(party => {
     const list = by[party]; if (!list.every(p => curIso(p.currency || 'DH') === 'KWD')) return;
-    const e = list.map(p => [p.date || '', p.num || '', 'b', r3(p.total), p.loc || '']);
-    payments.forEach(pay => { if (pay && pay.party === party && pay.type === 'out' && !pay.voided) e.push([pay.date || '', pay.num || '', 'p', r3(pay.amount / (pay.exRate || exG)), '']); });
-    e.sort((a, b) => a[0].localeCompare(b[0]) || (a[2] === b[2] ? 0 : a[2] === 'b' ? -1 : 1));
+    // 13 Dec (owner): staff see everything bought in KD (they buy it themselves), and the same
+    // supplier's sales too (a supplier sometimes buys from us): one ledger, both sides.
+    const e = list.map(p => [p.date || '', p.num || '', 'b', r3(p.total), p.loc || '', lines(p.rows)]);
+    invoices.forEach(i => { if (i && i.party === party && !i.voided) e.push([i.date || '', i.num || '', 's', r3(invEffectiveBilled(i)), bxRecLoc(i) || '', lines(i.rows)]); });
+    payments.forEach(pay => {
+      if (!pay || pay.party !== party || pay.voided) return;
+      if (pay.type === 'out') e.push([pay.date || '', pay.num || '', 'p', r3(pay.amount / (pay.exRate || exG)), '', []]);
+      else if (pay.type === 'in') e.push([pay.date || '', pay.num || '', 'r', r3(pay.amount), '', []]);
+    });
+    e.sort((x, y) => x[0].localeCompare(y[0]));
     out[party] = e;
   });
   return out;
 }
+// bought/paid = supplier side, sold/received = customer side; due > 0 = we owe them.
 function bxSupLedgerTotals(party) {
-  const e = (bxSupLed && bxSupLed[party]) || []; let b = 0, p = 0;
-  e.forEach(x => { if (x[2] === 'b') b += x[3]; else p += x[3]; });
-  return { bought: r3(b), paid: r3(p), due: r3(b - p) };
+  const e = (bxSupLed && bxSupLed[party]) || []; const t = { bought: 0, paid: 0, sold: 0, received: 0 };
+  e.forEach(x => { if (x[2] === 'b') t.bought += x[3]; else if (x[2] === 'p') t.paid += x[3]; else if (x[2] === 's') t.sold += x[3]; else if (x[2] === 'r') t.received += x[3]; });
+  Object.keys(t).forEach(k => { t[k] = r3(t[k]); });
+  t.due = r3((t.bought - t.paid) - (t.sold - t.received));
+  return t;
 }
 function bxSupLedgerOpen(party) {
-  const e = (bxSupLed && bxSupLed[party]) || []; let bal = 0;
-  const rows = e.map(x => { bal = r3(bal + (x[2] === 'b' ? x[3] : -x[3]));
-    return `<tr><td>${formatDate(x[0])}</td><td>${escH(x[1] || '—')}</td><td>${x[2] === 'b' ? '🧾 Bill' + (x[4] ? ' · ' + escH(bxLocName(x[4])) : '') : '💸 Paid'}</td><td style="text-align:right; font-family:'DM Mono',monospace;">${x[2] === 'b' ? fmt(x[3]) : ''}</td><td style="text-align:right; font-family:'DM Mono',monospace; color:var(--sage);">${x[2] === 'p' ? fmt(x[3]) : ''}</td><td style="text-align:right; font-family:'DM Mono',monospace; font-weight:700;">${fmt(bal)}</td></tr>`; }).join('');
+  const e = (bxSupLed && bxSupLed[party]) || []; let bal = 0; // + = we owe them
+  const K = { b: ['🧾 Bought from them', 1], p: ['💸 We paid', -1], s: ['🛍 Sold to them', -1], r: ['💰 They paid us', 1] };
+  const rows = e.map(x => {
+    const k = K[x[2]] || ['', 0]; bal = r3(bal + k[1] * x[3]);
+    const items = (x[5] || []).map(l => `${escH(l[0])} × ${fmtQty(l[1])} @ ${fmt(l[2])}`).join('<br>');
+    return `<tr><td>${formatDate(x[0])}</td><td>${escH(x[1] || '—')}</td><td>${k[0]}${x[4] ? ' · ' + escH(bxLocName(x[4])) : ''}${items ? `<div style="font-size:0.78rem; color:var(--muted); margin-top:2px;">${items}</div>` : ''}</td>
+      <td style="text-align:right; font-family:'DM Mono',monospace;">${k[1] > 0 ? fmt(x[3]) : ''}</td><td style="text-align:right; font-family:'DM Mono',monospace;">${k[1] < 0 ? fmt(x[3]) : ''}</td>
+      <td style="text-align:right; font-family:'DM Mono',monospace; font-weight:700; color:${bal > 0.0005 ? 'var(--rust)' : bal < -0.0005 ? 'var(--sage)' : 'var(--muted)'};">${fmt(Math.abs(bal))} ${bal > 0.0005 ? 'we owe' : bal < -0.0005 ? 'they owe' : ''}</td></tr>`; }).join('');
   const t = bxSupLedgerTotals(party);
-  const html = `<h3 style="color:var(--brand-pink); margin-top:0;">📒 ${escH(party)} — supplier ledger (KD)</h3>
-    <div style="display:flex; gap:16px; flex-wrap:wrap; margin-bottom:10px; font-weight:700;"><span>Bills: KD ${fmt(t.bought)}</span><span style="color:var(--sage);">Paid: KD ${fmt(t.paid)}</span><span style="color:${t.due > 0.0005 ? 'var(--rust)' : 'var(--sage)'};">${t.due > 0.0005 ? 'Still to pay' : t.due < -0.0005 ? 'Paid extra' : 'Settled'}: KD ${fmt(Math.abs(t.due))}</span></div>
-    <div class="table-scroll"><table class="desktop-table"><thead><tr><th>Date</th><th>No.</th><th>What</th><th style="text-align:right;">Bill (KD)</th><th style="text-align:right;">Paid (KD)</th><th style="text-align:right;">Balance</th></tr></thead><tbody>${rows || '<tr><td colspan="6" class="empty-msg">Nothing yet.</td></tr>'}</tbody></table></div>`;
+  const html = `<h3 style="color:var(--brand-pink); margin-top:0;">📒 ${escH(party)} — ledger (KD)</h3>
+    <div style="display:flex; gap:16px; flex-wrap:wrap; margin-bottom:10px; font-weight:700; font-size:0.9rem;"><span>Bought: KD ${fmt(t.bought)}</span><span>We paid: KD ${fmt(t.paid)}</span>${t.sold || t.received ? `<span>Sold to them: KD ${fmt(t.sold)}</span><span>They paid: KD ${fmt(t.received)}</span>` : ''}
+      <span style="color:${t.due > 0.0005 ? 'var(--rust)' : 'var(--sage)'};">${t.due > 0.0005 ? 'We owe them' : t.due < -0.0005 ? 'They owe us' : 'Settled'}: KD ${fmt(Math.abs(t.due))}</span></div>
+    <div class="table-scroll"><table class="desktop-table"><thead><tr><th>Date</th><th>No.</th><th>What (items × qty @ rate)</th><th style="text-align:right;">+ We owe</th><th style="text-align:right;">− Less</th><th style="text-align:right;">Balance</th></tr></thead><tbody>${rows || '<tr><td colspan="6" class="empty-msg">Nothing yet.</td></tr>'}</tbody></table></div>`;
   let m = document.getElementById('bx-hist-modal');
   if (!m) { m = document.createElement('div'); m.className = 'modal-bg'; m.id = 'bx-hist-modal'; m.onclick = ev => { if (ev.target === m) m.classList.remove('open'); }; m.innerHTML = '<div class="modal" style="max-width:820px; width:95vw; max-height:90vh; overflow:auto;"><div id="bx-hist-body"></div><button class="btn btn-outline" style="width:auto; margin-top:10px;" onclick="document.getElementById(\'bx-hist-modal\').classList.remove(\'open\')">Close</button></div>'; document.body.appendChild(m); }
   document.getElementById('bx-hist-body').innerHTML = html; m.classList.add('open');
 }
 function bxPurHistPublishInto(upd, name, key) {
-  const want = (bxPurHistCalc()[normKey(name)] || []).map(h => { const o = { d: h.d, n: h.n, p: h.p, q: h.q }; if (bxStaffSeesBuyPrice()) { o.r = h.r; o.c = h.c; } return o; });
+  const want = (bxPurHistCalc()[normKey(name)] || []).map(h => { const o = { d: h.d, n: h.n, p: h.p, q: h.q }; if (bxStaffSeesBuyPrice() || (h.c === 'KWD' && !h.op)) { o.r = h.r; o.c = h.c; } return o; }); // 13 Dec: staff see what was bought in KD (they buy it themselves); not the opening stock
   const have = bxPurHistPub[key];
   if (JSON.stringify(have || []) !== JSON.stringify(want)) upd[`itemPurHist/${key}`] = want.length ? want : null;
 }
@@ -29442,7 +29459,7 @@ function bxPurHistLine(h, showRate) { return `${formatDate(h.d)} · ${h.p}${show
 function bxStaffPurTag(row, tag, item) {
   const list = item ? bxPurHistFor(item) : [];
   if (!list.length) { tag.style.display = 'none'; return; }
-  const h = list[0]; const showRate = bxStaffSeesBuyPrice() && h.r;
+  const h = list[0]; const showRate = !!h.r; // only published when staff may see it
   tag.style.display = ''; tag.classList.remove('applied');
   tag.textContent = showRate ? `Last ${fmt(h.r)} · ${h.p}` : `📍 ${h.p}`;
   tag.title = `Last bought ${formatDate(h.d)} from ${h.p} — tap for the item's history`;
@@ -29454,7 +29471,7 @@ function bxItemHistory(name) {
   name = bxResolveItem(name) || name; if (!name) return;
   const my = bxMyBranch(); const staffOnly = !isAdmin;
   const k = normKey(name); const rows = [];
-  const showBuy = isAdmin || bxStaffSeesBuyPrice();
+  const showBuy = true; // staff only receive rates they may see (KD purchases, or all if allowed)
   bxPurHistFor(name).forEach(h => rows.push({ d: h.d, t: 'Bought', n: h.n, who: h.p, q: h.q, r: showBuy && h.r ? `${h.c === 'KWD' ? 'KD' : (h.c || '')} ${fmt(h.r)}` : '' }));
   invoices.forEach(s => {
     if (staffOnly && bxInvBranch(s) !== my && s.createdByUid !== (currentStaff && currentStaff.uid)) return;
