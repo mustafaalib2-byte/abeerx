@@ -5,7 +5,8 @@ export function Analytics() {
   const GA_TRACKING_ID = process.env.NEXT_PUBLIC_GA_ID || 'G-S6ZZ4QN62F';
   // Google Ads account tag, e.g. AW-123456789 (Google Ads > Goals > Conversions > your purchase action)
   const ADS_ID = process.env.NEXT_PUBLIC_GOOGLE_ADS_ID;
-  const META_PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID;
+  // Meta Pixel "abeerx.com Pixel" (Business: AbeerX Perfumes Kuwait). Override with NEXT_PUBLIC_META_PIXEL_ID in Vercel.
+  const META_PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID || '1635191891252770';
   const TAG_ID = GA_TRACKING_ID || ADS_ID;
 
   return (
