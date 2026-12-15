@@ -116,7 +116,8 @@ export function str(v: unknown, max = 2000): string {
 
 // Photo clean-up (15 Dec 2026): OpenAI image edit. The product must stay exactly as photographed;
 // only the background, light and framing change. Models are tried in order (OPENAI_IMAGE_MODEL first).
-const IMAGE_MODELS = [process.env.OPENAI_IMAGE_MODEL, "gpt-image-1.5", "gpt-image-1"].filter(Boolean) as string[];
+// gpt-image-1 was shut down on 23 Oct 2026; gpt-image-2 reads input photos at high fidelity by itself.
+const IMAGE_MODELS = [process.env.OPENAI_IMAGE_MODEL, "gpt-image-2", "gpt-image-1.5"].filter(Boolean) as string[];
 export const CLEAN_PROMPT = `Product photo for an online perfume shop.
 Keep the product EXACTLY as it is in the photo: the same bottle, cap, box, shape, colours, logos and every letter of the label, unchanged and readable. Do not redraw, translate or invent any text.
 Remove the background and put the product on a pure white background (#FFFFFF). Centre it, upright and straight, filling about 80% of the square. Even, soft studio light, with a soft natural shadow under it.
@@ -127,7 +128,7 @@ export async function aiCleanPhoto(bytes: Buffer, mime: string): Promise<{ data:
   if (!key) throw new PosError("no-key: OPENAI_API_KEY is not set in Vercel", 503);
   let lastError = "";
   for (const model of [...new Set(IMAGE_MODELS)]) {
-    for (const fidelity of [true, false]) {
+    for (const fidelity of model.startsWith("gpt-image-1") ? [true, false] : [false]) {
       const form = new FormData();
       form.append("model", model);
       form.append("prompt", CLEAN_PROMPT);
@@ -140,7 +141,7 @@ export async function aiCleanPhoto(bytes: Buffer, mime: string): Promise<{ data:
       const body = await res.json().catch(() => ({}));
       const msg = String(body?.error?.message || "");
       if (res.status === 400 && fidelity && /input_fidelity/i.test(msg)) continue; // model without that option
-      if (res.status === 404 || body?.error?.code === "model_not_found" || (res.status === 400 && /model/i.test(msg) && /(not|invalid|unsupported)/i.test(msg))) { lastError = `model ${model} not available`; break; }
+      if (res.status === 404 || body?.error?.code === "model_not_found" || (res.status === 400 && /model/i.test(msg) && /(not|invalid|unsupported)/i.test(msg))) { lastError = `${model}: ${msg.slice(0, 160) || "not available"}`; break; }
       if (res.status === 401) throw new PosError("OpenAI 401: the OpenAI key was refused", 502);
       if (res.status === 403 && /verif/i.test(msg)) throw new PosError("OpenAI 403: the OpenAI organisation must be verified for image models (platform.openai.com → Settings → Organization → Verify)", 502);
       if (res.status === 429) throw new PosError(`OpenAI 429: ${/quota|billing/i.test(msg) ? "no credit left on the OpenAI account" : "too many requests"}`, 429);
