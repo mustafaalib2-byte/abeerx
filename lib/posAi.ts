@@ -160,31 +160,3 @@ export async function aiCleanPhoto(bytes: Buffer, mime: string): Promise<{ data:
   }
   throw new PosError(`OpenAI: ${lastError || "no image model answered"}`, 502);
 }
-
-/**
- * Second opinion after a clean-up (owner, 15 Dec 2026: "I cannot afford a mistake"): a vision model
- * compares the original photo with the cleaned one. Anything added, removed or changed on the product
- * (text, size, numbers, colours, shape, number of items) = rejected, and the POS keeps the original.
- */
-export async function aiCheckSame(originalB64: string, cleanedB64: string): Promise<{ same: boolean; why: string }> {
-  const { data } = await aiJson(
-    `You check product photos for an online shop. Photo A is the original photo. Photo B is an edited copy that was only allowed to change the background to white and the light.
-Compare them very carefully and strictly:
-1. Objects: does B show exactly the same items as A, no more and no fewer? (Example of a failure: A shows only a box, B shows a box AND a bottle.) Hands, fingers, shelves and background may be removed.
-2. Text: every word, number and symbol readable on the product in A (brand, name, size like 75 ml or 100 ml, EDP/EDT, small print) must be the same in B. Any changed, added, missing or invented text is a failure. Text that is unreadable in both is fine.
-3. Colours: cap, bottle, liquid, box and label colours must be the same (example of a failure: a black cap became white).
-4. Shape and proportions of every item must be the same.
-If you are not sure, answer same=false.
-Answer JSON only: {"same": true|false, "differences": ["short description of each difference"]}`,
-    [
-      { type: "text", text: "Photo A (original):" },
-      { type: "image_url", image_url: { url: `data:image/jpeg;base64,${originalB64}`, detail: "high" } },
-      { type: "text", text: "Photo B (edited):" },
-      { type: "image_url", image_url: { url: `data:image/jpeg;base64,${cleanedB64}`, detail: "high" } },
-    ],
-    3000,
-  );
-  const d = (data || {}) as { same?: unknown; differences?: unknown };
-  const diffs = Array.isArray(d.differences) ? d.differences.map(x => String(x)).filter(Boolean) : [];
-  return { same: d.same === true && !diffs.length, why: diffs.join("; ").slice(0, 300) || (d.same === true ? "" : "the checker was not sure it is the same product") };
-}
