@@ -3545,7 +3545,7 @@ var qrcode = function() {
           </label>
           <button class="btn btn-outline admin-only" style="color:#1d6b4f; border-color:#1d6b4f;" onclick="openOpeningStock()" title="One time: upload the stock list from your old system so the POS starts with that stock">📦 Opening stock (one time)</button>
           <button class="btn btn-outline admin-only" style="color:var(--rust); border-color:var(--rust);" onclick="sbOpen()" title="Read a supplier bill, match its lines to your items, make the new items, and fill this bill">📥 Supplier bill → items</button>
-          <button class="btn btn-outline admin-only" style="color:var(--brand-pink); border-color:var(--brand-pink);" onclick="piOpen()" title="Products with no name yet: AI names them from photos, you check, then the items (SKU) and their website photos are made">📸 New items from photos</button>
+          <button class="btn btn-outline admin-only" style="color:var(--brand-pink); border-color:var(--brand-pink);" onclick="piOpen()" title="Perfumes with no item yet: ChatGPT reads the box photo and suggests the name and details, you check, then the items (SKU) and their website photos are made">📸 New items from photos</button>
           <button class="btn btn-outline admin-only" style="color:#7a4b16; border-color:#ecd3ad;" onclick="purOldApplyAll()" title="Put each item's last purchase rate in every row at once (this supplier's last bill first, else any supplier). Ctrl+Z undoes it. Tap the small tag on a Rate box to pick a different old purchase for that row.">🕘 Last rates → all rows</button>
           <button class="btn btn-outline" style="color:var(--rust); border-color:var(--rust);" onclick="clearRows('purchase')">🗑 Clear All Items</button>
         </div>
@@ -4360,9 +4360,9 @@ var qrcode = function() {
     <!-- SETTINGS PANEL -->
     <div id="panel-catalog" class="panel">
       <div class="card" style="border-left: 5px solid var(--brand-pink);">
-        <div class="card-title">➕ Add New Item to Catalog <button type="button" class="btn btn-outline sb-small" style="float:right; color:var(--brand-pink); border-color:var(--brand-pink);" onclick="piOpen()" title="Many products with no name yet? Let AI name them from photos">📸 New items from photos</button></div>
+        <div class="card-title">➕ Add or Edit a Perfume <button type="button" class="btn btn-outline sb-small" style="float:right; color:var(--brand-pink); border-color:var(--brand-pink);" onclick="piOpen()" title="Many new perfumes? Photograph the boxes and let ChatGPT name them">📸 New items from photos</button></div>
         <p style="font-size:0.9rem; color:var(--muted); margin-bottom:15px; line-height:1.5;">
-          Type the item name — the app checks it against your ~<span id="catalog-item-count">0</span> existing items, gives the next SKU, and fills what it can from the name (pack size, colour, size, brand, category). Every detail the Excel item list has can be filled here, so one item is made complete without Excel. Fields marked * are needed for a new item.
+          Type the item name (e.g. <b>DIOR SAUVAGE EDP 100 ML</b>). The app checks it against your ~<span id="catalog-item-count">0</span> existing items, gives the next SKU, and fills what it can: brand, gender, concentration, size and tester from the name, and scent family, accords and notes from another size of the same perfume. Everything the website shows is here, so no Excel is needed. After saving, add the photos right here. Fields marked * are needed for a new item.
         </p>
         <div class="sb-grid cat-full-grid">
           <label class="sb-f" style="grid-column:1 / -1;"><span>Item name *</span>
@@ -4375,11 +4375,17 @@ var qrcode = function() {
               <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap; padding:10px 12px; background:#f7f4ff; border:1px solid #d9d0f0; border-radius:8px;">
                 <span id="cat-edit-thumb" style="display:inline-flex; cursor:zoom-in;"></span>
                 <div id="cat-edit-info" style="flex:1; min-width:220px; font-size:0.8rem; line-height:1.45; color:#4b3f72;"></div>
-                <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                  <button type="button" class="btn btn-outline sb-small" style="width:auto;" onclick="catPickPhoto('main')" title="The new photo becomes the first (main) photo; old photos stay as extra photos">📷 Change main photo</button>
-                  <button type="button" class="btn btn-outline sb-small" style="width:auto;" onclick="catPickPhoto('extra')">➕ Add photo</button>
-                  <input type="file" id="cat-photo-file" accept="image/*" style="display:none;" onchange="catPhotoChosen(this)">
+              </div>
+              <div id="cat-photo-box" style="margin-top:8px; padding:10px 12px; background:#fff; border:1px solid var(--border); border-radius:8px;">
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">
+                  <strong style="font-size:0.9rem;">📷 Website photos</strong>
+                  <button type="button" class="btn btn-outline sb-small" style="width:auto;" onclick="catPickPhoto('main')" title="The new photo becomes the main (first) photo; the old photos stay after it">📷 New main photo</button>
+                  <button type="button" class="btn btn-outline sb-small" style="width:auto;" onclick="catPickPhoto('extra')" title="Choose one or more photos; they are added after the current ones">➕ Add photos</button>
+                  <button type="button" class="btn btn-outline sb-small" style="width:auto;" onclick="catLoadPhotos(true)" title="Read this item's photos from the website again">🔄</button>
+                  <input type="file" id="cat-photo-file" accept="image/*" multiple style="display:none;" onchange="catPhotoChosen(this)">
+                  <span style="font-size:0.75rem; color:var(--muted);">The first photo is the main one on abeerx.com, Google and Instagram. Up to 5 show on the website.</span>
                 </div>
+                <div id="cat-photo-list" style="display:flex; gap:10px; flex-wrap:wrap; font-size:0.8rem; color:var(--muted);"></div>
               </div>
               <div id="cat-rename-note" style="display:none; margin-top:6px; padding:9px 12px; border-radius:8px; font-size:0.82rem; line-height:1.45;"></div>
             </div>
@@ -4390,18 +4396,25 @@ var qrcode = function() {
           <label class="sb-f"><span>Sale price KD *</span><input type="number" id="cat-new-price" min="0" step="0.001" placeholder="0.000" oninput="catKdTyped()"><em class="dh-calc" id="cat-dh-calc"></em></label>
           <label class="sb-f"><span>SKU (auto)</span><input type="text" id="cat-new-sku" readonly style="background:#f4f2ef; color:var(--muted); font-weight:bold;"></label>
           <div class="dh-rate-line" style="grid-column:1 / -1;">DH price rate: 1 KD = <input type="number" id="cat-dh-rate" min="0" step="0.0001" oninput="catDhRateChanged()"> DH <span id="cat-dh-rate-btns"></span> <span>(KD price rounded to the nearest 0.025)</span></div>
-          <label class="sb-f"><span>Pack size</span><input type="text" id="cat-new-packSize" placeholder="e.g. 500G, 12PCS" oninput="catMarkEdited('packSize')"></label>
-          <label class="sb-f"><span>Material</span><input type="text" id="cat-new-material" oninput="catMarkEdited('material')"></label>
-          <label class="sb-f"><span>Colour</span><input type="text" id="cat-new-color" oninput="catMarkEdited('color')"></label>
-          <label class="sb-f"><span>Dimensions / measurements</span><input type="text" id="cat-new-dimensions" oninput="catMarkEdited('dimensions')"></label>
-          <label class="sb-f"><span>Shape / design</span><input type="text" id="cat-new-shapeDesign" oninput="catMarkEdited('shapeDesign')"></label>
-          <label class="sb-f"><span>Brand</span><input type="text" id="cat-new-brand" oninput="catMarkEdited('brand')"></label>
-          <label class="sb-f sb-wide"><span>Core product name <i title="Items with the same core product name show as one product with options (sizes / colours) on the website">ⓘ groups sizes on the website</i></span><input type="text" id="cat-new-coreProductName" oninput="catMarkEdited('coreProductName')"></label>
+          <label class="sb-f"><span>Brand</span><input type="text" id="cat-new-brand" list="pf-list-brand" placeholder="e.g. CHRISTIAN DIOR" oninput="catMarkEdited('brand')"></label>
+          <label class="sb-f"><span>Gender</span><select id="cat-new-gender" onchange="catMarkEdited('gender'); catGenderChanged()"><option value="">— choose —</option><option>Men</option><option>Women</option><option>Unisex</option></select></label>
+          <label class="sb-f"><span>Concentration</span><input type="text" id="cat-new-concentration" list="pf-list-concentration" placeholder="EDP, EDT, Parfum…" oninput="catMarkEdited('concentration')"></label>
+          <label class="sb-f"><span>Size <i title="Sizes of the same perfume (same name without the size) show as one product with size options on the website">ⓘ</i></span><input type="text" id="cat-new-size" placeholder="e.g. 100 ML" oninput="catMarkEdited('size')"></label>
+          <label class="sb-f"><span>Tester</span><span style="display:flex; align-items:center; gap:8px; min-height:36px; text-transform:none; letter-spacing:0; font-weight:normal; font-size:0.85rem;"><input type="checkbox" id="cat-new-tester" style="width:18px; height:18px; margin:0;" onchange="catMarkEdited('tester')"> This is a tester</span></label>
+          <label class="sb-f"><span>Barcodes <i title="Scan or type every barcode on the box. The SKU never changes; barcodes can change when the brand changes its packing.">ⓘ</i></span><input type="text" id="cat-new-barcodes" placeholder="scan here, comma between" oninput="catMarkEdited('barcodes')"></label>
+          <label class="sb-f"><span>Scent family</span><input type="text" id="cat-new-scentFamily" list="pf-list-scentFamily" placeholder="e.g. Woody Aromatic" oninput="catMarkEdited('scentFamily')"></label>
+          <label class="sb-f"><span>Main accord</span><input type="text" id="cat-new-mainAccord" list="pf-list-mainAccord" placeholder="e.g. Fresh, Spicy, Woody" oninput="catMarkEdited('mainAccord')"></label>
+          <label class="sb-f"><span>Occasion</span><input type="text" id="cat-new-occasion" list="pf-list-occasion" placeholder="e.g. Daytime, Evening" oninput="catMarkEdited('occasion')"></label>
+          <label class="sb-f"><span>Country of origin</span><input type="text" id="cat-new-origin" list="pf-list-origin" placeholder="e.g. France" oninput="catMarkEdited('origin')"></label>
+          <label class="sb-f sb-wide"><span>Top notes</span><input type="text" id="cat-new-topNotes" placeholder="e.g. Bergamot, Pepper" oninput="catMarkEdited('topNotes')"></label>
+          <label class="sb-f sb-wide"><span>Heart notes</span><input type="text" id="cat-new-heartNotes" placeholder="e.g. Lavender, Geranium" oninput="catMarkEdited('heartNotes')"></label>
+          <label class="sb-f sb-wide"><span>Base notes</span><input type="text" id="cat-new-baseNotes" placeholder="e.g. Ambroxan, Cedar" oninput="catMarkEdited('baseNotes')"></label>
+          <datalist id="pf-list-brand"></datalist><datalist id="pf-list-concentration"></datalist><datalist id="pf-list-scentFamily"></datalist><datalist id="pf-list-mainAccord"></datalist><datalist id="pf-list-occasion"></datalist><datalist id="pf-list-origin"></datalist>
           <label class="sb-f sb-wide"><span>Description (English) <i id="cat-desc-by"></i></span><textarea id="cat-new-description" rows="4"></textarea></label>
           <label class="sb-f sb-wide"><span>Description (Arabic)</span><textarea id="cat-new-descriptionAr" rows="4" dir="rtl"></textarea></label>
         </div>
         <div style="display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; margin-top:10px;">
-          <button type="button" class="btn btn-outline" style="width:auto; padding:7px 14px; font-size:0.85rem;" id="cat-desc-btn" onclick="catWriteDescriptions()">✨ Write descriptions</button>
+          <button type="button" class="btn btn-outline" style="width:auto; padding:7px 14px; font-size:0.85rem;" id="cat-desc-btn" onclick="catWriteDescriptions()" title="ChatGPT writes English and Arabic descriptions and fills empty scent family, accords, notes, occasion and origin. Without AI they are written from the details.">✨ Write with AI</button>
           <button type="button" class="btn btn-outline" style="width:auto; padding:7px 14px; font-size:0.85rem;" onclick="catClearForm()">🧹 Clear form</button>
           <label id="cat-sku-override-label" style="display:flex; align-items:center; gap:6px; font-weight:normal; cursor:pointer; font-size:0.85rem; margin:0; text-transform:none; letter-spacing:0;">
             <input type="checkbox" id="cat-sku-override-toggle" style="width:auto; margin:0;" onchange="toggleCatSkuOverride(this.checked)"> Manually set this SKU instead (numbers only)
@@ -4413,9 +4426,22 @@ var qrcode = function() {
       <div class="card" style="border-left: 5px solid var(--sage);">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
           <div class="card-title" style="margin-bottom:0;">📚 Full Catalog Browser</div>
-          <button class="btn btn-outline" style="width:auto; padding:8px 16px; font-size:0.85rem;" onclick="scanCatalogForDuplicates()">🔎 Scan Entire Catalog for Duplicates</button>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn btn-outline" style="width:auto; padding:8px 16px; font-size:0.85rem;" onclick="exportItemsExcel()" title="Every item with all its details, as an Excel file (backup or to share)">⬇️ Download item list</button>
+            <button class="btn btn-outline" style="width:auto; padding:8px 16px; font-size:0.85rem;" onclick="scanCatalogForDuplicates()">🔎 Scan Entire Catalog for Duplicates</button>
+          </div>
         </div>
-        <input type="text" id="cat-search-input" placeholder="🔍 Search by name, SKU, or category..." oninput="bxDebounce('cat', renderCatalogTable)" style="margin-bottom:4px; border-width:2px;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:4px;">
+          <input type="text" id="cat-search-input" placeholder="🔍 Search by name, SKU, barcode, brand or category..." oninput="bxDebounce('cat', renderCatalogTable)" style="flex:1; min-width:240px; margin:0; border-width:2px;">
+          <select id="cat-need-filter" onchange="renderCatalogTable()" style="width:auto; margin:0; padding:8px;" title="Find items that still need something">
+            <option value="all">All items</option>
+            <option value="nophoto">No photo</option>
+            <option value="nodesc">No description</option>
+            <option value="nonotes">No notes / scent family</option>
+            <option value="noprice">No sale price</option>
+            <option value="instock-nophoto">In stock, no photo</option>
+          </select>
+        </div>
         <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:6px 0 4px; padding:8px 10px; background:#f3faf5; border:1px solid var(--border); border-radius:8px; font-size:0.82rem;">
           <strong>🌐 Website:</strong>
           <select id="cat-web-filter" onchange="renderCatalogTable()" style="width:auto; padding:4px 8px; margin:0;">
@@ -5233,7 +5259,7 @@ var qrcode = function() {
         <span class="dh-rate-line" title="Sale prices typed in DH are changed to KD at this rate and rounded to 0.025 KD">DH price rate: 1 KD = <input type="number" id="sb-dh-rate" min="0" step="0.0001" oninput="sbDhRateChanged()"> DH <span id="sb-dh-rate-btns"></span></span>
         <span style="flex:1"></span>
         <label class="sb-tick" title="Write new item names in CAPITALS, like your item list"><input type="checkbox" checked onchange="sbSetUpper(this.checked)"> CAPITALS</label>
-        <button type="button" id="sb-desc-btn" class="btn btn-sage sb-small" onclick="sbWriteDescriptions(false)">✨ Write descriptions</button>
+        <button type="button" id="sb-desc-btn" class="btn btn-sage sb-small" onclick="sbWriteDescriptions(false)" title="ChatGPT writes English and Arabic descriptions and fills empty scent family, accords and notes of each new item">✨ Write descriptions</button>
         <button type="button" class="sb-link" onclick="if(confirm('Write the English and Arabic descriptions of ALL new items again? Your own edits to them will be replaced.')) sbWriteDescriptions(true)">rewrite all</button>
       </div>
       <div id="sb-lines"></div>
@@ -5247,22 +5273,21 @@ var qrcode = function() {
 <div class="modal-bg" id="pi-modal">
   <div class="modal pm-modal pi-modal">
     <h3>📸 New items from photos <span id="pi-count" style="font-size:0.8rem; color:var(--muted); font-weight:400;"></span></h3>
-    <div class="modal-sub">For products with no name yet. Staff send photos from the phone page (<b>/staff/photos</b> → 🆕 New item), or drop photos here. The AI reads each photo and suggests the name in your style. You check it, type the sale price, then <b>Create</b>: the item gets the next SKU, and the photo becomes its website photo (named <i>Item name_SKU</i>). Only new items and photos are added; nothing else changes. Stock starts at 0.</div>
+    <div class="modal-sub">For perfumes that are not in your item list yet. Drop photos of the box / bottle here (label facing the camera). ChatGPT reads each photo and suggests the name in your style with brand, concentration, size, gender, notes and descriptions. You check it, type the sale price, then <b>Create</b>: the item gets the next SKU, and the photo becomes its website photo (named <i>Item name_SKU</i>). Only new items and photos are added; nothing else changes. Stock starts at 0.</div>
     <div class="sb-bar sb-tools">
-      <button type="button" class="btn btn-outline sb-small" id="pi-inbox-btn" onclick="piCheckInbox(true)">📥 Staff photos</button>
       <button type="button" class="btn btn-outline sb-small" id="pi-dup-btn" style="display:none; color:var(--rust); border-color:var(--rust);" onclick="piDeleteCopies()" title="Photos taken twice by mistake: delete the extra copies for good">🗑 Delete copies</button>
       <label class="btn btn-outline sb-small" style="cursor:pointer;">📁 Add photos<input type="file" accept="image/*" multiple style="display:none;" onchange="piAddFiles(event)"></label>
-      <button type="button" class="btn btn-sage sb-small" id="pi-name-btn" onclick="piNameAll(true)" title="Your OpenAI (GPT) looks at each photo in fine detail; free Gemini only if OpenAI is not available">✨ Name with AI</button>
+      <button type="button" class="btn btn-sage sb-small" id="pi-name-btn" onclick="piNameAll(true)" title="ChatGPT (your OpenAI key on the website) reads each photo in fine detail">✨ Name with AI</button>
       <span style="border-left:1px solid var(--border); height:22px;"></span>
       <select id="pi-clean-mode" onchange="piSetCleanMode(this.value)" style="width:auto; padding:4px 6px; font-size:0.8rem;" title="How photos are made ready for the website">
-        <option value="ai">Photo AI clean-up</option><option value="free">Free tidy (this computer)</option><option value="none">Keep original photos</option></select>
+        <option value="free">Free tidy (this computer)</option><option value="none">Keep original photos</option></select>
       <button type="button" class="btn btn-sage sb-small" id="pi-clean-btn" onclick="piCleanAll()">✨ Clean photos</button>
       <span id="pi-clean-note" style="font-size:0.75rem; color:var(--muted);"></span>
       <span style="flex:1"></span>
       <span class="dh-rate-line" title="Sale prices typed in DH are changed to KD at this rate and rounded to 0.025 KD">DH price rate: 1 KD = <input type="number" id="pi-dh-rate" min="0" step="0.0001" oninput="piDhRateChanged()" style="width:80px;"> DH <span id="pi-dh-rate-btns"></span></span>
     </div>
     <div id="pi-drop" class="pi-drop" ondragover="event.preventDefault(); this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="piDrop(event)">
-      <span id="pi-empty">Drop product photos here, or press 📥 Staff photos / 📁 Add photos. One clear photo per product, label facing the camera.</span>
+      <span id="pi-empty">Drop perfume photos here, or press 📁 Add photos. One clear photo per product, label facing the camera.</span>
       <span id="pi-more" style="display:none;">Drop more photos here any time. Several photos of one product: press ⬆ Same item as above on the extra ones.</span>
     </div>
     <div id="pi-rows"></div>
@@ -9007,7 +9032,7 @@ function showTab(name, btn, bypass = false) {
   if(name === 'weborders') renderWebOrders();
   if(name === 'barcode') { loadSheetLayoutInputs(document.getElementById('barcode-template').value); updateBarcodePreview(); renderStickerPositionGrid(false); }
   if(name === 'staff') renderStaffTasks();
-  if(name === 'catalog') { renderCatalogTable(); populateCatalogCategoryList(); prefillCatalogSku(); catDhInit(); }
+  if(name === 'catalog') { renderCatalogTable(); populateCatalogCategoryList(); prefillCatalogSku(); catDhInit(); pfFillLists(); }
   if(name === 'po') { renderReorderSuggestions(); renderPOList(); }
   if(name === 'review') { reviewPendingAlertIds = new Set(); renderReviewAlertPill(); renderReviewPanel(); }
   if(name === 'locstock') { bxRenderPanel(); bxMoveDraw(); }
@@ -21080,11 +21105,13 @@ function sbRowsToLines(rows) {
     const iQty = find(/qty|quantity|pcs|nos/);
     let iRate = find(/rate|unit ?price|u\.? ?price|price|cost|aed|dh/, /total|amount|amt/);
     const iTax = find(/tax|vat/, /amount|amt/);
+    const iCode = find(/bar ?code|ean|upc|item ?code|^code$|^sku$/);
     if (iName === -1 || iQty === -1 || iRate === -1) return { error: 'Could not find the Description, Qty and Rate columns. Check the header row of the bill.' };
     for (let i = hIdx + 1; i < rows.length; i++) {
       const r = rows[i], sup = String(r[iName] == null ? '' : r[iName]).replace(/\s+/g, ' ').trim();
       const qty = parseInt(sbNum(r[iQty]), 10), rate = sbNum(r[iRate]), tax = iTax !== -1 ? (sbNum(r[iTax]) || 0) : 0;
-      if (sup && qty > 0 && rate > 0) out.push({ sup, qty, rate, tax: tax > 0 && tax <= 100 ? tax : 0 });
+      const code = iCode !== -1 ? String(r[iCode] == null ? '' : r[iCode]).replace(/\s+/g, '').trim() : '';
+      if (sup && qty > 0 && rate > 0) out.push({ sup, qty, rate, tax: tax > 0 && tax <= 100 ? tax : 0, code: /^[A-Za-z0-9-]{6,40}$/.test(code) ? code : '' });
     }
   } else {
     // No header (e.g. pasted lines): the text cell is the name, then the first two numbers are qty and rate.
@@ -21114,6 +21141,7 @@ function sbOpen() {
   document.getElementById('sb-input').style.display = '';
   document.getElementById('sb-paste').value = '';
   sbDhInit();
+  try { pfFillLists(); } catch (e) {}
   sbRender();
   document.getElementById('sb-modal').classList.add('open');
 }
@@ -21141,7 +21169,9 @@ function sbLoad(res) {
   const mem = sbMemory();
   sbLines = res.lines.map(l => {
     const line = Object.assign({ kind: 'new', choice: null, sugg: [], memBill: '', nw: null, tick: false }, l);
-    const ex = sbExact(l.sup), m = mem[sbNorm(l.sup)];
+    // A barcode / SKU on the bill finds the item first (SKU-first, 15 Dec 2026), then the name.
+    const byCode = l.code ? (itemByBarcode(l.code) || Object.keys(itemDetails).find(n => itemDetails[n] && String(itemDetails[n].sku || '').trim() === l.code && items.includes(n))) : null;
+    const ex = (byCode && items.includes(byCode) ? byCode : null) || sbExact(l.sup), m = mem[sbNorm(l.sup)];
     if (ex) { line.kind = 'match'; line.choice = { item: ex }; }
     else if (m) { line.kind = 'memory'; line.choice = { item: items.find(x => normKey(x) === normKey(m.item)) || m.item }; line.memBill = m.num; }
     else {
@@ -21247,16 +21277,15 @@ function sbLearnedCore(ruleCore, name) {
 function sbMakeNew(line) {
   if (line.nw) return line.nw;
   const raw = line.sup.replace(/\s+/g, ' ').trim();
-  const det = sbDetect(raw);
-  const nw = { name: sbUpper ? raw.toUpperCase() : raw, price: '', priceDh: '', category: '', subCategory: '', packSize: det.packSize, material: det.material, color: det.color,
-               dimensions: det.dimensions, shapeDesign: det.shapeDesign, brand: det.brand, coreProductName: '', description: '', descriptionAr: '', copiedFrom: '', descBy: '' };
-  // The closest item fills what the name did not give (material, brand, shape, category).
-  const near = (line.sugg && line.sugg[0]) || sbSuggestLoose(raw);
-  if (near) sbCopyFrom(nw, near.name, true);
-  // Core name (groups sizes/colours as one product on the website): learned from your items, else a close item's, else from the name.
-  const learned = sbLearnedCore(det.coreProductName, raw);
-  if (learned) nw.coreProductName = learned.core;
-  else if (!(near && near.sim >= 0.75 && nw.coreProductName)) nw.coreProductName = det.coreProductName || nw.coreProductName;
+  // Perfume details (15 Dec 2026): brand, gender, concentration, size and tester from the name; scent
+  // family, accords, notes, occasion and origin from another size of the same perfume or the closest item.
+  const det = pfFromName(raw);
+  const nw = { name: sbUpper ? raw.toUpperCase() : raw, price: '', priceDh: '', category: '', subCategory: '', brand: det.brand, gender: det.gender, concentration: det.concentration,
+               size: det.size, tester: det.tester, scentFamily: '', mainAccord: '', topNotes: '', heartNotes: '', baseNotes: '', occasion: '', origin: '', barcode: line.code || '',
+               description: '', descriptionAr: '', copiedFrom: '', descBy: '' };
+  const same = pfSameScent(sbKey(raw));
+  const near = same ? { name: same.name, sim: 1 } : ((line.sugg && line.sugg[0]) || sbSuggestLoose(raw));
+  if (near && near.sim >= 0.6) sbCopyFrom(nw, near.name, true);
   const ac = sbAutoCat(raw);
   if (ac) { nw.category = ac.cat; nw.subCategory = ac.sub; nw.catBy = '🤖 ' + ac.by; }
   line.nw = nw;
@@ -21270,7 +21299,7 @@ function sbSuggestLoose(name) {
 }
 function sbCopyFrom(nw, itemName, onlyEmpty) {
   const d = itemDetails[itemName] || {};
-  ['material', 'brand', 'shapeDesign', 'coreProductName'].forEach(f => { if (d[f] && !(onlyEmpty && String(nw[f] || '').trim())) nw[f] = String(d[f]); });
+  PF_SHARED_FIELDS.forEach(f => { if (d[f] && !(onlyEmpty && String(nw[f] || '').trim())) nw[f] = String(d[f]); });
   // Category / sub category only when they are in the shop's list (older items may use old names).
   const c = sbCatName(d.category); nw.category = c; nw.subCategory = c ? sbSubName(c, d.subCategory || d.subcategory) : '';
   nw.copiedFrom = itemName;
@@ -21398,6 +21427,7 @@ function sbBulkCatChanged() { document.getElementById('sb-bulk-sub').innerHTML =
 function sbTitle(s) { return String(s || '').replace(/․/g, '.').toLowerCase().replace(/\b([a-z])/g, m => m.toUpperCase()); }
 const SB_AR = { RED: 'أحمر', BLUE: 'أزرق', GREEN: 'أخضر', YELLOW: 'أصفر', PINK: 'وردي', WHITE: 'أبيض', BLACK: 'أسود', GOLD: 'ذهبي', GOLDEN: 'ذهبي', SILVER: 'فضي', PURPLE: 'بنفسجي', ORANGE: 'برتقالي', BROWN: 'بني', GREY: 'رمادي', GRAY: 'رمادي', 'ROSE GOLD': 'ذهبي وردي', TRANSPARENT: 'شفاف', CLEAR: 'شفاف', IVORY: 'عاجي', CREAM: 'كريمي' };
 function sbTemplate(nw) {
+  if (typeof pfTemplate === 'function') return pfTemplate(nw); // Abeerx: perfume text from the perfume details
   const name = sbTitle(nw.name), bits = [];
   if (nw.color) bits.push(nw.color.toLowerCase());
   if (nw.material) bits.push(nw.material.toLowerCase());
@@ -21457,14 +21487,15 @@ async function sbFetchDescriptions(payload, btn) {
 }
 // Plain words for why the AI could not write (shown in a toast).
 function sbAiWhy(why) {
-  return /no-key/.test(why) ? 'the website has no AI key yet' : /quota|429/.test(why) ? 'today\'s free AI limit is used up' : /401/.test(why) ? 'the website did not accept this Admin login' : /404/.test(why) ? 'the website does not have this feature yet' : /too long/.test(why) ? 'the AI took too long to answer' : 'the AI could not be reached (' + why + ')';
+  return /no-key/.test(why) ? 'the website has no OpenAI key yet (OPENAI_API_KEY in Vercel)' : /OpenAI/.test(why) ? why.slice(0, 160) : /quota|429/.test(why) ? 'today\'s free AI limit is used up' : /401/.test(why) ? 'the website did not accept this Admin login' : /404/.test(why) ? 'the website does not have this feature yet' : /too long/.test(why) ? 'the AI took too long to answer' : 'the AI could not be reached (' + why + ')';
 }
 async function sbWriteDescriptions(all) {
   const list = sbLines.map((l, i) => ({ l, i })).filter(x => !x.l.skip && x.l.choice && x.l.choice.isNew && x.l.nw && (all || !x.l.nw.description.trim() || !x.l.nw.descriptionAr.trim()));
   if (!list.length) return toast(all ? '⚠️ No new items.' : 'ℹ️ Every new item already has both descriptions. Use "Rewrite all" to write them again.');
   const btn = document.getElementById('sb-desc-btn'); if (btn) { btn.disabled = true; btn.textContent = '⏳ Writing…'; }
   const needCat = list.some(x => !sbSubName(x.l.nw.category, x.l.nw.subCategory));
-  const payload = list.map(x => { const n = x.l.nw; return { needCategory: !sbSubName(n.category, n.subCategory), name: n.name.replace(/․/g, '.'), category: n.category, subCategory: n.subCategory, packSize: n.packSize, material: n.material, color: n.color, dimensions: n.dimensions, shapeDesign: n.shapeDesign, brand: n.brand, supplierText: x.l.sup }; });
+  // ChatGPT on abeerx.com (/api/pos/describe, OPENAI_API_KEY in Vercel); without it, the text is written from the details.
+  const payload = list.map(x => pfAiPayload(x.l.nw, !sbSubName(x.l.nw.category, x.l.nw.subCategory)));
   const { got, why } = await sbFetchDescriptions(payload, btn);
   list.forEach((x, k) => {
     const n = x.l.nw, ai = got && got[k];
@@ -21473,6 +21504,7 @@ async function sbWriteDescriptions(all) {
     if (all || !n.description.trim()) n.description = en || tpl.en;
     if (all || !n.descriptionAr.trim()) n.descriptionAr = ar || tpl.ar;
     n.descBy = en ? 'ai' : 'template';
+    if (ai) pfApplyAiFields(n, ai, f => !String(n[f] || '').trim());
     if (ai && !sbSubName(n.category, n.subCategory)) { const c = sbCatName(ai.category), sub = c && sbSubName(c, ai.subCategory); if (sub) { n.category = c; n.subCategory = sub; n.catBy = '✨ AI'; } }
   });
   if (btn) { btn.disabled = false; btn.textContent = '✨ Write descriptions'; }
@@ -21528,9 +21560,16 @@ function sbRender() {
             <label class="sb-f"><span>Sale price KD *</span><input type="number" id="sb-kd-${i}" min="0" step="0.001" value="${q(n.price)}" oninput="sbKdSet(${i},this.value)"><em class="dh-calc" id="sb-dhcalc-${i}">${n.priceDh && sbDhRateNow() > 0 ? escH(dhCalcText(n.priceDh, sbDhRateNow())) : ''}</em></label>
             <label class="sb-f"><span>Category *${n.catBy ? ` <i title="${q(n.catBy)}">${escH(n.catBy.length > 34 ? n.catBy.slice(0, 32) + '…' : n.catBy)}</i>` : ''}</span><select onchange="sbSet(${i},'category',this.value)">${sbCatOptions(n.category)}</select></label>
             <label class="sb-f"><span>Sub category *</span><select onchange="sbSet(${i},'subCategory',this.value)" ${n.category ? '' : 'disabled'}>${sbSubOptions(n.category, n.subCategory)}</select></label>
-            ${inp('packSize', 'Pack size')}${inp('material', 'Material')}${inp('color', 'Colour')}${inp('dimensions', 'Dimensions')}
-            ${inp('shapeDesign', 'Shape / design')}${inp('brand', 'Brand')}
-            <label class="sb-f"><span>Core product name <i title="Items with the same core product name show as one product with options on the website">ⓘ</i></span><input value="${q(n.coreProductName)}" oninput="sbSet(${i},'coreProductName',this.value)"></label>
+            ${inp('brand', 'Brand', 'list="pf-list-brand"')}
+            <label class="sb-f"><span>Gender</span><select onchange="sbSet(${i},'gender',this.value)">${['', 'Men', 'Women', 'Unisex'].map(g => `<option value="${g}" ${g === (n.gender || '') ? 'selected' : ''}>${g || '— choose —'}</option>`).join('')}</select></label>
+            ${inp('concentration', 'Concentration', 'list="pf-list-concentration"')}${inp('size', 'Size', 'placeholder="e.g. 100 ML"')}
+            <label class="sb-f"><span>Tester</span><span style="display:flex; align-items:center; gap:6px; min-height:34px; text-transform:none; letter-spacing:0; font-weight:normal;"><input type="checkbox" style="width:18px; height:18px; margin:0;" ${n.tester ? 'checked' : ''} onchange="sbSet(${i},'tester',this.checked)"> tester</span></label>
+            ${inp('barcode', 'Barcode')}
+            ${inp('scentFamily', 'Scent family', 'list="pf-list-scentFamily"')}${inp('mainAccord', 'Main accord', 'list="pf-list-mainAccord"')}
+            ${inp('occasion', 'Occasion', 'list="pf-list-occasion"')}${inp('origin', 'Country of origin', 'list="pf-list-origin"')}
+            <label class="sb-f sb-wide"><span>Top notes</span><input value="${q(n.topNotes || '')}" oninput="sbSet(${i},'topNotes',this.value)"></label>
+            <label class="sb-f sb-wide"><span>Heart notes</span><input value="${q(n.heartNotes || '')}" oninput="sbSet(${i},'heartNotes',this.value)"></label>
+            <label class="sb-f sb-wide"><span>Base notes</span><input value="${q(n.baseNotes || '')}" oninput="sbSet(${i},'baseNotes',this.value)"></label>
             <label class="sb-f sb-wide"><span>Description (English)${n.descBy ? ` <i>${n.descBy === 'ai' ? '✨ AI' : 'from details'}</i>` : ''}</span><textarea rows="3" oninput="sbSet(${i},'description',this.value)">${escH(n.description)}</textarea></label>
             <label class="sb-f sb-wide"><span>Description (Arabic)</span><textarea rows="3" dir="rtl" oninput="sbSet(${i},'descriptionAr',this.value)">${escH(n.descriptionAr)}</textarea></label>
           </div></div>`;
@@ -21576,12 +21615,13 @@ async function sbCreate() {
     const n = x.l.nw, key = sbKey(n.name), price = r3(parseFloat(n.price));
     const clean = v => String(v || '').trim();
     updates[`itemRates/${key}`] = price;
-    updates[`itemDetails/${key}`] = {
-      name: key, price, sku: skus[x.i], category: clean(n.category), subCategory: clean(n.subCategory), packSize: clean(n.packSize),
-      material: clean(n.material), coreProductName: clean(n.coreProductName), color: clean(n.color), dimensions: clean(n.dimensions),
-      description: clean(n.description), descriptionAr: clean(n.descriptionAr), shapeDesign: clean(n.shapeDesign), brand: clean(n.brand),
-      imageName: n.name.trim() + '.jpg', addedFrom: 'supplier-bill', addedAt: kwToday()
-    };
+    const det = { name: key, price, sku: skus[x.i], category: clean(n.category), subCategory: clean(n.subCategory), tester: !!n.tester,
+      description: clean(n.description), descriptionAr: clean(n.descriptionAr),
+      imageName: n.name.trim() + '.jpg', addedFrom: 'supplier-bill', addedAt: kwToday() };
+    CAT_DETAIL_FIELDS.forEach(f => { det[f] = clean(n[f]); });
+    const codes = parseBarcodeList(n.barcode).filter(b => b !== skus[x.i]);
+    if (codes.length) det.barcodes = codes;
+    updates[`itemDetails/${key}`] = det;
     names.push(key); made.push({ item: key, sku: skus[x.i] }); x.l.made = key;
   });
   const btn = document.getElementById('sb-create'); btn.disabled = true;
@@ -21635,7 +21675,8 @@ let piRows = [];            // [{ id, photos:[{src, small, clean, useClean, inbo
 let piAiClean = null;       // website has the photo AI key (from "list")
 let piBusy = false;
 const PI_CLEAN_KEY = 'bv_pi_clean_mode_v1'; // 'ai' | 'free' | 'none'
-function piCleanMode() { try { return localStorage.getItem(PI_CLEAN_KEY) || 'ai'; } catch (e) { return 'ai'; } }
+// Abeerx: no photo AI clean-up on abeerx.com, so only "free tidy" or the original photo.
+function piCleanMode() { let v = 'free'; try { v = localStorage.getItem(PI_CLEAN_KEY) || 'free'; } catch (e) {} return v === 'ai' ? 'free' : v; }
 function piSetCleanMode(v) { try { localStorage.setItem(PI_CLEAN_KEY, v); } catch (e) {} piRender(); }
 
 function piOpen() {
@@ -21645,7 +21686,7 @@ function piOpen() {
   if (r && !(parseFloat(r.value) > 0)) r.value = dhSaleRate();
   const b = document.getElementById('pi-dh-rate-btns'); if (b) b.innerHTML = rateHelpHtml('pi-dh-rate', 'DH', 'piDhRateChanged');
   piRender();
-  piCheckInbox(false);
+  piRender();
 }
 function piClose() {
   if (piBusy) return toast('⏳ Please wait until this step finishes.');
@@ -21751,7 +21792,7 @@ async function piDeleteCopies() {
 }
 function piNewRow(photo) {
   return { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), photos: [photo], hint: '', mode: 'new', existing: '', ai: null, made: '', photosDone: false, err: '',
-    nw: { name: '', coreProductName: '', brand: '', color: '', material: '', packSize: '', dimensions: '', shapeDesign: '', category: '', subCategory: '', description: '', descriptionAr: '', price: '', priceDh: '', check: '', labelText: '' } };
+    nw: { name: '', brand: '', gender: '', concentration: '', size: '', tester: false, scentFamily: '', mainAccord: '', topNotes: '', heartNotes: '', baseNotes: '', occasion: '', origin: '', category: '', subCategory: '', description: '', descriptionAr: '', price: '', priceDh: '', check: '', labelText: '' } };
 }
 async function piAddFiles(ev) {
   const files = Array.from((ev && ev.target && ev.target.files) || (ev && ev.dataTransfer && ev.dataTransfer.files) || []);
@@ -21853,28 +21894,21 @@ function piApplyAi(r, a) {
   r.ai = a;
   const n = r.nw, key = sbKey(String(a.name || '').toUpperCase());
   n.name = key;
-  // What the AI read wins; the name reader (sbDetect) and the closest item fill blanks, as in Supplier bill → items.
-  const det = sbDetect(key);
-  ['brand', 'color', 'material', 'packSize', 'dimensions', 'shapeDesign'].forEach(f => { n[f] = String(a[f] || '').trim().toUpperCase() || det[f] || ''; });
-  if (a.packSize) n.packSize = String(a.packSize).trim(); // pack sizes keep their own case ("100 g")
-  const learned = sbLearnedCore(det.coreProductName, key);
-  n.coreProductName = (learned && learned.core) || String(a.coreProductName || '').trim().toUpperCase() || det.coreProductName || '';
+  // Abeerx perfumes (15 Dec 2026): what ChatGPT read wins; the name (pfFromName) and another size of the
+  // same perfume fill what it left empty.
+  const det = pfFromName(key), same = pfSameScent(key), sd = same ? (itemDetails[same.name] || {}) : {};
+  const txt = v => String(v == null ? '' : v).trim();
+  CAT_DETAIL_FIELDS.forEach(f => { n[f] = txt(a[f]) || txt(det[f]) || txt(sd[f]); });
+  if (n.brand) n.brand = n.brand.toUpperCase();
+  if (!['Men', 'Women', 'Unisex'].includes(n.gender)) n.gender = det.gender || '';
+  n.tester = a.tester === true || !!det.tester;
   const c = sbCatName(a.category), sub = c && sbSubName(c, a.subCategory);
   if (sub) { n.category = c; n.subCategory = sub; n.catBy = '✨ AI'; }
   else { const ac = sbAutoCat(key); if (ac) { n.category = ac.cat; n.subCategory = ac.sub; n.catBy = '🤖 ' + ac.by; } }
-  // Owner's rule (29 Nov 2026): the brand goes in the NAME only for edible products. For anything else
-  // (moulds, tools, boxes, toppers…) it is taken out of the name and core name; it stays in the Brand box.
   r.brandOut = '';
-  if (n.brand && !piIsEdible(n.category, n.subCategory)) {
-    const words = String(n.brand).trim().toUpperCase().split(/\s+/).filter(Boolean);
-    const strip = v => { let t = ' ' + String(v || '') + ' '; const re = new RegExp('\\s' + words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+') + '(?=\\s)', 'i'); return t.replace(re, ' ').replace(/\s+/g, ' ').trim(); };
-    const nn = strip(n.name);
-    if (nn && nn !== n.name) { r.brandOut = n.brand; n.name = nn; n.coreProductName = strip(n.coreProductName); }
-  }
   if (a.en) n.description = String(a.en).trim();
   if (a.ar) n.descriptionAr = String(a.ar).trim();
-  n.check = String(a.check || '').trim(); n.labelText = String(a.labelText || '').trim(); n.observed = String(a.observed || '').trim();
-  { const pk = piPackFromName(n.name); if (pk) n.packSize = pk; else if (a.packSize && !/\d/.test(a.packSize)) n.packSize = ''; }
+  n.check = txt(a.check); n.labelText = txt(a.labelText); n.observed = txt(a.observed);
   piCheckSimilar(r);
 }
 // Pack size read from the item NAME (owner, 30 Nov 2026: "if the name says SET OF 3, the attribute must
@@ -21963,7 +21997,7 @@ async function piFreeTidy(src) {
 function piRow(id) { return piRows.find(r => r.id === id); }
 function piSet(id, f, v) {
   const r = piRow(id); if (!r) return;
-  if (f === 'name') { r.nw.name = v; const pk = piPackFromName(v); if (pk) r.nw.packSize = pk; piCheckSimilar(r); piRenderSoon(); return; }
+  if (f === 'name') { r.nw.name = v; const d = pfFromName(v); ['concentration', 'size'].forEach(k => { if (d[k]) r.nw[k] = d[k]; }); if (d.tester) r.nw.tester = true; piCheckSimilar(r); piRenderSoon(); return; }
   if (f === 'hint') { r.hint = v; return; }
   if (f === 'category') { r.nw.category = v; r.nw.subCategory = ''; r.nw.catBy = ''; return piRender(); }
   if (f === 'subCategory') { r.nw.catBy = ''; }
@@ -22086,14 +22120,19 @@ function piRender() {
           <label class="sb-f"><span>Sub category *</span><select onchange="piSet('${id}','subCategory',this.value)">${sbSubOptions(sbCatName(n.category), sbSubName(n.category, n.subCategory))}</select></label>
           <label class="sb-f"><span>Sale price KD *</span><input type="number" step="0.005" min="0" id="pi-kd-${id}" value="${q(n.price)}" oninput="piKdSet('${id}',this.value)"></label>
           <label class="sb-f"><span>…or sale price DH</span><input type="number" step="0.01" min="0" id="pi-dh-${id}" value="${q(n.priceDh)}" oninput="piDhSet('${id}',this.value)"><i id="pi-dhcalc-${id}" style="font-size:0.7rem;">${n.priceDh ? q(dhCalcText(n.priceDh, piDhRateNow())) : ''}</i></label>
-          <label class="sb-f"><span>Core product name</span><input value="${q(n.coreProductName)}" oninput="piSet('${id}','coreProductName',this.value.toUpperCase())"></label>
-          <label class="sb-f"><span>Brand</span><input value="${q(n.brand)}" oninput="piSet('${id}','brand',this.value)"></label>
-          <label class="sb-f"><span>Colour</span><input value="${q(n.color)}" oninput="piSet('${id}','color',this.value)"></label>
-          <label class="sb-f"><span>Pack size</span><input value="${q(n.packSize)}" oninput="piSet('${id}','packSize',this.value)"></label>
-          <label class="sb-f"><span>Dimensions</span><input value="${q(n.dimensions)}" oninput="piSet('${id}','dimensions',this.value)"></label>
-          <label class="sb-f"><span>Material</span><input value="${q(n.material)}" oninput="piSet('${id}','material',this.value)"></label>
-          <label class="sb-f"><span>Shape / design</span><input value="${q(n.shapeDesign)}" oninput="piSet('${id}','shapeDesign',this.value)"></label>
-          <label class="sb-f"><span>Note for the AI (then 🔁)</span><input value="${q(r.hint)}" placeholder="e.g. 500 g, from Dubai" oninput="piSet('${id}','hint',this.value)"></label>
+          <label class="sb-f"><span>Brand</span><input value="${q(n.brand)}" list="pf-list-brand" oninput="piSet('${id}','brand',this.value)"></label>
+          <label class="sb-f"><span>Gender</span><select onchange="piSet('${id}','gender',this.value)">${['', 'Men', 'Women', 'Unisex'].map(g => `<option value="${g}" ${g === (n.gender || '') ? 'selected' : ''}>${g || '— choose —'}</option>`).join('')}</select></label>
+          <label class="sb-f"><span>Concentration</span><input value="${q(n.concentration)}" list="pf-list-concentration" oninput="piSet('${id}','concentration',this.value)"></label>
+          <label class="sb-f"><span>Size</span><input value="${q(n.size)}" placeholder="e.g. 100 ML" oninput="piSet('${id}','size',this.value)"></label>
+          <label class="sb-f"><span>Tester</span><span style="display:flex; align-items:center; gap:6px; min-height:34px; text-transform:none; letter-spacing:0; font-weight:normal;"><input type="checkbox" style="width:18px; height:18px; margin:0;" ${n.tester ? 'checked' : ''} onchange="piSet('${id}','tester',this.checked)"> tester</span></label>
+          <label class="sb-f"><span>Scent family</span><input value="${q(n.scentFamily)}" list="pf-list-scentFamily" oninput="piSet('${id}','scentFamily',this.value)"></label>
+          <label class="sb-f"><span>Main accord</span><input value="${q(n.mainAccord)}" oninput="piSet('${id}','mainAccord',this.value)"></label>
+          <label class="sb-f"><span>Occasion</span><input value="${q(n.occasion)}" list="pf-list-occasion" oninput="piSet('${id}','occasion',this.value)"></label>
+          <label class="sb-f"><span>Country of origin</span><input value="${q(n.origin)}" list="pf-list-origin" oninput="piSet('${id}','origin',this.value)"></label>
+          <label class="sb-f sb-wide"><span>Top notes</span><input value="${q(n.topNotes)}" oninput="piSet('${id}','topNotes',this.value)"></label>
+          <label class="sb-f sb-wide"><span>Heart notes</span><input value="${q(n.heartNotes)}" oninput="piSet('${id}','heartNotes',this.value)"></label>
+          <label class="sb-f sb-wide"><span>Base notes</span><input value="${q(n.baseNotes)}" oninput="piSet('${id}','baseNotes',this.value)"></label>
+          <label class="sb-f sb-wide"><span>Note for the AI (then 🔁)</span><input value="${q(r.hint)}" placeholder="e.g. this is the 2024 edition, 200 ML" oninput="piSet('${id}','hint',this.value)"></label>
         </div>
         <details style="margin-top:6px;"><summary style="cursor:pointer; font-size:0.8rem; color:var(--muted);">Descriptions ${n.description ? '✓' : '(none yet)'} ${n.labelText ? '· label text read' : ''}</summary>
           <div class="sb-grid" style="margin-top:4px;">
@@ -22147,12 +22186,11 @@ async function piCreate() {
     news.forEach(r => {
       const n = r.nw, key = sbKey(n.name), price = r3(parseFloat(n.price)), clean = v => String(v || '').trim();
       updates[`itemRates/${key}`] = price;
-      updates[`itemDetails/${key}`] = {
-        name: key, price, sku: skus[r.id], category: sbCatName(n.category), subCategory: sbSubName(n.category, n.subCategory), packSize: clean(n.packSize),
-        material: clean(n.material), coreProductName: clean(n.coreProductName), color: clean(n.color), dimensions: clean(n.dimensions),
-        description: clean(n.description), descriptionAr: clean(n.descriptionAr), shapeDesign: clean(n.shapeDesign), brand: clean(n.brand),
-        imageName: key.replace(/․/g, '.') + '.jpg', addedFrom: 'photo', addedAt: kwToday()
-      };
+      const det = { name: key, price, sku: skus[r.id], category: sbCatName(n.category), subCategory: sbSubName(n.category, n.subCategory), tester: !!n.tester,
+        description: clean(n.description), descriptionAr: clean(n.descriptionAr),
+        imageName: key.replace(/․/g, '.') + '.jpg', addedFrom: 'photo', addedAt: kwToday() };
+      CAT_DETAIL_FIELDS.forEach(f => { det[f] = clean(n[f]); });
+      updates[`itemDetails/${key}`] = det;
       names.push(key); made.push({ item: key, sku: skus[r.id] });
     });
     try {
@@ -22177,19 +22215,21 @@ async function piCreate() {
     showLoading(`Saving photos ${k + 1}/${rows.length}…`);
     try {
       if (!sku) throw new Error('the item has no SKU');
-      const had = productImages[item] && productImages[item].images ? Object.keys(productImages[item].images).length : (extractImageUrl(productImages[item]) ? 1 : 0);
+      // Saved the same way as the Item Catalog photo box (/api/r2/item-photos, "<name>_<sku>" files):
+      // a new item's first photo is its main photo; on an existing item the photos are added after its own.
       for (let j = (r.savedCount || 0); j < r.photos.length; j++) {
         const p = r.photos[j], src = p.useClean && p.clean ? p.clean : p.src;
-        const body = await piSite('/api/pos/photos', { action: 'save', data: src.split(',')[1], sku, name: item.replace(/․/g, '.'), photoNumber: had + j + 1 }, 60000);
-        await piLinkPhoto(item, sku, body.url);
-        r.savedUrl = r.savedUrl || body.url; r.savedCount = j + 1;
+        const im = await piLoadImage(src);
+        const files = await itemPhotosCall({ action: 'upload', key: item, sku, data: piShrink(im, 1400, 0.86).split(',')[1], main: false });
+        catPhotosToThumbs(item, sku, files);
+        r.savedUrl = r.savedUrl || (files[files.length - 1] || {}).url; r.savedCount = j + 1;
       }
       r.photosDone = true; r.err = ''; saved++;
       r.photos.forEach(p => { if (p.inboxKey) doneInbox.push(p.inboxKey); });
     } catch (e) { failed++; r.err = piWhy(e); why = r.err; }
   }
   // 3) used staff photos leave the inbox
-  if (doneInbox.length) { try { await piSite('/api/pos/photos', { action: 'delete', keys: doneInbox }, 30000); } catch (e) { console.warn('inbox delete', e); } }
+
   hideLoading(); piBusy = false;
   refreshAllItemThumbs(); requestWebsiteCatalogRefresh();
   piRender();
@@ -22283,11 +22323,13 @@ function findSimilarItems(name, limit = 5, threshold = 0.72) {
 
 // Next SKU = highest numeric SKU + 1, written WITHOUT leading zeros (owner's choice, 25 Nov 2026:
 // "000893" was hard to handle). Old SKUs keep their zeros; 000892 and 892 count as the same number.
+// Abeerx (15 Dec 2026): older items carry a maker's barcode (8 to 14 digits) as their SKU; those are
+// not shop numbers, so they are left out, or the next SKU would be a barcode + 1.
 function computeNextNumericSku() {
     let maxNum = 0;
     Object.values(itemDetails).forEach(d => {
         const s = (d && d.sku ? String(d.sku) : '').trim();
-        if (/^\d+$/.test(s)) { const n = parseInt(s, 10); if (n > maxNum) maxNum = n; }
+        if (/^\d{1,7}$/.test(s)) { const n = parseInt(s, 10); if (n > maxNum) maxNum = n; }
     });
     return String(maxNum + 1);
 }
@@ -22345,81 +22387,234 @@ function catCategoryChanged() {
     catFillSubs(sub);
 }
 
-// ---- full details (added 2026-11-26): the same fields as the Excel item list / Supplier bill form ----
-const CAT_DETAIL_FIELDS = ['packSize', 'material', 'color', 'dimensions', 'shapeDesign', 'brand', 'coreProductName'];
+// ---- perfume details (15 Dec 2026): the same attributes the website shows (types/product.ts,
+// lib/catalogBuilder.ts): brand, gender, concentration, size, tester, scent family, main accord,
+// top / heart / base notes, occasion and country of origin, plus the item's barcodes.
+// (Until now this card had the Baker's fields: pack size, material, colour, dimensions, shape.)
+const CAT_DETAIL_FIELDS = ['brand', 'gender', 'concentration', 'size', 'scentFamily', 'mainAccord', 'topNotes', 'heartNotes', 'baseNotes', 'occasion', 'origin'];
+// What another size / the tester of the same perfume shares with this one.
+const PF_SHARED_FIELDS = ['brand', 'gender', 'scentFamily', 'mainAccord', 'topNotes', 'heartNotes', 'baseNotes', 'occasion', 'origin'];
+const PF_CONCENTRATIONS = ['EDP', 'EDT', 'EDC', 'Parfum', 'Extrait de Parfum', 'Parfum de Toilette', 'Perfume Oil', 'Hair Mist', 'Body Mist'];
 let catEdited = new Set();   // fields typed by hand: filling from the name never overwrites them
 let catIdxLen = -1;
 function catMarkEdited(f) {
     catEdited.add(f);
     if (f === 'category' || f === 'subCategory') document.getElementById('cat-cat-by').textContent = '';
+    if (f === 'subCategory') {
+        // Sub category MEN / WOMEN / UNISEX and Gender say the same thing: keep them together.
+        const sub = catVal('sub'), g = { MEN: 'Men', WOMEN: 'Women', UNISEX: 'Unisex' }[sub];
+        if (g && catVal('gender') !== g) catSetVal('gender', g);
+    }
 }
-function catVal(id) { const el = document.getElementById('cat-new-' + id); return el ? String(el.value || '').trim() : ''; }
-function catSetVal(id, v) { const el = document.getElementById('cat-new-' + id); if (el) el.value = v == null ? '' : String(v); }
+function catGenderChanged() {
+    const g = catVal('gender').toUpperCase(), cat = catVal('category');
+    if (g && (SB_CATS[cat] || []).includes(g) && catVal('sub') !== g) { catFillSubs(g); catEdited.add('subCategory'); }
+}
+function catVal(id) {
+    const el = document.getElementById('cat-new-' + id);
+    if (!el) return '';
+    if (el.type === 'checkbox') return el.checked;
+    return String(el.value || '').trim();
+}
+function catSetVal(id, v) {
+    const el = document.getElementById('cat-new-' + id);
+    if (!el) return;
+    if (el.type === 'checkbox') { el.checked = !!v && v !== 'false' && v !== 'No'; return; }
+    if (el.tagName === 'SELECT' && v && ![...el.options].some(o => o.value === v)) {
+        const m = [...el.options].find(o => o.value.toLowerCase() === String(v).trim().toLowerCase());
+        v = m ? m.value : '';
+    }
+    el.value = v == null ? '' : String(v);
+}
 function catSetCategory(cat, sub, by) {
     populateCatalogCategoryList(cat || '', sub || '');
     const el = document.getElementById('cat-cat-by'); by = by || '';
     el.textContent = by.length > 22 ? by.slice(0, 20) + '…' : by; el.title = by;
 }
-// Fill pack size, colour, size, brand, material, core name and category from the name and the closest
-// item (same rules as the Supplier bill window's new-item form), only in fields not typed by hand.
+// Read from the item NAME (the most reliable source, same rules as the website's lib/productData.ts).
+function pfFromName(name) {
+    const up = String(name || '').replace(/[․�]/g, '.').toUpperCase();
+    const sm = up.match(/(\d+(?:\.\d+)?)\s*(ML|OZ)\b/);
+    let brand = '';
+    try { brand = (sbDetect(up) || {}).brand || ''; } catch (e) {}
+    return {
+        brand,
+        gender: importGenderFromName(up),
+        concentration: importConcentrationFromName(up) || (/\b(OIL|ATTAR|DEHN|DHAN)\b/.test(up) ? 'Perfume Oil' : ''),
+        size: sm ? `${sm[1]} ${sm[2]}` : '',
+        tester: /\b(TESTER|TESTERS|TSTR|TST|TESTR|TEST)\b/.test(up) || /\(\s*T\s*\)/.test(up) || /\s+T\.?\s*$/.test(up),
+    };
+}
+// The same perfume in another size, or its tester: same name once size, tester and concentration words are taken out.
+function pfBaseName(name) {
+    return String(name || '').replace(/[․�]/g, '.').toUpperCase()
+        .replace(/\b(TESTER|TESTERS|TSTR|TST|TESTR|TEST)\b|\(\s*T\s*\)|\s+T\.?\s*$/g, ' ')
+        .replace(/\d+(?:\.\d+)?\s*(ML|OZ)\b/g, ' ')
+        .replace(/[^A-Z0-9&]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function pfSameScent(name) {
+    const base = pfBaseName(name);
+    if (!base) return null;
+    let best = null;
+    for (const n of items) {
+        if (n === name || pfBaseName(n) !== base) continue;
+        const d = itemDetails[n] || {};
+        const score = PF_SHARED_FIELDS.filter(f => String(d[f] || '').trim()).length + (d.description ? 2 : 0);
+        if (!best || score > best.score) best = { name: n, score };
+    }
+    return best;
+}
+// Pick-lists (brand, concentration, scent family, accord, occasion, origin) from what your items already use.
+let pfListsLen = -1;
+function pfFillLists() {
+    if (pfListsLen === items.length) return;
+    pfListsLen = items.length;
+    const count = { brand: {}, scentFamily: {}, mainAccord: {}, occasion: {}, origin: {} };
+    Object.values(itemDetails).forEach(d => {
+        if (!d) return;
+        Object.keys(count).forEach(f => { const v = String(d[f] || '').trim(); if (v && v.length < 60 && !/[ÃØÙ]/.test(v)) count[f][v] = (count[f][v] || 0) + 1; });
+    });
+    const fill = (f, list) => { const el = document.getElementById('pf-list-' + f); if (el) el.innerHTML = list.map(v => `<option value="${escH(v)}">`).join(''); };
+    Object.keys(count).forEach(f => fill(f, Object.keys(count[f]).sort((a, b) => count[f][b] - count[f][a]).slice(0, f === 'brand' ? 400 : 120)));
+    fill('concentration', PF_CONCENTRATIONS);
+}
+// Fill brand, gender, concentration, size, tester and category from the name, and the scent details from
+// another size of the same perfume (or the closest item), only in boxes not typed by hand.
 function catAutoFill(name) {
     if (catSelectedExistingItem || !name) return;
     if (!sbIndex || catIdxLen !== items.length) { sbBuildIndex(); catIdxLen = items.length; }
-    const det = sbDetect(name);
-    const vals = { packSize: det.packSize, material: det.material, color: det.color, dimensions: det.dimensions, shapeDesign: det.shapeDesign, brand: det.brand, coreProductName: '' };
-    const near = sbSuggestLoose(name), nd = near ? (itemDetails[near.name] || {}) : {};
-    ['material', 'brand', 'shapeDesign', 'coreProductName'].forEach(f => { if (nd[f] && !String(vals[f] || '').trim()) vals[f] = String(nd[f]); });
-    const learned = sbLearnedCore(det.coreProductName, name);
-    if (learned) vals.coreProductName = learned.core;
-    else if (!(near && near.sim >= 0.75 && nd.coreProductName)) vals.coreProductName = det.coreProductName || vals.coreProductName;
-    CAT_DETAIL_FIELDS.forEach(f => { if (!catEdited.has(f)) catSetVal(f, vals[f]); });
+    const det = pfFromName(name), vals = Object.assign({}, det);
+    const same = pfSameScent(sbKey(name));
+    const near = same ? { name: same.name, sim: 1 } : sbSuggestLoose(name);
+    const nd = near ? (itemDetails[near.name] || {}) : {};
+    if (near && near.sim >= 0.6) PF_SHARED_FIELDS.forEach(f => { if (nd[f] && !String(vals[f] || '').trim()) vals[f] = String(nd[f]); });
+    CAT_DETAIL_FIELDS.concat(['tester']).forEach(f => { if (!catEdited.has(f)) catSetVal(f, vals[f] || ''); });
+    if (same && !catEdited.has('description') && !catVal('description') && nd.description) catSetVal('description', nd.description);
+    if (same && !catEdited.has('descriptionAr') && !catVal('descriptionAr') && nd.descriptionAr && !/[ÃØÙ][\u0080-¿]/.test(nd.descriptionAr)) catSetVal('descriptionAr', nd.descriptionAr);
     if (!catEdited.has('category') && !catEdited.has('subCategory')) {
         const ac = sbAutoCat(name);
         if (ac) catSetCategory(ac.cat, ac.sub, '🤖 ' + ac.by);
         else if (near && sbSubName(nd.category, nd.subCategory || nd.subcategory)) catSetCategory(sbCatName(nd.category), sbSubName(nd.category, nd.subCategory || nd.subcategory), '🤖 like ' + near.name);
         else catSetCategory('', '', '');
+        // a Perfume sub category follows the gender read from the name
+        if (det.gender) catGenderChanged();
     }
     const cf = document.getElementById('cat-copied-from');
     cf.style.display = 'block';
-    cf.textContent = (near ? `🤖 Details filled from the name and from "${near.name}".` : '🤖 Details filled from the name.') +
-        (learned && !catEdited.has('coreProductName') ? ` 🧠 Core name learned from your item "${learned.from.replace(/․/g, '.')}".` : '') + ' Check them before saving.';
+    cf.textContent = (same ? `🤖 Filled from the name, and scent details from the other size "${same.name}".`
+        : near && near.sim >= 0.6 ? `🤖 Filled from the name, and scent details from the similar item "${near.name}".`
+        : '🤖 Filled from the name.') + ' Check them before saving.';
 }
-// "📋 Copy details" on a similar item: material, brand, shape, core name and category (like the Supplier bill form).
+// "📋 Copy details" on a similar item: everything the same perfume shares (brand, gender, scent family,
+// accord, notes, occasion, origin), its category and its descriptions. Size, tester and concentration stay from the name.
 function catCopyDetails(itemName) {
     const d = itemDetails[itemName] || {};
-    ['material', 'brand', 'shapeDesign', 'coreProductName'].forEach(f => { if (d[f]) { catSetVal(f, d[f]); catEdited.add(f); } });
+    PF_SHARED_FIELDS.forEach(f => { if (d[f]) { catSetVal(f, d[f]); catEdited.add(f); } });
+    if (d.description && !catVal('description')) catSetVal('description', d.description);
+    if (d.descriptionAr && !catVal('descriptionAr')) catSetVal('descriptionAr', d.descriptionAr);
     const c = sbCatName(d.category);
     if (c) { catSetCategory(c, sbSubName(c, d.subCategory || d.subcategory), '📋 from ' + itemName); catEdited.add('category'); catEdited.add('subCategory'); }
     const cf = document.getElementById('cat-copied-from');
-    cf.style.display = 'block'; cf.textContent = `📋 Details copied from "${itemName}". Pack size, colour and size stay from the name.`;
-    toast('📋 Details copied. Check pack size, colour, size and price.');
+    cf.style.display = 'block'; cf.textContent = `📋 Details copied from "${itemName}". Size, tester and concentration stay from the name.`;
+    toast('📋 Details copied. Check size, concentration and price.');
 }
 function catFormItem() {
     const o = { name: document.getElementById('cat-new-name').value.trim(), category: catVal('category'), subCategory: catVal('sub') };
     CAT_DETAIL_FIELDS.forEach(f => { o[f] = catVal(f); });
+    o.tester = !!catVal('tester');
+    o.barcodes = parseBarcodeList(catVal('barcodes'));
     o.description = catVal('description'); o.descriptionAr = catVal('descriptionAr');
     return o;
+}
+// The fields this card saves on an item (old Baker's fields an item may still have are kept as they are).
+function catDetailFields(f) {
+    const o = { category: f.category || 'Uncategorized', subCategory: f.subCategory, description: f.description, descriptionAr: f.descriptionAr, tester: !!f.tester };
+    CAT_DETAIL_FIELDS.forEach(k => { o[k] = f[k] || ''; });
+    if (f.barcodes && f.barcodes.length) o.barcodes = f.barcodes; else o.barcodes = null;
+    return o;
+}
+// Barcodes on this form that another item already uses (as SKU or barcode): asked, like ▮▯ Barcodes does.
+// Returns false when the user says no.
+function catBarcodesOk(f, selfName) {
+    const clash = (f.barcodes || []).map(b => [b, barcodeOwner(b, selfName)]).filter(x => x[1]);
+    return !clash.length || confirm('These codes are already used by another item:\n\n' + clash.map(([b, n]) => `${b} → ${n}`).join('\n') + '\n\nSave them on this item anyway? (A scan finds the first item that has the code.)');
+}
+// English + Arabic descriptions written from the details on this card (abeerx.com has no AI writer).
+const PF_AR_GENDER = { Men: 'رجالي', Women: 'نسائي', Unisex: 'للجنسين' };
+const PF_AR_CONC = { EDP: 'أو دو بارفان', EDT: 'أو دو تواليت', EDC: 'أو دو كولونيا', Parfum: 'بارفان', 'Extrait de Parfum': 'إكستريه دو بارفان', 'Parfum de Toilette': 'بارفان دو تواليت', 'Perfume Oil': 'زيت عطري', 'Hair Mist': 'عطر للشعر', 'Body Mist': 'معطر للجسم' };
+const PF_CONC_EN = { EDP: 'Eau de Parfum', EDT: 'Eau de Toilette', EDC: 'Eau de Cologne' };
+function pfTemplate(n) {
+    const t = v => String(v || '').replace(/[․�]/g, '.').replace(/\s+/g, ' ').trim();
+    // The perfume's own name: without size, tester and concentration words (they are said separately).
+    const name = sbTitle(t(n.name).replace(/\b(TESTER|TST|TSTR)\b|\(\s*T\s*\)/gi, ' ').replace(/\d+(?:\.\d+)?\s*(ML|OZ)\b/gi, ' ')
+        .replace(/\b(EDP|EDT|EDC|EAU DE PARFUM|EAU DE TOILETTE|EAU DE COLOGNE|EXTRAIT DE PARFUM|EXTRAIT|PARFUM)\b/gi, ' ').replace(/\s+/g, ' ').trim());
+    const brand = t(n.brand), conc = t(n.concentration), size = t(n.size), fam = t(n.scentFamily), acc = t(n.mainAccord);
+    const top = t(n.topNotes), heart = t(n.heartNotes), base = t(n.baseNotes), occ = t(n.occasion), origin = t(n.origin);
+    const g = n.gender === 'Men' ? 'for men' : n.gender === 'Women' ? 'for women' : n.gender === 'Unisex' ? 'for men and women' : '';
+    const concWord = PF_CONC_EN[conc] || conc;
+    const by = brand && !name.toUpperCase().includes(brand.toUpperCase()) ? ` by ${sbTitle(brand)}` : '';
+    let en = `${name}${by} is ${fam ? (/^[AEIOU]/i.test(fam) ? 'an ' : 'a ') + fam.toLowerCase() : 'a'} ${concWord || 'fragrance'}${g ? ' ' + g : ''}.`;
+    if (top || heart || base) en += ` It opens with ${top || 'fresh notes'}${heart ? `, moves to a heart of ${heart}` : ''}${base ? ` and settles on ${base}` : ''}.`;
+    if (acc) en += ` Main accords: ${acc}.`;
+    if (occ) en += ` Best for: ${occ}.`;
+    if (size) en += ` Size: ${size}${n.tester ? ' (tester)' : ''}.`;
+    else if (n.tester) en += ' Tester.';
+    if (origin) en += ` Made in ${origin}.`;
+    en += ' 100% original, at ABEERX with fast delivery across Kuwait.';
+    let ar = `${name}${by ? ' من ' + sbTitle(brand) : ''}: عطر ${PF_AR_GENDER[n.gender] || ''} ${PF_AR_CONC[conc] || conc}`.replace(/\s+/g, ' ').trim() + '.';
+    if (top) ar += ` النفحات العليا: ${top}.`;
+    if (heart) ar += ` نفحات القلب: ${heart}.`;
+    if (base) ar += ` النفحات الأساسية: ${base}.`;
+    if (size) ar += ` الحجم: ${size}${n.tester ? ' (تستر)' : ''}.`;
+    ar += ' عطر أصلي 100٪، متوفر لدى عبير إكس مع توصيل سريع في جميع أنحاء الكويت.';
+    return { en, ar };
+}
+// What ChatGPT is told about an item (only the boxes that are filled), and how its answer is used.
+function pfAiPayload(n, needCategory) {
+    const o = { needCategory: !!needCategory, name: String(n.name || '').replace(/[․�]/g, '.'), category: n.category, subCategory: n.subCategory, tester: !!n.tester };
+    CAT_DETAIL_FIELDS.forEach(f => { if (String(n[f] || '').trim()) o[f] = String(n[f]).trim(); });
+    return o;
+}
+// Fills the perfume fields from the AI answer where may(field) says so (empty boxes, or not typed by hand).
+function pfApplyAiFields(n, ai, may) {
+    const filled = [];
+    CAT_DETAIL_FIELDS.forEach(f => {
+        let v = String(ai[f] == null ? '' : ai[f]).trim();
+        if (f === 'gender' && !['Men', 'Women', 'Unisex'].includes(v)) v = '';
+        if (f === 'brand') v = v.toUpperCase();
+        if (v && may(f)) { n[f] = v; filled.push(f); }
+    });
+    return filled;
 }
 async function catWriteDescriptions() {
     if (!isAdmin) return toast('❌ Admin login required.');
     const n = catFormItem();
     if (!n.name) return toast('⚠️ Type the item name first.');
     if ((n.description || n.descriptionAr) && !confirm('Write new descriptions over the ones in the boxes?')) return;
-    const btn = document.getElementById('cat-desc-btn'); btn.disabled = true; btn.textContent = '⏳ Writing…';
+    const btn = document.getElementById('cat-desc-btn'); btn.disabled = true; btn.textContent = '⏳ ChatGPT is writing…';
     const needCategory = !sbSubName(n.category, n.subCategory);
-    const { got, why } = await sbFetchDescriptions([{ needCategory, name: n.name.replace(/․/g, '.'), category: n.category, subCategory: n.subCategory, packSize: n.packSize, material: n.material, color: n.color, dimensions: n.dimensions, shapeDesign: n.shapeDesign, brand: n.brand, supplierText: n.name }], btn);
-    btn.disabled = false; btn.textContent = '✨ Write descriptions';
-    const ai = got && got[0], tpl = sbTemplate(n);
+    const { got, why } = await sbFetchDescriptions([pfAiPayload(n, needCategory)], null);
+    btn.disabled = false; btn.textContent = '✨ Write with AI';
+    const ai = got && got[0];
+    let filled = [];
+    if (ai) {
+        // empty boxes get the AI's scent family, accords, notes, occasion, origin (what you typed stays)
+        const tmp = Object.assign({}, n);
+        filled = pfApplyAiFields(tmp, ai, f => !String(n[f] || '').trim());
+        filled.forEach(f => catSetVal(f, tmp[f]));
+        Object.assign(n, tmp);
+        if (needCategory) { const c = sbCatName(ai.category), sub = c && sbSubName(c, ai.subCategory); if (sub) catSetCategory(c, sub, '✨ AI'); }
+    }
     const en = ai && String(ai.en || '').trim(), ar = ai && String(ai.ar || '').trim();
+    const tpl = pfTemplate(n);
     catSetVal('description', en || tpl.en); catSetVal('descriptionAr', ar || tpl.ar);
-    document.getElementById('cat-desc-by').textContent = en ? '✨ AI' : 'from details';
-    if (ai && needCategory) { const c = sbCatName(ai.category), sub = c && sbSubName(c, ai.subCategory); if (sub) catSetCategory(c, sub, '✨ AI'); }
-    if (en) toast('✨ Descriptions written. Read them and edit if needed.');
-    else toast(`ℹ️ Simple descriptions were made from the details, because ${sbAiWhy(why)}. You can edit them.`);
+    document.getElementById('cat-desc-by').textContent = en ? '✨ ChatGPT' : 'from details';
+    if (en) toast(`✨ ChatGPT wrote the descriptions${filled.length ? ` and filled ${filled.length} empty detail${filled.length === 1 ? '' : 's'}` : ''}. Check them before saving.`);
+    else toast(`✍️ Descriptions written from the details, because ${sbAiWhy(why)}. You can edit them.`);
 }
 function catClearForm() {
     catSelectedExistingItem = null; catAdoptMode = false; catEdited = new Set();
-    ['name', 'price', 'priceDh', 'description', 'descriptionAr'].concat(CAT_DETAIL_FIELDS).forEach(f => catSetVal(f, ''));
+    ['name', 'price', 'priceDh', 'description', 'descriptionAr', 'tester', 'barcodes'].concat(CAT_DETAIL_FIELDS).forEach(f => catSetVal(f, ''));
     document.getElementById('cat-dh-calc').textContent = ''; catDhInit();
     ['cat-dup-warning', 'cat-copied-from'].forEach(id => { document.getElementById(id).style.display = 'none'; });
     document.getElementById('cat-desc-by').textContent = '';
@@ -22427,6 +22622,7 @@ function catClearForm() {
     catEditMode(false);
     if (catSkuOverrideOn) document.getElementById('cat-sku-override-toggle').click(); // back to auto SKU
     prefillCatalogSku();
+    pfFillLists();
     document.getElementById('cat-save-btn').textContent = '💾 Add Item to Catalog';
 }
 
@@ -22463,8 +22659,8 @@ function handleCatalogNameInput() {
             warnBox.style.display = 'block';
             warnBox.style.background = '#fff7e0'; warnBox.style.borderColor = '#f0d590';
             warnBox.innerHTML = `⚠️ Did you mean one of these already-registered items?<br>` +
-                similar.map(s => { const a = escH(s.name).replace(/'/g, "\\'"); return `<div style="margin-top:5px;"><button type="button" class="btn btn-outline" style="width:auto; padding:4px 10px; font-size:0.78rem;" onclick="useExistingCatalogItem('${a}')">${escH(s.name)} (${Math.round(s.sim * 100)}% match)</button> <button type="button" class="btn btn-outline" style="width:auto; padding:4px 10px; font-size:0.78rem;" title="Make a NEW item, copying material, brand, shape, core name and category from this one" onclick="catCopyDetails('${a}')">📋 Copy details</button></div>`; }).join('') +
-                `<div style="margin-top:6px; font-size:0.78rem; color:var(--muted);">Tap a name to edit that item. If this is a different item, keep filling the form below (📋 Copy details takes its material, brand, shape, core name and category).</div>`;
+                similar.map(s => { const a = escH(s.name).replace(/'/g, "\\'"); return `<div style="margin-top:5px;"><button type="button" class="btn btn-outline" style="width:auto; padding:4px 10px; font-size:0.78rem;" onclick="useExistingCatalogItem('${a}')">${escH(s.name)} (${Math.round(s.sim * 100)}% match)</button> <button type="button" class="btn btn-outline" style="width:auto; padding:4px 10px; font-size:0.78rem;" title="Make a NEW item, copying brand, gender, scent family, accords, notes, category and descriptions from this one" onclick="catCopyDetails('${a}')">📋 Copy details</button></div>`; }).join('') +
+                `<div style="margin-top:6px; font-size:0.78rem; color:var(--muted);">Tap a name to edit that item. If this is a different item (another size, a tester), keep filling the form below (📋 Copy details takes its brand, gender, scent details, category and descriptions).</div>`;
         } else {
             warnBox.style.display = 'none';
         }
@@ -22483,15 +22679,18 @@ function useExistingCatalogItem(name) {
     catSetVal('sku', d.sku || '');
     catEditMode(true);
     CAT_DETAIL_FIELDS.concat(['description', 'descriptionAr']).forEach(f => catSetVal(f, d[f] || ''));
+    catSetVal('tester', d.tester === true || d.tester === 'true' || d.tester === 'Yes');
+    catSetVal('barcodes', itemBarcodes(name).join(', '));
     catSetCategory(d.category && d.category !== 'Uncategorized' ? d.category : '', d.subCategory || d.subcategory || '', '');
-    catEdited = new Set(['category', 'subCategory'].concat(CAT_DETAIL_FIELDS));
+    catEdited = new Set(['category', 'subCategory', 'tester', 'barcodes'].concat(CAT_DETAIL_FIELDS));
+    pfFillLists();
     document.getElementById('cat-desc-by').textContent = '';
     document.getElementById('cat-copied-from').style.display = 'none';
     document.getElementById('cat-save-btn').textContent = '💾 Save changes to this item';
     const warnBox = document.getElementById('cat-dup-warning');
     warnBox.style.display = 'block';
     warnBox.style.background = '#eef7f1'; warnBox.style.borderColor = '#c3deca';
-    warnBox.innerHTML = `✏️ Editing <strong>"${escH(name)}"</strong> (SKU ${escH(d.sku || '—')}). Change anything here — name, SKU, price, category, details, photo — then press Save. <button type="button" class="btn btn-outline" style="width:auto; padding:3px 10px; font-size:0.75rem; margin-left:6px;" onclick="catClearForm()">Cancel</button>`;
+    warnBox.innerHTML = `✏️ Editing <strong>"${escH(name)}"</strong> (SKU ${escH(d.sku || '—')}). Change anything here (name, SKU, price, category, perfume details, barcodes), then press Save. Photos save at once in the photo box below. <button type="button" class="btn btn-outline" style="width:auto; padding:3px 10px; font-size:0.75rem; margin-left:6px;" onclick="catClearForm()">Cancel</button>`;
     catEditNotes();
 }
 
@@ -22561,18 +22760,17 @@ function saveNewCatalogItem() {
         const skuOwner = Object.keys(itemDetails).find(n => itemDetails[n] && sameSku(itemDetails[n].sku) && n !== itemKey);
         if (skuOwner) return toast(`❌ SKU ${sku} is already used by "${skuOwner}".`);
     }
-    if (!isUpdatingExisting && !f.description && !confirm('This item has no description yet. Add it without one? (Press Cancel, then ✨ Write descriptions, to add them.)')) return;
+    f.barcodes = (f.barcodes || []).filter(b => b !== sku);
+    if (!catBarcodesOk(f, isUpdatingExisting ? itemKey : null)) return;
+    if (!isUpdatingExisting && !f.description && !confirm('This item has no description yet. Add it without one? (Press Cancel, then ✍️ Write descriptions from details, to add them.)')) return;
 
-    const fields = {
-        name: itemKey, price, sku, category: f.category || 'Uncategorized', subCategory: f.subCategory, packSize: f.packSize,
-        material: f.material, coreProductName: f.coreProductName, color: f.color, dimensions: f.dimensions,
-        description: f.description, descriptionAr: f.descriptionAr, shapeDesign: f.shapeDesign, brand: f.brand
-    };
+    const fields = Object.assign({ name: itemKey, price, sku }, catDetailFields(f));
     const details = isUpdatingExisting ? Object.assign({}, itemDetails[itemKey] || {}, fields)
         : Object.assign(fields, { imageName: rawName + '.jpg', addedFrom: 'settings', addedAt: kwToday() });
     showLoading(isUpdatingExisting ? 'Updating item...' : 'Adding new item...');
     const updates = {};
     updates[`itemRates/${itemKey}`] = price;
+    if (details.barcodes === null) delete details.barcodes;
     updates[`itemDetails/${itemKey}`] = stripUndefined(details);
 
     dbRef.update(updates).then(() => {
@@ -22584,9 +22782,14 @@ function saveNewCatalogItem() {
         return appendToListTx('items', [itemKey]);
     }).then(() => {
         hideLoading();
-        toast(isUpdatingExisting ? `✅ "${itemKey}" updated.` : `✅ "${itemKey}" added with SKU ${sku}. Add its photo, then Push to website to show it online.`);
-        catClearForm();
         renderCatalogTable();
+        if (isUpdatingExisting) { toast(`✅ "${itemKey}" updated.`); catClearForm(); requestWebsiteCatalogRefresh(); return; }
+        // A new item stays open in this card, so its photos can be added straight away.
+        toast(`✅ "${itemKey}" added with SKU ${sku}. Now add its photos below.`);
+        catClearForm();
+        useExistingCatalogItem(itemKey);
+        requestWebsiteCatalogRefresh();
+        const pb = document.getElementById('cat-photo-box'); if (pb) setTimeout(() => pb.scrollIntoView({ behavior: 'smooth', block: 'center' }), 200);
     }).catch(err => { hideLoading(); console.error(err); toast('❌ Error saving item.'); });
 }
 
@@ -22620,6 +22823,8 @@ function catEditMode(on) {
     box.style.display = on ? '' : 'none';
     if (lbl) lbl.style.display = on ? 'none' : 'flex';
     const lab = sku.closest('label') && sku.closest('label').querySelector('span');
+    if (on) setTimeout(() => catLoadPhotos(false), 0);
+    else { catPhotos = []; catPhotosFor = ''; const pl = document.getElementById('cat-photo-list'); if (pl) pl.innerHTML = ''; }
     if (on) {
         sku.readOnly = false; sku.style.background = '#fff'; sku.style.color = ''; sku.oninput = () => { clearTimeout(catNameCheckTimer); catNameCheckTimer = setTimeout(catEditNotes, 350); };
         if (lab) lab.textContent = 'SKU (you can change it)';
@@ -22791,12 +22996,11 @@ async function catSaveItemEdit(oldName, newName, price, sku, f) {
     msg.push('', 'Prices on old bills are not changed. This is saved in the audit log.');
     if (!confirm(msg.join('\n'))) return;
 
-    const fields = {
-        name: newName, price, sku, category: f.category || 'Uncategorized', subCategory: f.subCategory, packSize: f.packSize,
-        material: f.material, coreProductName: f.coreProductName, color: f.color, dimensions: f.dimensions,
-        description: f.description, descriptionAr: f.descriptionAr, shapeDesign: f.shapeDesign, brand: f.brand
-    };
+    f.barcodes = (f.barcodes || []).filter(b => b !== sku);
+    if (!catBarcodesOk(f, oldName)) return;
+    const fields = Object.assign({ name: newName, price, sku }, catDetailFields(f));
     const details = Object.assign({}, oldD, fields);
+    if (details.barcodes === null) delete details.barcodes;
     delete details._u;
     if (renamed && oldD.imageName && String(oldD.imageName).replace(/\.jpg$/i, '').replace(/\./g, '․') === oldName) details.imageName = newName.replace(/․/g, '.') + '.jpg';
     if (skuChanged && oldSku) details.oldSkus = [...new Set([].concat(oldD.oldSkus || [], [oldSku]))].filter(s => s && s !== sku);
@@ -22845,51 +23049,137 @@ async function catSaveItemEdit(oldName, newName, price, sku, f) {
     hideLoading();
     requestWebsiteCatalogRefresh();
     catClearForm(); renderCatalogTable();
+    await catMovePhotos(oldName, oldSku, newName, sku);
     if (failed) alert(`✅ "${newName}" saved, and all invoices, quotations and purchases were updated.\n⚠️ Could not change: ${[...new Set(failedWhat)].join(', ')}.\nIf a web order there is still open, check that its line shows "${newName}" before you make its invoice.`);
     else toast(`✅ "${newName}" saved${renamed ? ` — name changed on ${ieCountText(plan.n, true)}` : ''}${skuChanged ? `, SKU now ${sku}` : ''}.`);
 }
-// Photo from the edit box: saved on the website like every item photo, linked under the item name and SKU.
-function catPickPhoto(mode) {
-    if (!catSelectedExistingItem) return;
-    const sku = String((itemDetails[catSelectedExistingItem] || {}).sku || '').trim();
-    if (!sku) return toast('⚠️ Give this item a SKU and Save first, then add the photo.');
-    catPhotoMode = mode === 'extra' ? 'extra' : 'main';
-    const inp = document.getElementById('cat-photo-file'); inp.value = ''; inp.click();
+// ---- Website photos of the item open in the card (15 Dec 2026) ----
+// abeerx.com finds an item's photos by their FILE NAMES on Cloudflare R2 ("<name>_<sku>.jpg" = main,
+// "_2", "_3"… = extra; lib/catalogBuilder.ts). /api/r2/item-photos lists, adds, deletes and re-orders
+// them with that naming, so what is shown here is exactly what the website shows after its rebuild.
+// (The Baker's version saved through /api/pos/photos, which abeerx.com does not have.)
+let catPhotos = [], catPhotosFor = '';
+const ITEM_PHOTOS_API = 'https://abeerx.vercel.app/api/r2/item-photos';
+async function itemPhotosCall(payload) {
+    const res = await fetch(ITEM_PHOTOS_API, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-admin-key': ADMIN_API_KEY }, body: JSON.stringify(payload) });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || !body.success) throw new Error(body.error || (res.status === 404 ? 'the website update with the photo feature is not live yet' : 'HTTP ' + res.status));
+    return body.files || [];
 }
-async function catPhotoChosen(inp) {
-    const file = inp.files && inp.files[0], item = catSelectedExistingItem;
-    if (!file || !item) return;
-    const sku = String((itemDetails[item] || {}).sku || '').trim();
-    showLoading('Saving photo…');
+function catPhotoItem() {
+    const item = catSelectedExistingItem;
+    const sku = item ? String((itemDetails[item] || {}).sku || '').trim() : '';
+    return { item, sku };
+}
+// The POS thumbnails follow at once (the website itself follows after its rebuild, about 1 to 2 minutes).
+function catPhotosToThumbs(item, sku, files) {
+    const url = files[0] && files[0].url;
+    const alt = String(item).replace(/[�․]/g, '.'), ns = normalizeSku(sku);
+    [item, alt].forEach(k => { if (url) webThumbByName[k] = url; else delete webThumbByName[k]; });
+    if (ns) { if (url) webThumbBySku[ns] = url; else delete webThumbBySku[ns]; }
+    try { refreshAllItemThumbs(); } catch (e) {}
+}
+function catRenderPhotos(msg) {
+    const box = document.getElementById('cat-photo-list');
+    if (!box) return;
+    const { item, sku } = catPhotoItem();
+    if (!item) { box.innerHTML = ''; return; }
+    if (!sku) { box.innerHTML = '<span>Give this item a SKU and press Save first, then add its photos.</span>'; return; }
+    if (msg) { box.innerHTML = `<span>${msg}</span>`; return; }
+    if (!catPhotos.length) { box.innerHTML = '<span>No photos yet. Press <b>📷 New main photo</b> or <b>➕ Add photos</b>.</span>'; return; }
+    box.innerHTML = catPhotos.map((p, i) => `<div style="width:116px; text-align:center; border:2px solid ${i === 0 ? 'var(--brand-pink)' : 'var(--border)'}; border-radius:8px; padding:4px; background:#fafafa;${i >= 5 ? ' opacity:0.55;' : ''}">
+        <a href="${escH(p.url)}" target="_blank" rel="noopener" title="Open full size"><img src="${escH(p.url)}?v=${Date.now() % 100000}" alt="" style="width:104px; height:104px; object-fit:contain; background:#fff; border-radius:4px;"></a>
+        <div style="font-size:0.7rem; margin:2px 0; color:${i === 0 ? 'var(--brand-pink)' : 'var(--muted)'}; font-weight:${i === 0 ? '700' : '400'};">${i === 0 ? '⭐ Main photo' : i >= 5 ? `Photo ${i + 1} (not shown, max 5)` : `Photo ${i + 1}`}</div>
+        <div style="display:flex; gap:3px; justify-content:center;">
+          ${i > 0 ? `<button type="button" class="btn btn-outline" style="width:auto; padding:1px 6px; font-size:0.7rem;" title="Make this the main photo" onclick="catPhotoOrder(${i}, 0)">⭐</button><button type="button" class="btn btn-outline" style="width:auto; padding:1px 6px; font-size:0.7rem;" title="Move left" onclick="catPhotoOrder(${i}, ${i - 1})">◀</button>` : ''}
+          ${i < catPhotos.length - 1 ? `<button type="button" class="btn btn-outline" style="width:auto; padding:1px 6px; font-size:0.7rem;" title="Move right" onclick="catPhotoOrder(${i}, ${i + 1})">▶</button>` : ''}
+          <button type="button" class="btn btn-outline" style="width:auto; padding:1px 6px; font-size:0.7rem; color:var(--rust); border-color:var(--rust);" title="Delete this photo from the website" onclick="catPhotoDelete(${i})">🗑</button>
+        </div></div>`).join('');
+}
+async function catLoadPhotos(force) {
+    const { item, sku } = catPhotoItem();
+    if (!item || !sku) { catPhotos = []; catPhotosFor = ''; return catRenderPhotos(); }
+    const tag = item + '|' + sku;
+    if (!force && catPhotosFor === tag) return catRenderPhotos();
+    catPhotos = []; catPhotosFor = tag;
+    catRenderPhotos('⏳ Loading photos from the website…');
     try {
-        const im = await piLoadImage(await piFileToDataUrl(file));
-        const src = piShrink(im, 1400, 0.86);
-        const had = productImages[item] && productImages[item].images ? Object.keys(productImages[item].images).length : (extractImageUrl(productImages[item]) ? 1 : 0);
-        const body = await piSite('/api/pos/photos', { action: 'save', data: src.split(',')[1], sku, name: item.replace(/․/g, '.'), photoNumber: had + 1 }, 60000);
-        if (!body || !body.url) throw new Error('the website did not return the photo address');
-        if (catPhotoMode === 'extra' || !had) await piLinkPhoto(item, sku, body.url);
-        else {
-            // New main photo first, the old ones kept after it. Photos are shown in key order, and keys
-            // "--p00", "--p01"… sort before every Firebase push id ("-N…", "-O…"), so photos added
-            // later (here or in the website admin) stay after this main photo.
-            const keys = [...new Set([ieSafeKey(item), ieSafeKey(sku)])], upd = {};
-            keys.forEach(k => {
-                const cur = productImages[k] != null ? productImages[k] : productImages[item];
-                const olds = !cur ? [] : typeof cur === 'string' ? [cur] : cur.images && typeof cur.images === 'object' ? Object.values(cur.images) : (typeof (cur && cur.images) === 'string' ? [cur.images] : []);
-                const images = {}; [body.url].concat(olds.filter(u => u && u !== body.url)).forEach((u, i) => { images['--p' + String(i).padStart(2, '0')] = u; });
-                upd[`productImages/${k}`] = { images };
-            });
-            await dbRef.update(upd);
-            productImages[item] = upd[`productImages/${ieSafeKey(item)}`];
-        }
-        writeAudit({ action: 'itemPhoto', docType: 'items', docId: String(Date.now()), num: item, after: { url: body.url, mode: catPhotoMode } });
-        hideLoading();
-        try { refreshAllItemThumbs(); } catch (e) {}
-        catEditNotes(); renderCatalogTable(); requestWebsiteCatalogRefresh();
-        toast(catPhotoMode === 'extra' && had ? '✅ Photo added. It shows on the website within about a minute.' : '✅ New main photo saved. It shows on the website within about a minute.');
+        const files = await itemPhotosCall({ action: 'list', key: item, sku });
+        if (catPhotosFor !== tag) return; // another item was opened meanwhile
+        catPhotos = files; catRenderPhotos();
+    } catch (e) {
+        if (catPhotosFor === tag) { catPhotosFor = ''; catRenderPhotos('❌ Photos could not be loaded: ' + escH((e && e.message) || e) + '. Press 🔄 to try again.'); }
+    }
+}
+async function catPhotoRun(label, payload, done) {
+    const { item, sku } = catPhotoItem();
+    if (!isAdmin) return toast('❌ Admin login required.');
+    if (!item || !sku) return toast('⚠️ Give this item a SKU and Save first, then add the photo.');
+    showLoading(label);
+    try {
+        const files = await itemPhotosCall(Object.assign({ key: item, sku }, payload));
+        catPhotos = files; catPhotosFor = item + '|' + sku;
+        catPhotosToThumbs(item, sku, files);
+        hideLoading(); catRenderPhotos(); catEditNotes(); renderCatalogTable();
+        requestWebsiteCatalogRefresh();
+        writeAudit({ action: 'itemPhoto', docType: 'items', docId: String(Date.now()), num: item, after: { what: payload.action, photos: files.length } });
+        if (done) toast(done);
+        return true;
     } catch (e) {
         hideLoading(); console.error(e);
-        toast('❌ Photo not saved: ' + (typeof piWhy === 'function' ? piWhy(e) : ((e && e.message) || e)));
+        toast('❌ Photo not saved: ' + ((e && e.message) || e));
+        return false;
+    }
+}
+function catPickPhoto(mode) {
+    const { item, sku } = catPhotoItem();
+    if (!item) return;
+    if (!sku) return toast('⚠️ Give this item a SKU and Save first, then add the photo.');
+    catPhotoMode = mode === 'extra' ? 'extra' : 'main';
+    const inp = document.getElementById('cat-photo-file');
+    inp.multiple = catPhotoMode === 'extra';
+    inp.value = ''; inp.click();
+}
+async function catPhotoChosen(inp) {
+    const files = Array.from(inp.files || []);
+    inp.value = '';
+    if (!files.length || !catSelectedExistingItem) return;
+    let ok = 0;
+    for (let k = 0; k < files.length; k++) {
+        let data;
+        try {
+            // Same size as every website photo: longest side 1400 px, JPEG on white.
+            const im = await piLoadImage(await piFileToDataUrl(files[k]));
+            data = piShrink(im, 1400, 0.86).split(',')[1];
+        } catch (e) { toast(`❌ ${files[k].name}: not a photo the browser can read.`); continue; }
+        const main = catPhotoMode === 'main' && k === 0;
+        if (await catPhotoRun(files.length > 1 ? `Saving photo ${k + 1} of ${files.length}…` : 'Saving photo…', { action: 'upload', data, main })) ok++;
+        else break;
+    }
+    if (ok) toast(catPhotoMode === 'main' ? '✅ New main photo saved. abeerx.com shows it within about 2 minutes.' : `✅ ${ok} photo${ok === 1 ? '' : 's'} added. abeerx.com shows ${ok === 1 ? 'it' : 'them'} within about 2 minutes.`);
+}
+function catPhotoOrder(from, to) {
+    const list = catPhotos.map(p => p.file);
+    const [f] = list.splice(from, 1); list.splice(to, 0, f);
+    catPhotoRun('Changing photo order…', { action: 'order', files: list }, to === 0 ? '⭐ Main photo changed.' : '✅ Photo order changed.');
+}
+function catPhotoDelete(i) {
+    const p = catPhotos[i]; if (!p) return;
+    if (!confirm(`Delete this photo from the website for good?${i === 0 ? '\n\nIt is the main photo: the next one becomes the main photo.' : ''}`)) return;
+    catPhotoRun('Deleting photo…', { action: 'delete', file: p.file }, '🗑 Photo deleted.');
+}
+// After a rename or SKU change the photo files are renamed too, so the website keeps finding them.
+async function catMovePhotos(oldName, oldSku, newName, newSku) {
+    if (!oldSku || !newSku || (oldName === newName && oldSku === newSku)) return;
+    try {
+        const files = await itemPhotosCall({ action: 'list', key: oldName, sku: oldSku });
+        if (!files.length) return;
+        const moved = await itemPhotosCall({ action: 'order', key: oldName, sku: oldSku, files: files.map(f => f.file), newKey: newName, newSku });
+        catPhotosToThumbs(newName, newSku, moved);
+        requestWebsiteCatalogRefresh();
+    } catch (e) {
+        console.error(e);
+        alert(`⚠️ "${newName}" was saved, but its website photos could not be moved to the new name/SKU (${(e && e.message) || e}).\nOpen the item and add its photos again, or try once more later.`);
     }
 }
 
@@ -22969,8 +23259,22 @@ function renderCatalogTable() {
     if (q) {
         list = list.filter(name => {
             const d = itemDetails[name] || {};
-            return name.toLowerCase().includes(q) || (d.sku || '').toLowerCase().includes(q) || itemBarcodes(name).some(b => b.toLowerCase().includes(q)) || (d.category || '').toLowerCase().includes(q) || (d.subCategory || '').toLowerCase().includes(q);
+            return name.toLowerCase().includes(q) || String(d.sku || '').toLowerCase().includes(q) || itemBarcodes(name).some(b => b.toLowerCase().includes(q)) || String(d.brand || '').toLowerCase().includes(q) || String(d.category || '').toLowerCase().includes(q) || String(d.subCategory || '').toLowerCase().includes(q);
         });
+    }
+    // "Needs work" filter: items still missing a photo, description, notes or price.
+    const nf = (document.getElementById('cat-need-filter') || {}).value || 'all';
+    if (nf !== 'all') {
+        const det = n => itemDetails[n] || {};
+        const has = v => !!String(v || '').trim();
+        const test = {
+            nophoto: n => !itemImageUrl(n),
+            'instock-nophoto': n => getStock(n) > 0 && !itemImageUrl(n),
+            nodesc: n => !has(det(n).description),
+            nonotes: n => !has(det(n).topNotes) && !has(det(n).mainAccord),
+            noprice: n => !(Number(itemRates[n]) > 0),
+        }[nf];
+        if (test) list = list.filter(test);
     }
     const wf = (document.getElementById('cat-web-filter') || {}).value || 'all';
     if (wf === 'shown') list = list.filter(n => !webHidden[n]);
@@ -22996,7 +23300,7 @@ function renderCatalogTable() {
         const d = itemDetails[name] || {};
         const stk = getStock(name), cst = costs[name] || 0;
         return `<tr style="border-bottom:1px solid var(--border);">
-            <td style="padding:7px 10px; width:48px; text-align:center;">${getItemThumbHtml(name, 36)}</td>
+            <td style="padding:7px 10px; width:48px; text-align:center; cursor:pointer;" title="Open this item to change its photos and details" onclick="editCatalogItem('${escH(name).replace(/&#39;/g, "\\&#39;")}')">${getItemThumbHtml(name, 36)}</td>
             <td style="padding:7px 10px; font-family:'DM Mono',monospace;">${escH(d.sku || '—')}${itemBarcodes(name).length ? `<div style="font-size:0.7rem; color:var(--muted);" title="Barcodes">▮▯ ${itemBarcodes(name).map(escH).join(', ')}</div>` : ''}</td>
             <td style="padding:7px 10px; cursor:pointer;" title="Click to edit everything about this item" onclick="editCatalogItem('${escH(name).replace(/&#39;/g, "\\&#39;")}')">${escH(name)}</td>
             <td style="padding:7px 10px; color:var(--muted);">${escH(d.category || 'Uncategorized')}${d.subCategory ? ' <span style="opacity:0.7;">› ' + escH(d.subCategory) + '</span>' : ''}</td>
@@ -23004,7 +23308,7 @@ function renderCatalogTable() {
             <td style="padding:7px 10px; text-align:right; font-family:'DM Mono',monospace; color:var(--muted);">${cst > 0 ? cst.toFixed(3) : '—'}</td>
             <td style="padding:7px 10px;"><input type="number" min="0" step="0.001" value="${itemRates[name] || 0}" style="width:90px; padding:4px 6px;" onchange="updateCatalogItemPrice('${escH(name).replace(/&#39;/g, "\\&#39;")}', this.value)"></td>
             <td style="padding:7px 10px; text-align:center;"><input type="checkbox" ${webHidden[name] ? '' : 'checked'} style="width:18px; height:18px; margin:0; cursor:pointer;" title="${webHidden[name] ? 'Hidden from the website. Tick to show it.' : 'Shown on the website. Untick to hide it.'}" onchange="setWebVisible(['${escH(name).replace(/&#39;/g, "\\&#39;")}'], this.checked, this)"></td>
-            <td style="padding:7px 10px; text-align:right; white-space:nowrap;"><button type="button" class="btn btn-outline" style="width:auto; padding:3px 8px; font-size:0.75rem; margin-right:6px;" title="Barcodes of this item (the SKU never changes)" onclick="editItemBarcodes(decodeURIComponent('${encodeURIComponent(name)}'))">▮▯ Barcodes</button><button type="button" class="btn btn-outline" style="width:auto; padding:3px 8px; font-size:0.75rem; margin-right:6px;" onclick="editCatalogItem('${escH(name).replace(/&#39;/g, "\\&#39;")}')" title="Edit name, SKU, category, details and photo">✏️ Edit</button><button class="del-btn" onclick="deleteCatalogItem('${escH(name).replace(/&#39;/g, "\\&#39;")}')" title="Delete Item">×</button></td>
+            <td style="padding:7px 10px; text-align:right; white-space:nowrap;"><button type="button" class="btn btn-outline" style="width:auto; padding:3px 8px; font-size:0.75rem; margin-right:6px;" title="Barcodes of this item (the SKU never changes)" onclick="editItemBarcodes(decodeURIComponent('${encodeURIComponent(name)}'))">▮▯ Barcodes</button><button type="button" class="btn btn-outline" style="width:auto; padding:3px 8px; font-size:0.75rem; margin-right:6px;" onclick="editCatalogItem('${escH(name).replace(/&#39;/g, "\\&#39;")}')" title="Edit name, SKU, price, perfume details, barcodes and photos">✏️ Edit / 📷</button><button class="del-btn" onclick="deleteCatalogItem('${escH(name).replace(/&#39;/g, "\\&#39;")}')" title="Delete Item">×</button></td>
         </tr>`;
     };
     const token = (renderCatalogTable._t = (renderCatalogTable._t || 0) + 1);
@@ -26687,14 +26991,16 @@ async function loadWebThumbs() {
     webThumbsLoading = false;
 }
 
-// The photo for a POS item: one uploaded in the POS first, otherwise the website's photo.
+// The photo for a POS item: the website's main photo first (what customers see, and what the
+// Item Catalog photo box changes), otherwise an older photo uploaded in the POS.
 function itemImageUrl(name) {
-    const own = extractImageUrl(productImages[name]);
-    if (own && typeof own === 'string') return own;
     if (!name) return null;
     const alt = String(name).replace(/[\uFFFD\u2024]/g, '.');
     const sku = normalizeSku(itemDetails[name] && itemDetails[name].sku);
-    return webThumbByName[name] || webThumbByName[alt] || (sku && webThumbBySku[sku]) || null;
+    const web = webThumbByName[name] || webThumbByName[alt] || (sku && webThumbBySku[sku]);
+    if (web) return web;
+    const own = extractImageUrl(productImages[name]);
+    return own && typeof own === 'string' ? own : null;
 }
 
 function getItemThumbHtml(name, size = 28, extraClass = '') {
