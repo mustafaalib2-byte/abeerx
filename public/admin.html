@@ -5281,7 +5281,7 @@ var qrcode = function() {
       <button type="button" class="btn btn-sage sb-small" id="pi-name-btn" onclick="piNameAll(true)" title="ChatGPT (your OpenAI key on the website) reads each photo in fine detail">✨ Name with AI</button>
       <span style="border-left:1px solid var(--border); height:22px;"></span>
       <select id="pi-clean-mode" onchange="piSetCleanMode(this.value)" style="width:auto; padding:4px 6px; font-size:0.8rem;" title="How photos are made ready for the website">
-        <option value="free">Free tidy (this computer)</option><option value="none">Keep original photos</option></select>
+        <option value="ai">✨ AI clean (ChatGPT, white background)</option><option value="free">Free tidy (this computer)</option><option value="none">Keep original photos</option></select>
       <button type="button" class="btn btn-sage sb-small" id="pi-clean-btn" onclick="piCleanAll()">✨ Clean photos</button>
       <span id="pi-clean-note" style="font-size:0.75rem; color:var(--muted);"></span>
       <span style="flex:1"></span>
@@ -21730,8 +21730,8 @@ let piRows = [];            // [{ id, photos:[{src, small, clean, useClean, inbo
 let piAiClean = null;       // website has the photo AI key (from "list")
 let piBusy = false;
 const PI_CLEAN_KEY = 'bv_pi_clean_mode_v1'; // 'ai' | 'free' | 'none'
-// Abeerx: no photo AI clean-up on abeerx.com, so only "free tidy" or the original photo.
-function piCleanMode() { let v = 'free'; try { v = localStorage.getItem(PI_CLEAN_KEY) || 'free'; } catch (e) {} return v === 'ai' ? 'free' : v; }
+// Abeerx (15 Dec 2026): AI clean-up = ChatGPT image edit on abeerx.com (/api/pos/photos "clean"), paid per photo.
+function piCleanMode() { let v = 'ai'; try { v = localStorage.getItem(PI_CLEAN_KEY) || 'ai'; } catch (e) {} return ['ai', 'free', 'none'].includes(v) ? v : 'ai'; }
 function piSetCleanMode(v) { try { localStorage.setItem(PI_CLEAN_KEY, v); } catch (e) {} piRender(); }
 
 function piOpen() {
@@ -21741,12 +21741,13 @@ function piOpen() {
   if (r && !(parseFloat(r.value) > 0)) r.value = dhSaleRate();
   const b = document.getElementById('pi-dh-rate-btns'); if (b) b.innerHTML = rateHelpHtml('pi-dh-rate', 'DH', 'piDhRateChanged');
   piRender();
-  piRender();
+  piSite('/api/pos/photos', { action: 'list' }, 30000).then(b => { piAiClean = !!b.aiClean; piRender(); }).catch(() => {});
 }
 function piClose() {
   if (piBusy) return toast('⏳ Please wait until this step finishes.');
   const open = piRows.filter(r => !r.photosDone).length;
   if (open && !confirm(`Close? ${open} row${open === 1 ? '' : 's'} not finished will be cleared from this window (staff photos stay in the inbox).`)) return;
+  piRows.forEach(r => { if (r.bpGroup && !r.bpGroup.done) r.bpGroup.inPi = false; }); // back to 📷 Photos by barcode
   piRows = [];
   document.getElementById('pi-modal').classList.remove('open');
 }
@@ -22129,7 +22130,7 @@ function piRender() {
   const mode = piCleanMode();
   const cm = document.getElementById('pi-clean-mode'); if (cm) cm.value = mode;
   const note = document.getElementById('pi-clean-note');
-  if (note) note.textContent = mode === 'ai' ? (piAiClean === false ? '⚠️ website has no photo AI key yet' : 'removes background, straightens; ~1-2 US cents a photo') : mode === 'free' ? 'free: square, white edges, colours evened' : '';
+  if (note) note.textContent = mode === 'ai' ? (piAiClean === false ? '⚠️ website has no photo AI key yet' : 'white background, product unchanged; paid OpenAI credit, about 30 s a photo') : mode === 'free' ? 'free: square, white edges, colours evened' : '';
   const todo = piRows.filter(r => !r.photosDone);
   document.getElementById('pi-count').textContent = piRows.length ? `${piRows.length} row${piRows.length === 1 ? '' : 's'} · ${todo.filter(r => r.mode === 'new' && !r.made).length} new item${todo.filter(r => r.mode === 'new' && !r.made).length === 1 ? '' : 's'} · ${todo.filter(r => r.mode === 'existing').length} photo-only` : '';
   const cb = document.getElementById('pi-create'); cb.disabled = !todo.length || piBusy;
@@ -22160,7 +22161,7 @@ function piRender() {
       const exact = !r.made && n.name && items.some(it => normKey(it) === normKey(sbKey(n.name)));
       right = `${r.made ? `<div class="pi-done">✅ Item made: <b>${q(r.made)}</b> · SKU ${q((itemDetails[r.made] || {}).sku || '')} — photo not saved yet${r.err ? ': ' + q(r.err) : ''}</div>` : `
         <div class="sb-grid">
-          <label class="sb-f" style="grid-column:1 / -1;"><span>Item name * ${r.ai ? `<i>✨ AI${r.aiModel ? ' · ' + q(r.aiModel) : ''}</i>` : ''} <span style="float:right; font-family:'DM Mono',monospace;">SKU: <b>${q(skus[id] || '')}</b></span></span>
+          <label class="sb-f" style="grid-column:1 / -1;"><span>Item name * ${r.ai ? `<i>✨ AI${r.aiModel ? ' · ' + q(r.aiModel) : ''}</i>` : ''} <span style="float:right; font-family:'DM Mono',monospace;">${r.barcode ? `🏷️ ${q(r.barcode)} · ` : ''}SKU: <b>${q(skus[id] || '')}</b></span></span>
             <input id="pi-name-${id}" value="${q(n.name)}" placeholder="${r.err ? 'Type the name' : 'Press ✨ Name with AI, or type the name'}" oninput="this.value=this.value.toUpperCase(); piSet('${id}','name',this.value)" style="font-weight:700; font-size:1rem;"></label>
         </div>
         ${exact ? `<div class="pi-err">⚠️ An item with this exact name exists. <button type="button" class="sb-link" onclick="piUseExisting('${id}', items.find(it => normKey(it) === normKey(sbKey(piRow('${id}').nw.name))))">Add the photo to that item</button> or change the name.</div>` : ''}
@@ -22245,6 +22246,7 @@ async function piCreate() {
         description: clean(n.description), descriptionAr: clean(n.descriptionAr),
         imageName: key.replace(/․/g, '.') + '.jpg', addedFrom: 'photo', addedAt: kwToday() };
       CAT_DETAIL_FIELDS.forEach(f => { det[f] = clean(n[f]); });
+      if (r.barcode && !itemByBarcode(r.barcode)) det.barcodes = [r.barcode]; // from 📷 Photos by barcode
       updates[`itemDetails/${key}`] = det;
       names.push(key); made.push({ item: key, sku: skus[r.id] });
     });
@@ -22281,6 +22283,7 @@ async function piCreate() {
       }
       r.photosDone = true; r.err = ''; saved++;
       r.photos.forEach(p => { if (p.inboxKey) doneInbox.push(p.inboxKey); });
+      if (r.bpGroup) await bpFinishFromPi(r.bpGroup, item);
     } catch (e) { failed++; r.err = piWhy(e); why = r.err; }
   }
   // 3) used staff photos leave the inbox
@@ -23169,6 +23172,7 @@ function bpOpen() {
         <label class="btn btn-outline sb-small" style="cursor:pointer;">📁 Add photos from this computer<input type="file" accept="image/*" multiple style="display:none;" onchange="bpAddFiles(this)"></label>
         <label style="display:flex; align-items:center; gap:6px; font-size:0.8rem; text-transform:none; letter-spacing:0;"><input type="checkbox" id="bp-main" style="width:auto; margin:0;"> First photo becomes the main photo</label>
         <span style="flex:1"></span>
+        <button type="button" class="btn btn-outline sb-small" onclick="bpToPi()" title="ChatGPT reads the photos and names each new item; the photos are cleaned (white background)">🤖 New items with AI (all unknown barcodes)</button>
         <button type="button" class="btn btn-sage sb-small" onclick="bpSaveAll()">✅ Save all ready groups</button>
       </div>
       <div id="bp-list"></div>
@@ -23181,20 +23185,22 @@ function bpOpen() {
 }
 function bpRender() {
   const box = document.getElementById('bp-list'); if (!box) return;
+  bpGroups.forEach(g => { if (g.inPi && !piRows.some(r => r.bpGroup === g)) g.inPi = false; }); // row removed there
   if (!bpGroups.length) { box.innerHTML = '<div style="padding:20px; text-align:center; color:var(--muted);">No photos yet. Press 📥 From staff phones, or 📁 Add photos (in the order you took them).</div>'; return; }
   box.innerHTML = bpGroups.map((g, i) => {
     const d = g.item ? (itemDetails[g.item] || {}) : null;
     const head = g.done ? `<div class="pi-done">✅ Saved on <b>${escH(g.item)}</b>${g.err ? '' : ' (on abeerx.com within about 2 minutes)'}</div>`
       : !g.code ? `<div class="pi-err">⚠️ No barcode photo after these photos. Type the barcode or SKU: <input style="width:170px; display:inline-block; padding:3px 6px;" onchange="bpSetCode(${i}, this.value)" placeholder="barcode / SKU"></div>`
+      : g.inPi ? `<div class="sb-ok">➡️ Barcode <b>${escH(g.code)}</b> is in <b>📸 New items from photos</b>: check the AI name, type the price and Create there. <button type="button" class="sb-link" onclick="bpToPi([${i}])">open it</button></div>`
       : g.item ? `<div class="sb-ok">✅ Barcode <b>${escH(g.code)}</b> → <b>${escH(g.item)}</b> <span class="sb-mut">SKU ${escH(d.sku || '—')}</span> <button type="button" class="sb-link" onclick="bpPick(${i})">other item…</button></div>`
-      : `<div class="pi-err">🔴 Barcode <b>${escH(g.code)}</b> is not in your catalogue. <button type="button" class="sb-link" onclick="bpPick(${i})">Put it on an item…</button> · <button type="button" class="sb-link" onclick="bpNewItem(${i})">➕ Make a new item with this barcode</button></div>`;
+      : `<div class="pi-err">🔴 Barcode <b>${escH(g.code)}</b> is not in your catalogue. <button type="button" class="sb-link" onclick="bpPick(${i})">Put it on an item…</button> · <button type="button" class="sb-link" onclick="bpNewItem(${i})">➕ Type a new item myself</button></div>`;
     const pics = g.photos.map(u => `<img src="${escH(u)}" style="width:86px; height:86px; object-fit:contain; background:#fff; border:1px solid var(--border); border-radius:6px;">`).join('');
     return `<div class="sb-line ${g.done ? 'ok' : g.item ? 'new' : 'todo'}" style="display:flex; gap:12px; align-items:flex-start; flex-wrap:wrap;">
       <div style="display:flex; gap:6px; flex-wrap:wrap; max-width:440px;">${pics}</div>
       <div style="flex:1; min-width:260px; font-size:0.85rem;">${head}
         <div style="font-size:0.75rem; color:var(--muted); margin-top:4px;">${g.photos.length} photo${g.photos.length === 1 ? '' : 's'} · ${g.src === 'staff' ? `📱 ${escH(g.by || 'staff')}${g.at ? ' · ' + new Date(g.at).toLocaleString() : ''}` : '💻 this computer'}</div>
         ${g.err ? `<div class="pi-err">⚠️ ${escH(g.err)}</div>` : ''}
-        ${g.done ? '' : `<div style="margin-top:6px; display:flex; gap:6px;">${g.item ? `<button type="button" class="btn btn-sage sb-small" onclick="bpSave(${i})">💾 Save photos</button>` : ''}<button type="button" class="btn btn-outline sb-small" style="color:var(--rust); border-color:var(--rust);" onclick="bpDelete(${i})">🗑 ${g.src === 'staff' ? 'Delete' : 'Remove'}</button></div>`}
+        ${g.done || g.inPi ? '' : `<div style="margin-top:6px; display:flex; gap:6px; flex-wrap:wrap;">${g.item ? `<button type="button" class="btn btn-sage sb-small" onclick="bpSave(${i})">💾 Save photos</button>` : `<button type="button" class="btn btn-sage sb-small" onclick="bpToPi([${i}])" title="ChatGPT reads the photos and names the item (brand, size, notes, descriptions)">🤖 New item with AI</button>`}${g.cleaned ? `<button type="button" class="btn btn-outline sb-small" onclick="bpUndoClean(${i})">↩ Original photos</button>` : `<button type="button" class="btn btn-outline sb-small" onclick="bpClean(${i})" title="ChatGPT: white background, product unchanged (paid, about 30 s a photo)">✨ Clean with AI</button>`}<button type="button" class="btn btn-outline sb-small" style="color:var(--rust); border-color:var(--rust);" onclick="bpDelete(${i})">🗑 ${g.src === 'staff' ? 'Delete' : 'Remove'}</button></div>`}
       </div></div>`;
   }).join('');
 }
@@ -23267,8 +23273,11 @@ async function bpSave(i, quiet) {
   if (!quiet) showLoading('Saving photos…');
   try {
     let files;
-    if (g.src === 'staff') files = (await piSite('/api/pos/staff-photos', { action: 'take', id: g.id, key: g.item, sku, main }, 58000)).files || [];
-    else for (let k = 0; k < g.photos.length; k++) files = await itemPhotosCall({ action: 'upload', key: g.item, sku, data: g.photos[k].split(',')[1], main: main && k === 0 });
+    if (g.src === 'staff' && !g.cleaned) files = (await piSite('/api/pos/staff-photos', { action: 'take', id: g.id, key: g.item, sku, main }, 58000)).files || [];
+    else {
+      for (let k = (g.savedCount || 0); k < g.photos.length; k++) { files = await itemPhotosCall({ action: 'upload', key: g.item, sku, data: await bpJpegB64(g.photos[k]), main: main && k === 0 }); g.savedCount = k + 1; }
+      if (g.src === 'staff') try { await piSite('/api/pos/staff-photos', { action: 'delete', id: g.id }, 30000); } catch (e) {}
+    }
     catPhotosToThumbs(g.item, sku, files || []);
     if (g.code && !itemBarcodes(g.item).includes(g.code) && sku !== g.code && !itemByBarcode(g.code)) await saveItemBarcodes(g.item, itemBarcodes(g.item).concat([g.code]));
     g.done = true; g.err = '';
@@ -23285,6 +23294,68 @@ async function bpSaveAll() {
   for (let k = 0; k < todo.length; k++) { showLoading(`Saving ${k + 1} of ${todo.length}…`); if (await bpSave(todo[k], true)) ok++; }
   hideLoading(); bpRender();
   toast(`✅ Photos saved for ${ok} of ${todo.length} item${todo.length === 1 ? '' : 's'}.`);
+}
+// A photo (data URL) as plain JPEG base64, 1400 px at most, like every website photo.
+async function bpJpegB64(src) { return piShrink(await piLoadImage(src), 1400, 0.86).split(',')[1]; }
+// Staff photos are links on R2; for AI work the POS needs the pictures themselves.
+async function bpPhotoData(g) {
+  if (g.src !== 'staff' || g.photoData) return g.photoData || g.photos;
+  const b = await piSite('/api/pos/staff-photos', { action: 'photos', id: g.id }, 58000);
+  g.photoData = (b.photos || []).map(x => 'data:image/jpeg;base64,' + x);
+  if (!g.photoData.length) throw new Error('these photos are no longer in the inbox');
+  return g.photoData;
+}
+// ✨ Clean with AI (ChatGPT image edit on abeerx.com): white background, product unchanged.
+async function bpClean(i) {
+  const g = bpGroups[i]; if (!g || g.busy) return;
+  g.busy = true; g.err = '';
+  try {
+    const srcs = await bpPhotoData(g), out = [];
+    for (let k = 0; k < srcs.length; k++) {
+      showLoading(`✨ Cleaning photo ${k + 1} of ${srcs.length} (about 30 s each)…`);
+      const b = await piSite('/api/pos/photos', { action: 'clean', data: await bpJpegB64(srcs[k]) }, 290000);
+      out.push(`data:${b.mime || 'image/jpeg'};base64,${b.data}`);
+    }
+    g.orig = g.photos; g.photos = out; g.cleaned = true; g.savedCount = 0;
+  } catch (e) { g.err = piWhy(e); }
+  g.busy = false; hideLoading(); bpRender();
+  toast(g.cleaned && !g.err ? '✨ Photos cleaned. Check them, then 💾 Save photos.' : '❌ Not cleaned: ' + g.err);
+}
+function bpUndoClean(i) { const g = bpGroups[i]; if (!g || !g.orig) return; g.photos = g.orig; g.orig = null; g.cleaned = false; g.savedCount = 0; bpRender(); }
+// 🤖 New item(s) with AI: the groups go to 📸 New items from photos (one row each, all its photos, the
+// barcode kept). ChatGPT names them at once; with "AI clean" chosen there the photos are cleaned too.
+// The owner checks, types the sale price and presses Create; the item gets the barcode and the photos.
+async function bpToPi(idxs) {
+  if (piBusy) return toast('⏳ New items from photos is busy. Wait a moment.');
+  const list = (idxs || bpGroups.map((g, i) => i).filter(i => !bpGroups[i].done && !bpGroups[i].item && bpGroups[i].code && !bpGroups[i].inPi)).map(i => bpGroups[i]).filter(Boolean);
+  const open = list.filter(g => g.inPi);
+  const todo = list.filter(g => !g.inPi && !g.done && !g.item);
+  if (!todo.length && !open.length) return toast('ℹ️ No group with an unknown barcode is waiting.');
+  const rows = [];
+  for (let k = 0; k < todo.length; k++) {
+    const g = todo[k];
+    showLoading(`Loading photos ${k + 1} of ${todo.length}…`);
+    try {
+      const srcs = g.cleaned ? g.photos : await bpPhotoData(g), photos = [];
+      for (const src of srcs) photos.push(await piPhotoFromSrc(src));
+      if (!photos.length) continue;
+      if (g.cleaned) photos.forEach(p => { p.clean = p.src; p.useClean = true; }); // already cleaned here
+      const r = piNewRow(photos[0]); r.photos = photos; r.barcode = g.code; r.bpGroup = g;
+      piRows.push(r); rows.push(r); g.inPi = true; g.err = '';
+    } catch (e) { g.err = piWhy(e); }
+  }
+  hideLoading(); bpRender();
+  document.getElementById('bp-modal').classList.remove('open');
+  piOpen();
+  if (!rows.length) return;
+  await piNameRows(rows);
+  if (piCleanMode() === 'ai') await piCleanAll();
+}
+// Called by 📸 New items from photos once the item is made and its photos are saved.
+async function bpFinishFromPi(g, item) {
+  g.done = true; g.inPi = false; g.item = item; g.err = '';
+  if (g.src === 'staff') try { await piSite('/api/pos/staff-photos', { action: 'delete', id: g.id }, 30000); } catch (e) {}
+  bpRender();
 }
 async function bpDelete(i) {
   const g = bpGroups[i]; if (!g) return;

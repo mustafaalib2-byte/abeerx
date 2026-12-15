@@ -15,6 +15,7 @@ export const maxDuration = 60;
  *   add   { code, photos: [base64 jpeg] }   staff or admin -> { id }
  *   list                                    admin -> { groups: [{ id, code, by, at, photos: [url] }] }
  *   take  { id, key, sku, main? }           admin -> { files }  the photos join the item's website photos
+ *   photos { id }                           admin -> { photos: [base64 jpeg] }
  *   delete { id }                           admin -> {}
  */
 const INBOX = "staff-inbox/";
@@ -93,6 +94,16 @@ export async function POST(req: NextRequest) {
       }
       for (const k of await listInbox(id)) await s3.send(new DeleteObjectCommand({ Bucket: bucketName(), Key: k }));
       return NextResponse.json({ success: true, files: info(files) }, { headers: POS_CORS_HEADERS });
+    }
+    if (action === "photos") { // the group's photos as base64, so the POS can clean / name them with AI
+      const id = safeId(body.id);
+      const keys = (await listInbox(id)).filter(k => /\.jpg$/.test(k)).sort((a, b) => parseInt(a.split("/").pop()!) - parseInt(b.split("/").pop()!));
+      const photos: string[] = [];
+      for (const k of keys) {
+        const out = await s3.send(new GetObjectCommand({ Bucket: bucketName(), Key: k }));
+        photos.push(Buffer.from(await out.Body!.transformToByteArray()).toString("base64"));
+      }
+      return NextResponse.json({ success: true, photos }, { headers: POS_CORS_HEADERS });
     }
     if (action === "delete") {
       const id = safeId(body.id);
