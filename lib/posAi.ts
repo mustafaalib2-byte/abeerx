@@ -24,6 +24,25 @@ export class PosError extends Error {
   constructor(message: string, status = 400) { super(message); this.status = status; }
 }
 
+const FIREBASE_DB = "https://abeerx-final-default-rtdb.firebaseio.com";
+
+/** Admin, or an active staff login (abeerx/staffAccounts/<uid>, read with the user's own token). */
+export async function requirePosUser(token: unknown): Promise<{ email: string; uid: string; admin: boolean; name: string }> {
+  if (!token || typeof token !== "string") throw new PosError("Not allowed: log in first", 401);
+  const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${FIREBASE_WEB_API_KEY}`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken: token }), cache: "no-store",
+  });
+  const body = await res.json().catch(() => ({}));
+  const u = body?.users?.[0];
+  const email = String(u?.email || "").toLowerCase(), uid = String(u?.localId || "");
+  if (!res.ok || !uid) throw new PosError("Not allowed: log in again", 401);
+  if (email && ADMIN_EMAILS.includes(email)) return { email, uid, admin: true, name: "Admin" };
+  const rec = await fetch(`${FIREBASE_DB}/abeerx/staffAccounts/${encodeURIComponent(uid)}.json?auth=${encodeURIComponent(token)}`, { cache: "no-store" })
+    .then(r => (r.ok ? r.json() : null)).catch(() => null);
+  if (!rec || rec.active === false) throw new PosError("Not allowed: this login is not a staff account", 401);
+  return { email, uid, admin: false, name: String(rec.name || email || "Staff") };
+}
+
 export async function requirePosAdmin(token: unknown): Promise<string> {
   if (!token || typeof token !== "string") throw new PosError("Not allowed: log in as Admin", 401);
   const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${FIREBASE_WEB_API_KEY}`, {

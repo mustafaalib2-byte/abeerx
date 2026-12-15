@@ -3545,6 +3545,7 @@ var qrcode = function() {
           </label>
           <button class="btn btn-outline admin-only" style="color:#1d6b4f; border-color:#1d6b4f;" onclick="openOpeningStock()" title="One time: upload the stock list from your old system so the POS starts with that stock">📦 Opening stock (one time)</button>
           <button class="btn btn-outline admin-only" style="color:var(--rust); border-color:var(--rust);" onclick="sbOpen()" title="Read a supplier bill, match its lines to your items, make the new items, and fill this bill">📥 Supplier bill → items</button>
+          <button class="btn btn-outline admin-only" id="pur-red-new-btn" style="display:none; color:#fff; background:var(--rust); border-color:var(--rust);" onclick="purNewItemsFromRed()" title="Red lines are items that are not in your catalogue yet: make them all as new items (next SKUs, with the bill's barcode and name) in one window">➕ Make new items for red lines</button>
           <button class="btn btn-outline admin-only" style="color:var(--brand-pink); border-color:var(--brand-pink);" onclick="piOpen()" title="Perfumes with no item yet: ChatGPT reads the box photo and suggests the name and details, you check, then the items (SKU) and their website photos are made">📸 New items from photos</button>
           <button class="btn btn-outline admin-only" style="color:#7a4b16; border-color:#ecd3ad;" onclick="purOldApplyAll()" title="Put each item's last purchase rate in every row at once (this supplier's last bill first, else any supplier). Ctrl+Z undoes it. Tap the small tag on a Rate box to pick a different old purchase for that row.">🕘 Last rates → all rows</button>
           <button class="btn btn-outline" style="color:var(--rust); border-color:var(--rust);" onclick="clearRows('purchase')">🗑 Clear All Items</button>
@@ -4360,7 +4361,7 @@ var qrcode = function() {
     <!-- SETTINGS PANEL -->
     <div id="panel-catalog" class="panel">
       <div class="card" style="border-left: 5px solid var(--brand-pink);">
-        <div class="card-title">➕ Add or Edit a Perfume <button type="button" class="btn btn-outline sb-small" style="float:right; color:var(--brand-pink); border-color:var(--brand-pink);" onclick="piOpen()" title="Many new perfumes? Photograph the boxes and let ChatGPT name them">📸 New items from photos</button></div>
+        <div class="card-title">➕ Add or Edit a Perfume <span style="float:right; display:flex; gap:6px;"><button type="button" class="btn btn-outline sb-small" style="color:#1d6b4f; border-color:#1d6b4f;" onclick="bpOpen()" title="Product photos + one barcode photo: the photos go to the item with that barcode (also from staff phones)">📷 Photos by barcode</button><button type="button" class="btn btn-outline sb-small" style="color:var(--brand-pink); border-color:var(--brand-pink);" onclick="piOpen()" title="Many new perfumes? Photograph the boxes and let ChatGPT name them">📸 New items from photos</button></span></div>
         <p style="font-size:0.9rem; color:var(--muted); margin-bottom:15px; line-height:1.5;">
           Type the item name (e.g. <b>DIOR SAUVAGE EDP 100 ML</b>). The app checks it against your ~<span id="catalog-item-count">0</span> existing items, gives the next SKU, and fills what it can: brand, gender, concentration, size and tester from the name, and scent family, accords and notes from another size of the same perfume. Everything the website shows is here, so no Excel is needed. After saving, add the photos right here. Fields marked * are needed for a new item.
         </p>
@@ -15918,7 +15919,7 @@ function purOldApplyAll() {
 
 function calcTotal(type) { 
   if (type === 'sale' || type === 'quote') refreshLastRates(type);
-  if (type === 'purchase') purOldRefresh();
+  if (type === 'purchase') { purOldRefresh(); clearTimeout(calcTotal._red); calcTotal._red = setTimeout(() => { try { purRedCheck(); } catch (e) {} }, 400); }
   if (type === 'expense') {
       let sub = 0; document.querySelectorAll('#expense-rows .r-amount').forEach(el => { sub += parseFloat(el.value) || 0; });
       document.getElementById('exp-total').textContent = fmt(sub); return;
@@ -21135,9 +21136,42 @@ function sbPasteToRows(text) {
 }
 
 // ---------- opening ----------
+// ---------- ➕ Make new items for red lines (owner, 15 Dec 2026) ----------
+// After "Import Supplier Bill by SKU", lines whose barcode is not in the catalogue stay red with the bill's
+// barcode and name. This opens the Supplier bill → items window with exactly those lines, each one already
+// a new item (next SKU, the bill's barcode saved on it, perfume details read from the name). Create turns
+// the red rows into the new items; qty, rate and VAT on the bill are kept.
+let sbRowMode = false;
+function purRedRows() {
+  const known = new Set(items.map(normKey));
+  return [...document.querySelectorAll('#purchase-rows tr')].filter(tr => {
+    const v = ((tr.querySelector('.item-name') || {}).value || '').trim();
+    return tr.id && v && !known.has(normKey(v));
+  });
+}
+function purRedCheck() {
+  const b = document.getElementById('pur-red-new-btn'); if (!b) return;
+  const n = isAdmin ? purRedRows().length : 0;
+  b.style.display = n ? '' : 'none';
+  b.textContent = `➕ Make new items for ${n} red line${n === 1 ? '' : 's'}`;
+}
+function purNewItemsFromRed() {
+  if (!isAdmin) return toast('❌ Admin login required.');
+  const rows = purRedRows();
+  if (!rows.length) { purRedCheck(); return toast('✅ No red lines: every line is an item in your catalogue.'); }
+  const num = v => parseFloat(String(v || '').replace(/,/g, '')) || 0;
+  const lines = rows.map(tr => {
+    const val = c => ((tr.querySelector(c) || {}).value || '').trim();
+    const code = val('.r-sku').replace(/\s+/g, '');
+    return { sup: val('.item-name').replace(/․/g, '.'), qty: num(val('.r-qty')) || 1, rate: num(val('.r-rate')), tax: num(val('.r-tax')), code: /^[A-Za-z0-9-]{4,40}$/.test(code) ? code : '', rowId: tr.id };
+  });
+  sbOpen();
+  sbRowMode = true;
+  sbLoad({ lines });
+}
 function sbOpen() {
   if (!isAdmin) return toast('❌ Admin login required for purchases.');
-  sbLines = []; sbIndex = null;
+  sbLines = []; sbIndex = null; sbRowMode = false;
   document.getElementById('sb-input').style.display = '';
   document.getElementById('sb-paste').value = '';
   sbDhInit();
@@ -21177,7 +21211,8 @@ function sbLoad(res) {
     else {
       line.sugg = sbSuggest(l.sup);
       if (line.sugg.length) line.kind = 'similar';
-      else { line.choice = { isNew: true }; sbMakeNew(line); }
+      // red lines of a purchase bill: their barcode is not in the catalogue, so they start as new items
+      if (!line.sugg.length || (sbRowMode && l.code)) { line.choice = { isNew: true }; sbMakeNew(line); }
     }
     return line;
   });
@@ -21638,6 +21673,26 @@ async function sbCreate() {
   } catch (e) {
     hideLoading(); btn.disabled = false; console.error(e);
     return toast('❌ Could not create the items (nothing was added to the bill). Check the internet and try again.');
+  }
+  if (sbRowMode) {
+    // "Make new items for red lines": the red rows already on the bill now point at their (new or chosen) items.
+    let fixed = 0;
+    keep.forEach(l => {
+      const tr = l.rowId && document.getElementById(l.rowId); if (!tr) return;
+      const item = l.choice.isNew ? l.made : l.choice.item;
+      const sku = (itemDetails[item] && itemDetails[item].sku) || '';
+      const box = tr.querySelector('.item-name'), skuEl = tr.querySelector('.r-sku');
+      if (box) { box.value = item; box.dataset.prev = item; box.removeAttribute('style'); box.removeAttribute('title'); }
+      if (skuEl) skuEl.value = sku;
+      const th = tr.querySelector('.row-thumb-wrap'); if (th) th.innerHTML = getItemThumbHtml(item, 32);
+      try { calcRow(l.rowId, 'purchase'); } catch (e) {}
+      fixed++;
+    });
+    calcTotal('purchase'); purRedCheck();
+    document.getElementById('sb-modal').classList.remove('open');
+    bpGroups.forEach(g => { if (!g.item && g.code) g.item = bcItemFor(g.code); });
+    btn.disabled = false; sbLines = []; sbRowMode = false;
+    return toast(`✅ ${news.length} new item${news.length === 1 ? '' : 's'} made (barcodes saved) and ${fixed} red line${fixed === 1 ? '' : 's'} fixed. Check the bill, then Save. Add their photos in Item Catalog or 📷 Photos by barcode.`);
   }
   // Fill the purchase bill: empty rows go, then one row per line (the supplier's text is kept on the row).
   document.querySelectorAll('#purchase-rows tr').forEach(tr => { if (!(tr.querySelector('.item-name').value || '').trim()) tr.remove(); });
@@ -22786,6 +22841,7 @@ function saveNewCatalogItem() {
         if (isUpdatingExisting) { toast(`✅ "${itemKey}" updated.`); catClearForm(); requestWebsiteCatalogRefresh(); return; }
         // A new item stays open in this card, so its photos can be added straight away.
         toast(`✅ "${itemKey}" added with SKU ${sku}. Now add its photos below.`);
+        if (bpWaiting && (f.barcodes || []).includes(bpWaiting.code)) { bpWaiting.item = itemKey; bpWaiting = null; setTimeout(() => { bpOpen(); toast('📷 The new item is linked: press 💾 Save photos.'); }, 600); }
         catClearForm();
         useExistingCatalogItem(itemKey);
         requestWebsiteCatalogRefresh();
@@ -23053,6 +23109,192 @@ async function catSaveItemEdit(oldName, newName, price, sku, f) {
     if (failed) alert(`✅ "${newName}" saved, and all invoices, quotations and purchases were updated.\n⚠️ Could not change: ${[...new Set(failedWhat)].join(', ')}.\nIf a web order there is still open, check that its line shows "${newName}" before you make its invoice.`);
     else toast(`✅ "${newName}" saved${renamed ? ` — name changed on ${ieCountText(plan.n, true)}` : ''}${skuChanged ? `, SKU now ${sku}` : ''}.`);
 }
+// ==========================================================================
+// 📷 PHOTOS BY BARCODE (owner, 15 Dec 2026). Take 2-4 photos of a product, then ONE photo of its
+// barcode. The barcode photo is read (phone camera BarcodeDetector, else the ZXing library) and the
+// product photos taken before it go to the item with that barcode (itemByBarcode / SKU), as website
+// photos (same naming as the Item Catalog photo box). The barcode photo itself is not saved.
+// Photos come from this computer (📁) or from staff phones (public/staff-photos.html → the R2 inbox,
+// /api/pos/staff-photos); Admin checks each group and presses Save.
+// ==========================================================================
+const BC_ZXING_URL = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.23.0/umd/index.min.js';
+let _bcZxing = null;
+function bcLoadZxing() {
+  if (window.ZXing) return Promise.resolve(window.ZXing);
+  if (!_bcZxing) _bcZxing = new Promise((ok, bad) => { const sc = document.createElement('script'); sc.src = BC_ZXING_URL; sc.onload = () => ok(window.ZXing); sc.onerror = () => { _bcZxing = null; bad(new Error('barcode reader could not load')); }; document.head.appendChild(sc); });
+  return _bcZxing;
+}
+// Reads a barcode from a photo (data URL). Returns the code or ''.
+async function bcDecode(src) {
+  const im = await piLoadImage(src);
+  if ('BarcodeDetector' in window) {
+    try { const d = new window.BarcodeDetector(); const r = await d.detect(im); if (r && r[0] && r[0].rawValue) return String(r[0].rawValue).trim(); } catch (e) {}
+  }
+  let Z; try { Z = await bcLoadZxing(); } catch (e) { return ''; }
+  const hints = new Map(); hints.set(Z.DecodeHintType.TRY_HARDER, true);
+  const reader = new Z.MultiFormatReader(); reader.setHints(hints);
+  const W = im.naturalWidth || im.width, H = im.naturalHeight || im.height;
+  for (const max of [1600, 1000, 2400]) {
+    for (const rot of [0, 90]) {
+      const s = Math.min(1, max / Math.max(W, H)), c = document.createElement('canvas');
+      const w = Math.round(W * s), h = Math.round(H * s);
+      c.width = rot ? h : w; c.height = rot ? w : h;
+      const g = c.getContext('2d');
+      if (rot) { g.translate(h, 0); g.rotate(Math.PI / 2); }
+      g.drawImage(im, 0, 0, w, h);
+      try { const r = reader.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(c))), hints); if (r && r.getText()) return String(r.getText()).trim(); } catch (e) {}
+    }
+  }
+  return '';
+}
+// The item a scanned code belongs to: its barcodes, then its SKU (old SKUs too).
+function bcItemFor(code) {
+  const c = String(code || '').trim(); if (!c) return null;
+  const byBc = itemByBarcode(c); if (byBc && items.includes(byBc)) return byBc;
+  const low = c.toLowerCase();
+  return items.find(n => { const d = itemDetails[n] || {}; return String(d.sku || '').trim().toLowerCase() === low || (Array.isArray(d.oldSkus) && d.oldSkus.some(o => String(o).toLowerCase() === low)); }) || null;
+}
+
+let bpGroups = []; // [{ id, src: 'pc'|'staff', code, photos:[dataUrl|url], item, by, at, done, err }]
+function bpOpen() {
+  if (!isAdmin) return toast('❌ Admin login required.');
+  let m = document.getElementById('bp-modal');
+  if (!m) {
+    m = document.createElement('div'); m.className = 'modal-bg'; m.id = 'bp-modal';
+    m.innerHTML = `<div class="modal" style="max-width:1000px; width:96vw; max-height:92vh; overflow:auto;">
+      <h3>📷 Photos by barcode</h3>
+      <div class="modal-sub">Take 2 to 4 photos of a product, then <b>one photo of its barcode</b>, then the next product. The barcode photo is read and the photos before it go to the item with that barcode. Staff can do this on the phone at <b>abeerx.com/staff-photos.html</b>; their photos wait here until you Save them.</div>
+      <div class="sb-bar sb-tools" style="margin:10px 0;">
+        <button type="button" class="btn btn-outline sb-small" id="bp-inbox-btn" onclick="bpLoadInbox()">📥 From staff phones</button>
+        <label class="btn btn-outline sb-small" style="cursor:pointer;">📁 Add photos from this computer<input type="file" accept="image/*" multiple style="display:none;" onchange="bpAddFiles(this)"></label>
+        <label style="display:flex; align-items:center; gap:6px; font-size:0.8rem; text-transform:none; letter-spacing:0;"><input type="checkbox" id="bp-main" style="width:auto; margin:0;"> First photo becomes the main photo</label>
+        <span style="flex:1"></span>
+        <button type="button" class="btn btn-sage sb-small" onclick="bpSaveAll()">✅ Save all ready groups</button>
+      </div>
+      <div id="bp-list"></div>
+      <div class="action-buttons"><button class="btn btn-outline" onclick="document.getElementById('bp-modal').classList.remove('open')">Close</button></div></div>`;
+    document.body.appendChild(m);
+  }
+  m.classList.add('open');
+  bpRender();
+  bpLoadInbox(true);
+}
+function bpRender() {
+  const box = document.getElementById('bp-list'); if (!box) return;
+  if (!bpGroups.length) { box.innerHTML = '<div style="padding:20px; text-align:center; color:var(--muted);">No photos yet. Press 📥 From staff phones, or 📁 Add photos (in the order you took them).</div>'; return; }
+  box.innerHTML = bpGroups.map((g, i) => {
+    const d = g.item ? (itemDetails[g.item] || {}) : null;
+    const head = g.done ? `<div class="pi-done">✅ Saved on <b>${escH(g.item)}</b>${g.err ? '' : ' (on abeerx.com within about 2 minutes)'}</div>`
+      : !g.code ? `<div class="pi-err">⚠️ No barcode photo after these photos. Type the barcode or SKU: <input style="width:170px; display:inline-block; padding:3px 6px;" onchange="bpSetCode(${i}, this.value)" placeholder="barcode / SKU"></div>`
+      : g.item ? `<div class="sb-ok">✅ Barcode <b>${escH(g.code)}</b> → <b>${escH(g.item)}</b> <span class="sb-mut">SKU ${escH(d.sku || '—')}</span> <button type="button" class="sb-link" onclick="bpPick(${i})">other item…</button></div>`
+      : `<div class="pi-err">🔴 Barcode <b>${escH(g.code)}</b> is not in your catalogue. <button type="button" class="sb-link" onclick="bpPick(${i})">Put it on an item…</button> · <button type="button" class="sb-link" onclick="bpNewItem(${i})">➕ Make a new item with this barcode</button></div>`;
+    const pics = g.photos.map(u => `<img src="${escH(u)}" style="width:86px; height:86px; object-fit:contain; background:#fff; border:1px solid var(--border); border-radius:6px;">`).join('');
+    return `<div class="sb-line ${g.done ? 'ok' : g.item ? 'new' : 'todo'}" style="display:flex; gap:12px; align-items:flex-start; flex-wrap:wrap;">
+      <div style="display:flex; gap:6px; flex-wrap:wrap; max-width:440px;">${pics}</div>
+      <div style="flex:1; min-width:260px; font-size:0.85rem;">${head}
+        <div style="font-size:0.75rem; color:var(--muted); margin-top:4px;">${g.photos.length} photo${g.photos.length === 1 ? '' : 's'} · ${g.src === 'staff' ? `📱 ${escH(g.by || 'staff')}${g.at ? ' · ' + new Date(g.at).toLocaleString() : ''}` : '💻 this computer'}</div>
+        ${g.err ? `<div class="pi-err">⚠️ ${escH(g.err)}</div>` : ''}
+        ${g.done ? '' : `<div style="margin-top:6px; display:flex; gap:6px;">${g.item ? `<button type="button" class="btn btn-sage sb-small" onclick="bpSave(${i})">💾 Save photos</button>` : ''}<button type="button" class="btn btn-outline sb-small" style="color:var(--rust); border-color:var(--rust);" onclick="bpDelete(${i})">🗑 ${g.src === 'staff' ? 'Delete' : 'Remove'}</button></div>`}
+      </div></div>`;
+  }).join('');
+}
+async function bpLoadInbox(quiet) {
+  const btn = document.getElementById('bp-inbox-btn');
+  try {
+    if (btn) btn.textContent = '⏳ Loading…';
+    const body = await piSite('/api/pos/staff-photos', { action: 'list' }, 30000);
+    const have = new Set(bpGroups.map(g => g.id));
+    (body.groups || []).forEach(x => { if (!have.has(x.id)) bpGroups.push({ id: x.id, src: 'staff', code: String(x.code || ''), photos: x.photos || [], item: bcItemFor(x.code), by: x.by, at: x.at }); });
+    if (btn) btn.textContent = `📥 From staff phones (${bpGroups.filter(g => g.src === 'staff' && !g.done).length})`;
+    bpRender();
+    if (!quiet) toast(`📥 ${(body.groups || []).length} group${(body.groups || []).length === 1 ? '' : 's'} from staff phones.`);
+  } catch (e) {
+    if (btn) btn.textContent = '📥 From staff phones';
+    if (!quiet) toast('❌ Staff photos not loaded: ' + piWhy(e));
+  }
+}
+async function bpAddFiles(inp) {
+  const files = Array.from(inp.files || []); inp.value = '';
+  if (!files.length) return;
+  // The order they were taken in: the camera's time, then the file name.
+  files.sort((a, b) => (a.lastModified - b.lastModified) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+  let cur = [], groups = 0;
+  for (let k = 0; k < files.length; k++) {
+    showLoading(`Reading photo ${k + 1} of ${files.length}…`);
+    let src;
+    try { src = piShrink(await piLoadImage(await piFileToDataUrl(files[k])), 1400, 0.86); } catch (e) { continue; }
+    let code = '';
+    try { code = await bcDecode(await piFileToDataUrl(files[k])); } catch (e) {}
+    if (code) {
+      if (cur.length) { bpGroups.push({ id: 'pc' + Date.now() + k, src: 'pc', code, photos: cur, item: bcItemFor(code) }); groups++; }
+      else toast(`ℹ️ Barcode ${code} had no product photos before it.`);
+      cur = [];
+    } else cur.push(src);
+  }
+  if (cur.length) bpGroups.push({ id: 'pc' + Date.now(), src: 'pc', code: '', photos: cur, item: null });
+  hideLoading(); bpRender();
+  toast(`📷 ${groups} product${groups === 1 ? '' : 's'} found by barcode${cur.length ? `, ${cur.length} photo${cur.length === 1 ? '' : 's'} at the end without a barcode photo` : ''}.`);
+}
+function bpSetCode(i, v) { const g = bpGroups[i]; if (!g) return; g.code = String(v || '').trim(); g.item = bcItemFor(g.code); bpRender(); }
+function bpPick(i) {
+  const g = bpGroups[i]; if (!g) return;
+  const q = prompt(`Put these photos on which item?\nType its SKU or exact name:`);
+  if (!q || !q.trim()) return;
+  const k = q.trim().toLowerCase();
+  const name = items.find(n => String((itemDetails[n] || {}).sku || '').trim().toLowerCase() === k) || items.find(n => n.toLowerCase() === k) || items.find(n => n.toLowerCase().replace(/[․�]/g, '.') === k);
+  if (!name) return toast('❌ No item with that SKU or name.');
+  g.item = name;
+  if (g.code && !itemBarcodes(name).includes(g.code) && String((itemDetails[name] || {}).sku || '') !== g.code && confirm(`Also save barcode ${g.code} on "${name}", so it scans next time?`)) saveItemBarcodes(name, itemBarcodes(name).concat([g.code]));
+  bpRender();
+}
+// New item for an unknown barcode: the Item Catalog card opens with the barcode filled; after Save the group finds it.
+function bpNewItem(i) {
+  const g = bpGroups[i]; if (!g) return;
+  document.getElementById('bp-modal').classList.remove('open');
+  showTab('catalog', document.getElementById('nav-catalog'));
+  catClearForm();
+  catSetVal('barcodes', g.code); catEdited.add('barcodes');
+  bpWaiting = g;
+  const n = document.getElementById('cat-new-name'); if (n) { n.closest('.card').scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => n.focus(), 300); }
+  toast(`Type the item name, price and details, then Save. Its photos are added from 📷 Photos by barcode.`);
+}
+let bpWaiting = null;
+async function bpSave(i, quiet) {
+  const g = bpGroups[i]; if (!g || g.done || !g.item) return false;
+  const sku = String((itemDetails[g.item] || {}).sku || '').trim();
+  if (!sku) { g.err = 'this item has no SKU yet: give it one in Item Catalog first'; bpRender(); return false; }
+  const main = !!(document.getElementById('bp-main') || {}).checked;
+  if (!quiet) showLoading('Saving photos…');
+  try {
+    let files;
+    if (g.src === 'staff') files = (await piSite('/api/pos/staff-photos', { action: 'take', id: g.id, key: g.item, sku, main }, 58000)).files || [];
+    else for (let k = 0; k < g.photos.length; k++) files = await itemPhotosCall({ action: 'upload', key: g.item, sku, data: g.photos[k].split(',')[1], main: main && k === 0 });
+    catPhotosToThumbs(g.item, sku, files || []);
+    if (g.code && !itemBarcodes(g.item).includes(g.code) && sku !== g.code && !itemByBarcode(g.code)) await saveItemBarcodes(g.item, itemBarcodes(g.item).concat([g.code]));
+    g.done = true; g.err = '';
+    writeAudit({ action: 'itemPhoto', docType: 'items', docId: String(Date.now()), num: g.item, after: { what: 'photos by barcode', code: g.code, photos: g.photos.length } });
+    requestWebsiteCatalogRefresh();
+  } catch (e) { g.err = piWhy(e); }
+  if (!quiet) { hideLoading(); bpRender(); toast(g.done ? `✅ ${g.photos.length} photo${g.photos.length === 1 ? '' : 's'} saved on "${g.item}".` : '❌ Not saved: ' + g.err); }
+  return g.done;
+}
+async function bpSaveAll() {
+  const todo = bpGroups.map((g, i) => i).filter(i => !bpGroups[i].done && bpGroups[i].item);
+  if (!todo.length) return toast('ℹ️ No group is ready (each needs an item).');
+  let ok = 0;
+  for (let k = 0; k < todo.length; k++) { showLoading(`Saving ${k + 1} of ${todo.length}…`); if (await bpSave(todo[k], true)) ok++; }
+  hideLoading(); bpRender();
+  toast(`✅ Photos saved for ${ok} of ${todo.length} item${todo.length === 1 ? '' : 's'}.`);
+}
+async function bpDelete(i) {
+  const g = bpGroups[i]; if (!g) return;
+  if (g.src === 'staff') {
+    if (!confirm('Delete these staff photos for good?')) return;
+    try { await piSite('/api/pos/staff-photos', { action: 'delete', id: g.id }, 30000); } catch (e) { return toast('❌ Not deleted: ' + piWhy(e)); }
+  }
+  bpGroups.splice(i, 1); bpRender();
+}
+
 // ---- Website photos of the item open in the card (15 Dec 2026) ----
 // abeerx.com finds an item's photos by their FILE NAMES on Cloudflare R2 ("<name>_<sku>.jpg" = main,
 // "_2", "_3"… = extra; lib/catalogBuilder.ts). /api/r2/item-photos lists, adds, deletes and re-orders
@@ -27608,11 +27850,12 @@ function importPurchaseExcel(event) {
       if (gt && vats.length === 1 && vats[0] > 0) gt.value = vats[0];
       document.querySelectorAll('#purchase-rows tr').forEach(r => { if (r.id) calcRow(r.id, 'purchase'); });
       calcTotal('purchase'); hideLoading(); event.target.value = '';
+      purRedCheck();
 
       const vatNote = vats.length === 1 && vats[0] > 0 ? ` VAT ${vats[0]}% applied.` : '';
       const sciNote = sciCodes ? ` ${sciCodes} barcodes were in 8.05E+12 form; set the Barcode column to Text.` : '';
       toast((notFound
-        ? `⚠️ Supplier bill imported: ${bySku} found by SKU/barcode, ${notFound} NOT FOUND (red rows, please check).`
+        ? `⚠️ Supplier bill imported: ${bySku} found by SKU/barcode, ${notFound} NOT FOUND (red rows). Press ➕ Make new items for red lines to add them.`
         : `✅ Supplier bill imported: all ${bySku} items found by SKU/barcode.`) + vatNote + sciNote);
     } catch(err) { hideLoading(); toast('❌ Error parsing Excel.'); console.error(err); }
   };
