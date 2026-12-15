@@ -5281,7 +5281,7 @@ var qrcode = function() {
       <button type="button" class="btn btn-sage sb-small" id="pi-name-btn" onclick="piNameAll(true)" title="ChatGPT (your OpenAI key on the website) reads each photo in fine detail">✨ Name with AI</button>
       <span style="border-left:1px solid var(--border); height:22px;"></span>
       <select id="pi-clean-mode" onchange="piSetCleanMode(this.value)" style="width:auto; padding:4px 6px; font-size:0.8rem;" title="How photos are made ready for the website">
-        <option value="ai">✨ AI clean (ChatGPT, white background)</option><option value="free">Free tidy (this computer)</option><option value="none">Keep original photos</option></select>
+        <option value="ai">✨ AI clean (ChatGPT, white background, checked)</option><option value="free">Free tidy (this computer)</option><option value="none">Keep original photos</option></select>
       <button type="button" class="btn btn-sage sb-small" id="pi-clean-btn" onclick="piCleanAll()">✨ Clean photos</button>
       <span id="pi-clean-note" style="font-size:0.75rem; color:var(--muted);"></span>
       <span style="flex:1"></span>
@@ -22003,18 +22003,20 @@ async function piCleanAll() {
   if (mode === 'none') return toast('ℹ️ Photo clean-up is set to "Keep original photos".');
   const jobs = [];
   const dup = piDupMap(); // copies are not cleaned (saves money)
-  piRows.forEach(r => { if (!r.photosDone) r.photos.forEach(p => { if (!p.clean && !dup.has(p)) jobs.push({ r, p }); }); });
+  piRows.forEach(r => { if (!r.photosDone) r.photos.forEach(p => { if (!p.clean && !p.rejected && !dup.has(p)) jobs.push({ r, p }); }); });
   if (!jobs.length) return toast('ℹ️ Every photo is already cleaned.');
   if (mode === 'ai' && piAiClean === false) return toast('⚠️ The website has no photo AI key (OPENAI_API_KEY). Choose "Free tidy" or add the key in Vercel.');
   piBusy = true;
   const btn = document.getElementById('pi-clean-btn'); if (btn) btn.disabled = true;
-  let ok = 0, why = '';
+  let ok = 0, why = '', kept = 0;
   for (let k = 0; k < jobs.length; k++) {
     const { p } = jobs[k];
-    if (btn) btn.textContent = `⏳ Cleaning ${k + 1}/${jobs.length}${mode === 'ai' ? ' (about 30 s each)' : ''}…`;
+    if (btn) btn.textContent = `⏳ Cleaning ${k + 1}/${jobs.length}${mode === 'ai' ? ' (about 1 min each, with the check)' : ''}…`;
     try {
       if (mode === 'ai') {
         const body = await piSite('/api/pos/photos', { action: 'clean', data: p.src.split(',')[1] }, 290000);
+        // The website compares the cleaned photo with the original; if the AI changed the product, the original stays.
+        if (body.rejected) { p.rejected = body.why || 'the AI changed the product'; kept++; piRender(); continue; }
         p.clean = `data:${body.mime || 'image/png'};base64,${body.data}`;
       } else p.clean = await piFreeTidy(p.src);
       p.useClean = true; ok++;
@@ -22024,7 +22026,8 @@ async function piCleanAll() {
   piBusy = false;
   if (btn) { btn.disabled = false; btn.textContent = '✨ Clean photos'; }
   piRender();
-  toast(ok === jobs.length ? `✨ ${ok} photo${ok === 1 ? '' : 's'} cleaned. Tap a photo to switch between original and clean.` : `⚠️ ${ok} of ${jobs.length} cleaned: ${why}`);
+  const keptTxt = kept ? ` ${kept} kept as the original photo, because the AI changed the product (🛡️ on the photo says what).` : '';
+  toast(ok + kept === jobs.length ? `✨ ${ok} photo${ok === 1 ? '' : 's'} cleaned and checked.${keptTxt} Tap a photo to switch between original and clean.` : `⚠️ ${ok} of ${jobs.length} cleaned: ${why}.${keptTxt}`);
 }
 async function piFreeTidy(src) {
   const im = await piLoadImage(src);
@@ -22130,7 +22133,7 @@ function piRender() {
   const mode = piCleanMode();
   const cm = document.getElementById('pi-clean-mode'); if (cm) cm.value = mode;
   const note = document.getElementById('pi-clean-note');
-  if (note) note.textContent = mode === 'ai' ? (piAiClean === false ? '⚠️ website has no photo AI key yet' : 'white background, product unchanged; paid OpenAI credit, about 30 s a photo') : mode === 'free' ? 'free: square, white edges, colours evened' : '';
+  if (note) note.textContent = mode === 'ai' ? (piAiClean === false ? '⚠️ website has no photo AI key yet' : 'white background; each result is checked against the original and thrown away if the product changed') : mode === 'free' ? 'free: square, white edges, colours evened' : '';
   const todo = piRows.filter(r => !r.photosDone);
   document.getElementById('pi-count').textContent = piRows.length ? `${piRows.length} row${piRows.length === 1 ? '' : 's'} · ${todo.filter(r => r.mode === 'new' && !r.made).length} new item${todo.filter(r => r.mode === 'new' && !r.made).length === 1 ? '' : 's'} · ${todo.filter(r => r.mode === 'existing').length} photo-only` : '';
   const cb = document.getElementById('pi-create'); cb.disabled = !todo.length || piBusy;
@@ -22145,7 +22148,7 @@ function piRender() {
     const rowCopyOf = r.photos.length && r.photos.every(p => dup.has(p)) ? dup.get(r.photos[0]) : 0;
     const photos = r.photos.map((p, k) => `<div class="pi-ph ${k === 0 ? 'main' : ''}">
         <img src="${p.useClean && p.clean ? p.clean : p.src}" onclick="piToggleClean('${id}',${k})" title="${p.clean ? 'Tap: switch original / clean' : ''}" style="${p.useClean && p.clean ? 'background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px;' : ''}">
-        <div class="pi-ph-tag">${k === 0 ? 'Main' : `#${k + 1}`}${p.clean ? (p.useClean ? ' · ✨ clean' : ' · original') : ''}${p.inboxKey ? ' · 📥' : ''}</div>
+        <div class="pi-ph-tag">${k === 0 ? 'Main' : `#${k + 1}`}${p.clean ? (p.useClean ? ' · ✨ clean' : ' · original') : p.rejected ? ` · <span title="${escH('AI clean-up was thrown away: ' + p.rejected)}" style="color:var(--rust);">🛡️ original kept</span>` : ''}${p.inboxKey ? ' · 📥' : ''}</div>
         ${dup.has(p) ? `<div class="pi-ph-tag" style="color:#c2410c; font-weight:700;">🟠 copy of row ${dup.get(p)}</div>` : ''}
         ${!r.made && r.photos.length > 1 ? `<div class="pi-ph-btns">${k ? `<button type="button" class="sb-link" onclick="piMain('${id}',${k})">make main</button>` : ''}<button type="button" class="sb-link" onclick="piSplitPhoto('${id}',${k})">own item</button> <button type="button" class="sb-link" style="color:var(--rust);" onclick="piDeletePhoto('${id}',${k})" title="Delete this photo for good">🗑</button></div>` : ''}
       </div>`).join('');
@@ -23309,17 +23312,21 @@ async function bpPhotoData(g) {
 async function bpClean(i) {
   const g = bpGroups[i]; if (!g || g.busy) return;
   g.busy = true; g.err = '';
+  const kept = [];
   try {
     const srcs = await bpPhotoData(g), out = [];
     for (let k = 0; k < srcs.length; k++) {
-      showLoading(`✨ Cleaning photo ${k + 1} of ${srcs.length} (about 30 s each)…`);
+      showLoading(`✨ Cleaning and checking photo ${k + 1} of ${srcs.length} (about 1 minute each)…`);
       const b = await piSite('/api/pos/photos', { action: 'clean', data: await bpJpegB64(srcs[k]) }, 290000);
-      out.push(`data:${b.mime || 'image/jpeg'};base64,${b.data}`);
+      // Checked on the website against the original: if the AI changed the product, the original stays.
+      if (b.rejected) { out.push(srcs[k]); kept.push(`photo ${k + 1}: ${b.why || 'the AI changed the product'}`); }
+      else out.push(`data:${b.mime || 'image/jpeg'};base64,${b.data}`);
     }
     g.orig = g.photos; g.photos = out; g.cleaned = true; g.savedCount = 0;
+    g.err = kept.length ? `🛡️ Original kept for ${kept.join(' · ')}` : '';
   } catch (e) { g.err = piWhy(e); }
   g.busy = false; hideLoading(); bpRender();
-  toast(g.cleaned && !g.err ? '✨ Photos cleaned. Check them, then 💾 Save photos.' : '❌ Not cleaned: ' + g.err);
+  toast(g.cleaned ? (kept.length ? `✨ Cleaned. ${kept.length} photo${kept.length === 1 ? '' : 's'} kept as the original because the AI changed the product.` : '✨ Photos cleaned and checked. Look at them, then 💾 Save photos.') : '❌ Not cleaned: ' + g.err);
 }
 function bpUndoClean(i) { const g = bpGroups[i]; if (!g || !g.orig) return; g.photos = g.orig; g.orig = null; g.cleaned = false; g.savedCount = 0; bpRender(); }
 // 🤖 New item(s) with AI: the groups go to 📸 New items from photos (one row each, all its photos, the

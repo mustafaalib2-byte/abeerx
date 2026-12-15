@@ -118,10 +118,17 @@ export function str(v: unknown, max = 2000): string {
 // only the background, light and framing change. Models are tried in order (OPENAI_IMAGE_MODEL first).
 // gpt-image-1 was shut down on 23 Oct 2026; gpt-image-2 reads input photos at high fidelity by itself.
 const IMAGE_MODELS = [process.env.OPENAI_IMAGE_MODEL, "gpt-image-2", "gpt-image-1.5"].filter(Boolean) as string[];
-export const CLEAN_PROMPT = `Product photo for an online perfume shop.
-Keep the product EXACTLY as it is in the photo: the same bottle, cap, box, shape, colours, logos and every letter of the label, unchanged and readable. Do not redraw, translate or invent any text.
-Remove the background and put the product on a pure white background (#FFFFFF). Centre it, upright and straight, filling about 80% of the square. Even, soft studio light, with a soft natural shadow under it.
-Remove hands, fingers, price stickers, dust and reflections of the room. Do not add anything else.`;
+export const CLEAN_PROMPT = `This is a real photo of a product we sell. It will be shown on our shop's website, and the customer receives exactly what the photo shows, so the product must not change in any way.
+
+Only do this: replace the background with plain pure white (#FFFFFF) and make the light even.
+
+Strict rules:
+- Keep ONLY the objects that are in the photo. If the photo shows only a box, the result shows only that box. Never add a bottle, cap, box, second item, decoration or anything else that is not in the photo.
+- Do not change the product: same shape, same proportions, same colours (cap, bottle, box, liquid, label), same materials, same angle and side facing the camera.
+- Copy every letter, number and symbol exactly as printed: brand, product name, size (ml), EDP/EDT/parfum, barcodes, small print. Never fix, complete, translate, redraw or invent text. If some text is blurry, leave it blurry.
+- Do not change the size or count of anything. Do not straighten or reshape the product.
+- Only remove what is not part of the product: background, hands and fingers holding it, shelves, price stickers that are not printed on the box.
+- If you are not sure about a detail, keep it exactly as it is in the photo. A plain result that is exactly faithful is better than a nicer picture.`;
 
 export async function aiCleanPhoto(bytes: Buffer, mime: string): Promise<{ data: string; mime: string; model: string }> {
   const key = process.env.OPENAI_API_KEY;
@@ -152,4 +159,32 @@ export async function aiCleanPhoto(bytes: Buffer, mime: string): Promise<{ data:
     }
   }
   throw new PosError(`OpenAI: ${lastError || "no image model answered"}`, 502);
+}
+
+/**
+ * Second opinion after a clean-up (owner, 15 Dec 2026: "I cannot afford a mistake"): a vision model
+ * compares the original photo with the cleaned one. Anything added, removed or changed on the product
+ * (text, size, numbers, colours, shape, number of items) = rejected, and the POS keeps the original.
+ */
+export async function aiCheckSame(originalB64: string, cleanedB64: string): Promise<{ same: boolean; why: string }> {
+  const { data } = await aiJson(
+    `You check product photos for an online shop. Photo A is the original photo. Photo B is an edited copy that was only allowed to change the background to white and the light.
+Compare them very carefully and strictly:
+1. Objects: does B show exactly the same items as A, no more and no fewer? (Example of a failure: A shows only a box, B shows a box AND a bottle.) Hands, fingers, shelves and background may be removed.
+2. Text: every word, number and symbol readable on the product in A (brand, name, size like 75 ml or 100 ml, EDP/EDT, small print) must be the same in B. Any changed, added, missing or invented text is a failure. Text that is unreadable in both is fine.
+3. Colours: cap, bottle, liquid, box and label colours must be the same (example of a failure: a black cap became white).
+4. Shape and proportions of every item must be the same.
+If you are not sure, answer same=false.
+Answer JSON only: {"same": true|false, "differences": ["short description of each difference"]}`,
+    [
+      { type: "text", text: "Photo A (original):" },
+      { type: "image_url", image_url: { url: `data:image/jpeg;base64,${originalB64}`, detail: "high" } },
+      { type: "text", text: "Photo B (edited):" },
+      { type: "image_url", image_url: { url: `data:image/jpeg;base64,${cleanedB64}`, detail: "high" } },
+    ],
+    3000,
+  );
+  const d = (data || {}) as { same?: unknown; differences?: unknown };
+  const diffs = Array.isArray(d.differences) ? d.differences.map(x => String(x)).filter(Boolean) : [];
+  return { same: d.same === true && !diffs.length, why: diffs.join("; ").slice(0, 300) || (d.same === true ? "" : "the checker was not sure it is the same product") };
 }
