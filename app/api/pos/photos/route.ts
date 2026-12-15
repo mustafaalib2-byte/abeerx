@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { POS_CORS_HEADERS, PosError, aiCleanPhoto, requirePosAdmin } from "@/lib/posAi";
+import { POS_CORS_HEADERS, PosError, aiCheckSame, aiCleanPhoto, requirePosAdmin } from "@/lib/posAi";
 import { MAX_UPLOAD_BYTES } from "@/lib/itemPhotos";
 
 export const maxDuration = 300;
@@ -8,7 +8,9 @@ export const maxDuration = 300;
  * POST /api/pos/photos (text/plain JSON body with the Admin's Firebase ID token)
  *   list  -> { photos: [], aiClean }   (the POS asks this to know if AI clean-up is on)
  *   clean { data: base64 jpeg/png } -> { data: base64 jpeg, mime, model }   ChatGPT image edit:
- *         white background, product unchanged. Costs OpenAI credit per photo.
+ *         white background, product unchanged. Costs OpenAI credit per photo. Every result is then
+ *         compared with the original by a vision model; if anything on the product changed the answer
+ *         is { rejected: true, why } and the POS keeps the original photo.
  */
 export async function POST(req: NextRequest) {
   try {
@@ -22,7 +24,9 @@ export async function POST(req: NextRequest) {
       if (!bytes.length || bytes.length > MAX_UPLOAD_BYTES) throw new PosError("The photo is empty or too big");
       const png = bytes[0] === 0x89 && bytes[1] === 0x50;
       const out = await aiCleanPhoto(bytes, png ? "image/png" : "image/jpeg");
-      return NextResponse.json({ success: true, ...out }, { headers: POS_CORS_HEADERS });
+      const check = await aiCheckSame(raw, out.data);
+      if (!check.same) return NextResponse.json({ success: true, rejected: true, why: check.why, model: out.model }, { headers: POS_CORS_HEADERS });
+      return NextResponse.json({ success: true, ...out, checked: true }, { headers: POS_CORS_HEADERS });
     }
     throw new PosError(`Unknown action "${action}"`);
   } catch (error: unknown) {
