@@ -27,6 +27,15 @@
   .ok { background: #e8f6ee; color: #1d6b4f; } .err { background: #fdecea; color: #a52a1f; } .info { background: #f3eefb; color: #4b3f72; }
   .log div { font-size: 0.85rem; padding: 6px 0; border-bottom: 1px solid #eee; }
   input[type=file] { display: none; }
+  .cam { position: relative; background: #000; border-radius: 14px; overflow: hidden; margin-bottom: 10px; }
+  .cam video { display: block; width: 100%; height: 56vh; object-fit: cover; }
+  .cam .flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .25s; }
+  .cam .hint { position: absolute; left: 0; right: 0; top: 0; padding: 10px 12px; color: #fff; background: linear-gradient(#000a, #0000); font-size: 0.95rem; font-weight: 600; }
+  .cam .torch { position: absolute; right: 10px; bottom: 10px; background: #0008; color: #fff; border: 1px solid #fff6; border-radius: 20px; padding: 8px 12px; font-size: 0.9rem; display: none; }
+  .cam .box { position: absolute; left: 12%; right: 12%; top: 38%; height: 24%; border: 2px dashed #fff8; border-radius: 10px; display: none; }
+  .shutter { width: 100%; padding: 20px; font-size: 1.25rem; font-weight: 800; border: none; border-radius: 14px; background: #e0357a; color: #fff; }
+  .found { padding: 14px; border-radius: 12px; background: #1d6b4f; color: #fff; font-weight: 700; margin: 10px 0; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .found button { background: #fff; color: #1d6b4f; border: none; border-radius: 8px; padding: 8px 12px; font-weight: 700; }
 </style>
 </head>
 <body>
@@ -41,15 +50,31 @@
   </div>
 
   <div id="app" style="display:none">
-    <div class="card">
-      <div class="step"><b>1.</b> Take 2 to 4 photos of the product (front, back, bottle).<br><b>2.</b> Then take <b>one photo of its barcode</b>. The photos are sent to the shop with that barcode.<br>Then the next product.</div>
+    <div id="live" style="display:none">
+      <div class="cam">
+        <video id="vid" playsinline muted autoplay></video>
+        <div class="box" id="box"></div>
+        <div class="hint" id="hint">Take 2 to 4 photos of the product.</div>
+        <button class="torch" id="torch" onclick="toggleTorch()">🔦 Light</button>
+        <div class="flash" id="flash"></div>
+      </div>
+      <button class="shutter" id="shot" onclick="snap()">📷 Take photo</button>
+      <div id="found"></div>
+      <div class="thumbs" id="thumbs"></div>
+      <div id="msg"></div>
+      <button class="btn grey" onclick="typeCode()">⌨️ Barcode won't read? Type it</button>
+    </div>
+    <div id="nocam" class="card" style="display:none">
+      <div class="step" id="nocamWhy"></div>
+      <div class="step"><b>1.</b> Take 2 to 4 photos of the product.<br><b>2.</b> Then take <b>one photo of its barcode</b>. The photos are sent with that barcode.</div>
       <label class="btn pink" for="pp">📷 Product photo</label>
       <input type="file" id="pp" accept="image/*" capture="environment" multiple onchange="addPhotos(this)">
-      <div class="thumbs" id="thumbs"></div>
+      <div class="thumbs" id="thumbs2"></div>
       <label class="btn green" for="bp" id="bpl">🏷️ Barcode photo &amp; send</label>
       <input type="file" id="bp" accept="image/*" capture="environment" onchange="barcodePhoto(this)">
       <button class="btn grey" onclick="typeCode()">⌨️ Barcode won't read? Type it</button>
-      <div id="msg"></div>
+      <div id="msg2"></div>
+      <button class="btn grey" onclick="startCam()">🎥 Try the live camera again</button>
     </div>
     <div class="card"><b>Sent today</b><div class="log" id="log"></div></div>
   </div>
@@ -70,6 +95,7 @@ firebase.auth().onAuthStateChanged(u => {
   document.getElementById('login').style.display = u ? 'none' : '';
   document.getElementById('app').style.display = u ? '' : 'none';
   document.getElementById('out').style.display = u ? '' : 'none';
+  if (u) startCam(); else stopCam();
 });
 function login() {
   const m = document.getElementById('lmsg'); m.className = 'msg info'; m.textContent = 'Logging in…';
@@ -77,7 +103,9 @@ function login() {
     .then(() => { m.textContent = ''; m.className = ''; })
     .catch(e => { m.className = 'msg err'; m.textContent = 'Login failed: ' + (e.code || e.message); });
 }
-function say(text, cls) { const m = document.getElementById('msg'); m.className = 'msg ' + (cls || 'info'); m.textContent = text; }
+function say(text, cls) {
+  for (const id of ['msg', 'msg2']) { const m = document.getElementById(id); m.className = 'msg ' + (cls || 'info'); m.textContent = text; }
+}
 
 function loadImg(src) { return new Promise((ok, bad) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => bad(new Error('not a photo')); im.src = src; }); }
 function fileUrl(f) { return new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = bad; r.readAsDataURL(f); }); }
@@ -89,7 +117,13 @@ function shrink(im, max) {
   return c.toDataURL('image/jpeg', 0.84);
 }
 function draw() {
-  document.getElementById('thumbs').innerHTML = photos.map((p, i) => `<div><img src="${p}"><b onclick="photos.splice(${i},1); draw()">✕</b></div>`).join('');
+  const html = photos.map((p, i) => `<div><img src="${p}"><b onclick="photos.splice(${i},1); draw()">✕</b></div>`).join('');
+  document.getElementById('thumbs').innerHTML = html; document.getElementById('thumbs2').innerHTML = html;
+  const n = photos.length;
+  document.getElementById('shot').textContent = n ? `📷 Take photo (${n} taken)` : '📷 Take photo';
+  document.getElementById('hint').textContent = !n ? 'Take 2 to 4 photos of the product.'
+    : `${n} photo${n === 1 ? '' : 's'}. Take more, or point at the barcode: it sends by itself.`;
+  document.getElementById('box').style.display = n ? 'block' : 'none';
   document.getElementById('bpl').textContent = photos.length ? `🏷️ Barcode photo & send ${photos.length} photo${photos.length === 1 ? '' : 's'}` : '🏷️ Barcode photo & send';
 }
 async function addPhotos(inp) {
@@ -136,6 +170,7 @@ async function barcodePhoto(inp) {
   send(code);
 }
 function typeCode() {
+  if (pending) cancelSend();
   if (!photos.length) return say('First take the product photos.', 'err');
   const c = prompt('Type the barcode numbers (or the SKU):');
   if (c && c.trim()) send(c.trim());
@@ -150,12 +185,116 @@ async function send(code) {
     const b = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(b.error || 'HTTP ' + r.status);
     document.getElementById('log').insertAdjacentHTML('afterbegin', `<div>✅ ${new Date().toLocaleTimeString()} · barcode <b>${code}</b> · ${photos.length} photo${photos.length === 1 ? '' : 's'}</div>`);
-    photos = []; draw();
+    photos = []; draw(); lastSent = code; lastSentAt = Date.now();
     say(`✅ Sent for barcode ${code}. Next product: take its photos.`, 'ok');
   } catch (e) {
     say('❌ Not sent: ' + e.message + '. The photos are still here; try again.', 'err');
   }
   busy = false;
+}
+
+// ---- Live camera: the camera stays open. Tap "Take photo" for each product photo, then point
+// at the barcode: it is read from the live picture and the photos are sent by themselves
+// (2 seconds to cancel). Phones where the camera can't open get the old photo buttons.
+let stream = null, scanTimer = null, scanning = false, pending = null, seen = '', seenN = 0;
+let lastSent = '', lastSentAt = 0, skipCode = '', skipUntil = 0, torchOn = false;
+const vid = () => document.getElementById('vid');
+function showMode(live) {
+  document.getElementById('live').style.display = live ? '' : 'none';
+  document.getElementById('nocam').style.display = live ? 'none' : '';
+}
+async function startCam() {
+  if (stream) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    document.getElementById('nocamWhy').textContent = 'This browser cannot open the live camera here. Open this page in Chrome (Android) or Safari (iPhone) for the faster way.';
+    return showMode(false);
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+  } catch (e) {
+    stream = null;
+    document.getElementById('nocamWhy').textContent = 'The camera did not open (' + (e.name || e.message) + '). Allow the camera for this page in the browser settings, or use the buttons below.';
+    return showMode(false);
+  }
+  const v = vid(); v.srcObject = stream; try { await v.play(); } catch (e) {}
+  const track = stream.getVideoTracks()[0], caps = track && track.getCapabilities ? track.getCapabilities() : {};
+  document.getElementById('torch').style.display = caps.torch ? 'block' : 'none';
+  if (caps.focusMode && caps.focusMode.includes('continuous')) track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+  showMode(true); draw();
+  clearInterval(scanTimer); scanTimer = setInterval(scanTick, 300);
+}
+function stopCam() {
+  clearInterval(scanTimer); scanTimer = null;
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; torchOn = false;
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopCam(); else if (firebase.auth().currentUser) startCam();
+});
+function toggleTorch() {
+  const t = stream && stream.getVideoTracks()[0]; if (!t) return;
+  torchOn = !torchOn; t.applyConstraints({ advanced: [{ torch: torchOn }] }).catch(() => { torchOn = false; });
+}
+function frameCanvas(max) {
+  const v = vid(), W = v.videoWidth, H = v.videoHeight; if (!W || !H) return null;
+  const s = Math.min(1, max / Math.max(W, H)), c = document.createElement('canvas');
+  c.width = Math.round(W * s); c.height = Math.round(H * s);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(v, 0, 0, c.width, c.height);
+  return c;
+}
+function snap() {
+  if (busy) return;
+  if (photos.length >= 6) return say('6 photos is the most for one product. Now point at the barcode.', 'err');
+  const c = frameCanvas(1400); if (!c) return say('The camera is still starting. Try again.', 'err');
+  photos.push(c.toDataURL('image/jpeg', 0.86)); draw();
+  for (const id of ['msg', 'msg2']) { const m = document.getElementById(id); m.className = ''; m.textContent = ''; }
+  const f = document.getElementById('flash'); f.style.transition = 'none'; f.style.opacity = '0.8';
+  requestAnimationFrame(() => { f.style.transition = 'opacity .25s'; f.style.opacity = '0'; });
+  if (navigator.vibrate) navigator.vibrate(30);
+}
+let zxReader = null, zxHints = null, detector = null;
+async function readFrame() {
+  const v = vid(); if (!v.videoWidth) return '';
+  if ('BarcodeDetector' in window) {
+    try { detector = detector || new window.BarcodeDetector(); const r = await detector.detect(v); return r && r[0] && r[0].rawValue ? String(r[0].rawValue).trim() : ''; } catch (e) {}
+  }
+  const Z = await loadZxing();
+  if (!zxReader) { zxHints = new Map(); zxHints.set(Z.DecodeHintType.TRY_HARDER, true); zxReader = new Z.MultiFormatReader(); zxReader.setHints(zxHints); }
+  // Middle band of the picture (where the dashed box is), at a size the phone reads quickly.
+  const W = v.videoWidth, H = v.videoHeight, sw = W * 0.8, sh = H * 0.45, s = Math.min(1, 1000 / sw);
+  const c = document.createElement('canvas'); c.width = Math.round(sw * s); c.height = Math.round(sh * s);
+  c.getContext('2d').drawImage(v, W * 0.1, H * 0.275, sw, sh, 0, 0, c.width, c.height);
+  try { const r = zxReader.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(c))), zxHints); return r && r.getText() ? String(r.getText()).trim() : ''; } catch (e) { return ''; }
+}
+async function scanTick() {
+  if (scanning || busy || pending || !photos.length || document.hidden) return;
+  scanning = true;
+  let code = '';
+  try { code = await readFrame(); } catch (e) {}
+  scanning = false;
+  if (!code || pending || busy || !photos.length) { if (!code) seenN = 0; return; }
+  if (code === skipCode && Date.now() < skipUntil) return;
+  if (code === lastSent && Date.now() - lastSentAt < 8000) return; // still pointing at the last one
+  if (code === seen) seenN++; else { seen = code; seenN = 1; }
+  if (seenN < 2) return; // read twice in a row, so a half-seen barcode is not sent
+  seenN = 0; autoSend(code);
+}
+function autoSend(code) {
+  if (navigator.vibrate) navigator.vibrate([60, 40, 60]);
+  let left = 2;
+  const box = document.getElementById('found');
+  const show = () => { box.innerHTML = `<div class="found"><span>🏷️ ${code}<br><small>Sending ${photos.length} photo${photos.length === 1 ? '' : 's'} in ${left}…</small></span><button onclick="cancelSend()">✕ Not this</button></div>`; };
+  show();
+  pending = { code, timer: setInterval(() => {
+    left--; if (left > 0) return show();
+    clearInterval(pending.timer); pending = null; box.innerHTML = ''; send(code);
+  }, 1000) };
+}
+function cancelSend() {
+  if (!pending) return;
+  clearInterval(pending.timer); skipCode = pending.code; skipUntil = Date.now() + 6000; pending = null;
+  document.getElementById('found').innerHTML = '';
+  say('Cancelled. Take more photos, or point at the right barcode.', 'info');
 }
 </script>
 </body>
