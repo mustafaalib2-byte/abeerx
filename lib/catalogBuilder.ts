@@ -16,13 +16,13 @@ import {
  */
 
 const FIREBASE_BASE = "https://abeerx-final-default-rtdb.firebaseio.com/abeerx";
-const R2_PUBLIC_BASE = "https://pub-209a4e728df44d029c946408e718e9c8.r2.dev";
+export const R2_PUBLIC_BASE = "https://pub-209a4e728df44d029c946408e718e9c8.r2.dev";
 // Verified 2026-09-30: this is the account ID that actually exists. (The one in the old
 // .env.local, 2604e12e7f799e4e440edaeba8db3d20, does not — it fails the TLS handshake.)
 const R2_ACCOUNT_ID = "2604e12a7f799efe440edaaba8db3d20";
-const MAX_IMAGES_PER_PRODUCT = 5;
+export const MAX_IMAGES_PER_PRODUCT = 5;
 
-function r2Client() {
+export function r2Client() {
   const accessKeyId = process.env.CLOUDFLARE_ACCESS_KEY_ID;
   const secretAccessKey = process.env.CLOUDFLARE_SECRET_ACCESS_KEY;
   if (!accessKeyId || !secretAccessKey) {
@@ -36,7 +36,7 @@ function r2Client() {
   });
 }
 
-const bucketName = () => process.env.CLOUDFLARE_BUCKET_NAME || "abeerx";
+export const bucketName = () => process.env.CLOUDFLARE_BUCKET_NAME || "abeerx";
 
 async function fetchFirebase(node: string): Promise<Record<string, any>> {
   const res = await fetch(`${FIREBASE_BASE}/${node}.json`, { cache: "no-store" });
@@ -49,7 +49,7 @@ async function fetchFirebase(node: string): Promise<Record<string, any>> {
   return data || {};
 }
 
-async function listProductPhotos(s3: S3Client): Promise<string[]> {
+export async function listProductPhotos(s3: S3Client): Promise<string[]> {
   const files: string[] = [];
   let token: string | undefined = undefined;
   do {
@@ -69,7 +69,7 @@ async function listProductPhotos(s3: S3Client): Promise<string[]> {
 const IMG_SUFFIX = /_(\d{1,2})\.(png|jpe?g|webp)$/i;          // "_2.png" = extra photo #2
 const IMG_EXT = /\.(png|jpe?g|webp)$/i;
 
-type PhotoIndex = {
+export type PhotoIndex = {
   byBase: Map<string, string[]>;     // "name_sku" -> [name_sku.png, name_sku_2.png]
   byBarcode: Map<string, string[]>;  // "8411061865583" -> files
   byName: Map<string, string[]>;     // "212_men_sexy_edt_100_ml" -> files saved with a barcode
@@ -88,7 +88,7 @@ function withoutDuplicateCopies(files: string[]): string[] {
   });
 }
 
-function buildPhotoIndex(allFiles: string[]): PhotoIndex {
+export function buildPhotoIndex(allFiles: string[]): PhotoIndex {
   const idx: PhotoIndex = { byBase: new Map(), byBarcode: new Map(), byName: new Map() };
   const add = (m: Map<string, string[]>, k: string, f: string) => {
     if (!m.has(k)) m.set(k, []);
@@ -112,21 +112,27 @@ const photoOrder = (f: string) => {
   return m ? parseInt(m[1], 10) : 1;
 };
 
-function photosFor(safeName: string, sku: string, idx: PhotoIndex): string[] {
+// The R2 file names (under products/) that belong to one POS item, main photo first.
+export function photoFilesFor(safeName: string, sku: string, idx: PhotoIndex): string[] {
   const skuLower = sku.toLowerCase();
   const found = new Set<string>(idx.byBase.get(`${safeName}_${skuLower}`) || []);
   const isBarcode = /^\d{8,14}$/.test(skuLower);
   if (isBarcode) (idx.byBarcode.get(skuLower) || []).forEach(f => found.add(f));
   else (idx.byName.get(safeName) || []).forEach(f => found.add(f)); // made-up SKU: match by name
-  return [...found]
-    .sort((a, b) => photoOrder(a) - photoOrder(b) || a.localeCompare(b))
-    .slice(0, MAX_IMAGES_PER_PRODUCT)
-    .map(f => `${R2_PUBLIC_BASE}/products/${encodeURIComponent(f)}`);
+  return [...found].sort((a, b) => photoOrder(a) - photoOrder(b) || a.localeCompare(b));
 }
+
+function photosFor(safeName: string, sku: string, idx: PhotoIndex): string[] {
+  return photoFilesFor(safeName, sku, idx)
+    .slice(0, MAX_IMAGES_PER_PRODUCT)
+    .map(f => photoUrl(f));
+}
+
+export const photoUrl = (file: string) => `${R2_PUBLIC_BASE}/products/${encodeURIComponent(file)}`;
 
 // ---- catalog --------------------------------------------------------------------
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-const safeFileName = (s: string) =>
+export const safeFileName = (s: string) =>
   s.replace(/[^a-zA-Z0-9]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "").toLowerCase();
 
 // POS names mark testers in many ways: TESTER, TST, TSTR, TEST, PROBADOR, DEMONSTRATION,
