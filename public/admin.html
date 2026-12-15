@@ -5281,7 +5281,7 @@ var qrcode = function() {
       <button type="button" class="btn btn-sage sb-small" id="pi-name-btn" onclick="piNameAll(true)" title="ChatGPT (your OpenAI key on the website) reads each photo in fine detail">✨ Name with AI</button>
       <span style="border-left:1px solid var(--border); height:22px;"></span>
       <select id="pi-clean-mode" onchange="piSetCleanMode(this.value)" style="width:auto; padding:4px 6px; font-size:0.8rem;" title="How photos are made ready for the website">
-        <option value="ai">✨ AI clean (ChatGPT, white background, checked)</option><option value="free">Free tidy (this computer)</option><option value="none">Keep original photos</option></select>
+        <option value="cut">✂️ Cut out: white background, your real photo</option><option value="free">Free tidy (this computer)</option><option value="none">Keep original photos</option></select>
       <button type="button" class="btn btn-sage sb-small" id="pi-clean-btn" onclick="piCleanAll()">✨ Clean photos</button>
       <span id="pi-clean-note" style="font-size:0.75rem; color:var(--muted);"></span>
       <span style="flex:1"></span>
@@ -21729,9 +21729,10 @@ async function sbCreate() {
 let piRows = [];            // [{ id, photos:[{src, small, clean, useClean, inboxKey, fp}], hint, nw, mode, existing, ai, made, photosDone, err }]
 let piAiClean = null;       // website has the photo AI key (from "list")
 let piBusy = false;
-const PI_CLEAN_KEY = 'bv_pi_clean_mode_v1'; // 'ai' | 'free' | 'none'
-// Abeerx (15 Dec 2026): AI clean-up = ChatGPT image edit on abeerx.com (/api/pos/photos "clean"), paid per photo.
-function piCleanMode() { let v = 'ai'; try { v = localStorage.getItem(PI_CLEAN_KEY) || 'ai'; } catch (e) {} return ['ai', 'free', 'none'].includes(v) ? v : 'ai'; }
+const PI_CLEAN_KEY = 'bv_pi_clean_mode_v1'; // 'cut' | 'free' | 'none'
+// Abeerx (15 Dec 2026): ChatGPT redrew the product (added a bottle, changed a cap colour), so the
+// owner chose the exact cut-out instead ("just remove the background… don't change the picture").
+function piCleanMode() { let v = 'cut'; try { v = localStorage.getItem(PI_CLEAN_KEY) || 'cut'; } catch (e) {} return ['cut', 'free', 'none'].includes(v) ? v : 'cut'; }
 function piSetCleanMode(v) { try { localStorage.setItem(PI_CLEAN_KEY, v); } catch (e) {} piRender(); }
 
 function piOpen() {
@@ -22003,31 +22004,135 @@ async function piCleanAll() {
   if (mode === 'none') return toast('ℹ️ Photo clean-up is set to "Keep original photos".');
   const jobs = [];
   const dup = piDupMap(); // copies are not cleaned (saves money)
-  piRows.forEach(r => { if (!r.photosDone) r.photos.forEach(p => { if (!p.clean && !p.rejected && !dup.has(p)) jobs.push({ r, p }); }); });
+  piRows.forEach(r => { if (!r.photosDone) r.photos.forEach(p => { if (!p.clean && !dup.has(p)) jobs.push({ r, p }); }); });
   if (!jobs.length) return toast('ℹ️ Every photo is already cleaned.');
-  if (mode === 'ai' && piAiClean === false) return toast('⚠️ The website has no photo AI key (OPENAI_API_KEY). Choose "Free tidy" or add the key in Vercel.');
   piBusy = true;
   const btn = document.getElementById('pi-clean-btn'); if (btn) btn.disabled = true;
-  let ok = 0, why = '', kept = 0;
+  let ok = 0, why = '';
   for (let k = 0; k < jobs.length; k++) {
     const { p } = jobs[k];
-    if (btn) btn.textContent = `⏳ Cleaning ${k + 1}/${jobs.length}${mode === 'ai' ? ' (about 1 min each, with the check)' : ''}…`;
+    if (btn) btn.textContent = `⏳ Cleaning ${k + 1}/${jobs.length}…`;
     try {
-      if (mode === 'ai') {
-        const body = await piSite('/api/pos/photos', { action: 'clean', data: p.src.split(',')[1] }, 290000);
-        // The website compares the cleaned photo with the original; if the AI changed the product, the original stays.
-        if (body.rejected) { p.rejected = body.why || 'the AI changed the product'; kept++; piRender(); continue; }
-        p.clean = `data:${body.mime || 'image/png'};base64,${body.data}`;
-      } else p.clean = await piFreeTidy(p.src);
+      if (mode === 'cut') p.clean = (await cutOutPhoto(p.src, t => { if (btn) btn.textContent = `⏳ ${k + 1}/${jobs.length}: ${t}`; })).src;
+      else p.clean = await piFreeTidy(p.src);
       p.useClean = true; ok++;
-    } catch (e) { why = piWhy(e); if (/no AI key|Admin login|feature yet|limit/.test(why)) break; }
+    } catch (e) { why = piWhy(e); if (/could not start|Failed to fetch|import/.test(why)) break; }
     piRender();
   }
   piBusy = false;
   if (btn) { btn.disabled = false; btn.textContent = '✨ Clean photos'; }
   piRender();
-  const keptTxt = kept ? ` ${kept} kept as the original photo, because the AI changed the product (🛡️ on the photo says what).` : '';
-  toast(ok + kept === jobs.length ? `✨ ${ok} photo${ok === 1 ? '' : 's'} cleaned and checked.${keptTxt} Tap a photo to switch between original and clean.` : `⚠️ ${ok} of ${jobs.length} cleaned: ${why}.${keptTxt}`);
+  toast(ok === jobs.length ? `✨ ${ok} photo${ok === 1 ? '' : 's'} cleaned. Tap a photo to switch between original and clean.` : `⚠️ ${ok} of ${jobs.length} cleaned: ${why}`);
+}
+// ✂️ EXACT CUT-OUT (owner, 15 Dec 2026: "just remove the background, brighten a bit, tilt
+// correction, but don't change the picture"). A background-removal model (IS-Net general use,
+// Apache-2.0, run in this browser with transformers.js; nothing is uploaded) only decides WHICH
+// pixels are the product. The product pixels themselves stay the owner's real photo, never redrawn.
+// Then: gentle even brightening (one factor for red, green and blue, so colours stay), straightening
+// when the product is tilted 1-12 degrees, centred on pure white, square, at most 1400 px.
+const CUT_TF_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
+const CUT_MODEL = 'Ko033/isnet-general-use-onnx', CUT_REV = '5349b617911fd60c619b52f32e2b593517b78df3';
+let _cutSeg = null;
+function cutSegmenter(onStatus) {
+  if (!_cutSeg) _cutSeg = (async () => {
+    const T = await import(CUT_TF_URL);
+    T.env.allowLocalModels = false;
+    const progress = p => { if (onStatus && p && p.status === 'progress' && p.total > 5e6) onStatus(`Getting the cut-out tool ready (one time): ${Math.round(p.loaded / 1048576)} of ${Math.round(p.total / 1048576)} MB…`); };
+    let gpu = null; try { gpu = navigator.gpu ? await navigator.gpu.requestAdapter() : null; } catch (e) {}
+    const tries = (gpu ? [['webgpu', 'fp16'], ['webgpu', 'fp32']] : []).concat([['wasm', 'fp16']]);
+    const processor = await T.AutoProcessor.from_pretrained(CUT_MODEL, { revision: CUT_REV });
+    let last;
+    for (const [device, dtype] of tries) {
+      try {
+        const model = await T.AutoModel.from_pretrained(CUT_MODEL, { revision: CUT_REV, device, dtype: device === 'webgpu' && dtype === 'fp32' ? 'fp16' : dtype, progress_callback: progress });
+        const run = async (src) => {
+          const img = await T.RawImage.read(src);
+          const { pixel_values } = await processor(img);
+          const out = await model({ input_image: pixel_values });
+          return out.output_image; // [1,1,1024,1024] probabilities
+        };
+        await run(CUT_PROBE); // some devices load the model but fail when running it
+        console.info('cut-out model on', device, dtype);
+        return run;
+      } catch (e) { last = e; console.warn('cut-out: ' + device + ' ' + dtype + ' not usable', e && e.message); }
+    }
+    throw last || new Error('the cut-out tool could not start in this browser');
+  })().catch(e => { _cutSeg = null; throw e; });
+  return _cutSeg;
+}
+const CUT_PROBE = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#c33'; g.fillRect(20, 12, 24, 40); return c.toDataURL('image/png'); })();
+function cutLoad(src) { return new Promise((ok, bad) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => bad(new Error('not a photo the browser can read')); im.src = src; }); }
+
+// src: data URL of the photo. Returns a JPEG data URL, or throws when no product is found.
+async function cutOutPhoto(src, onStatus) {
+  const seg = await cutSegmenter(onStatus);
+  if (onStatus) onStatus('Cutting out the product…');
+  const im = await cutLoad(src);
+  const W = im.naturalWidth, H = im.naturalHeight;
+  const prob = await seg(src);
+  const [, , MH, MW] = prob.dims, pd0 = prob.data;
+  let mn = Infinity, mx0 = -Infinity;
+  for (let i = 0; i < pd0.length; i++) { const v = pd0[i]; if (v < mn) mn = v; if (v > mx0) mx0 = v; }
+  const sc = document.createElement('canvas'); sc.width = MW; sc.height = MH;
+  const sg = sc.getContext('2d'), sd = sg.createImageData(MW, MH);
+  for (let i = 0; i < pd0.length; i++) { sd.data[i * 4 + 3] = Math.round(255 * (pd0[i] - mn) / Math.max(1e-6, mx0 - mn)); }
+  sg.putImageData(sd, 0, 0);
+  // The mask, stretched back to the photo's own size.
+  const mc = document.createElement('canvas'); mc.width = W; mc.height = H;
+  const mg = mc.getContext('2d'); mg.imageSmoothingQuality = 'high';
+  mg.drawImage(sc, 0, 0, W, H);
+  const alpha = mg.getImageData(0, 0, W, H).data;
+  // The real photo, with the mask's alpha put on it (pixels unchanged).
+  const pc = document.createElement('canvas'); pc.width = W; pc.height = H;
+  const pg = pc.getContext('2d'); pg.drawImage(im, 0, 0);
+  const pd = pg.getImageData(0, 0, W, H), px = pd.data;
+  let n = 0, sx = 0, sy = 0;
+  for (let i = 0, p = 0; p < W * H; p++, i += 4) {
+    let a = alpha[i + 3]; if (a < 16) a = 0; else if (a > 240) a = 255;
+    px[i + 3] = a;
+    if (a > 128) { n++; sx += p % W; sy += (p / W) | 0; }
+  }
+  if (n < W * H * 0.02) throw new Error('no product found in this photo');
+  // Brighten gently: one stretch for all three colours, from the product's own darkest/brightest 0.5 %.
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 128) hist[(px[i] * 77 + px[i + 1] * 150 + px[i + 2] * 29) >> 8]++;
+  let acc = 0, lo = 0, hi = 255;
+  while (lo < 255 && (acc += hist[lo]) < n * 0.005) lo++;
+  acc = 0; while (hi > 0 && (acc += hist[hi]) < n * 0.005) hi--;
+  // The product's brightest tone goes up to near white (at most +40), darker tones follow with a
+  // little more contrast (at most 1.3x). Black stays black, white becomes clean white.
+  const top = Math.min(250, hi + 40), gain = hi - lo > 40 ? Math.min(1.3, top / Math.max(1, hi)) : 1;
+  const lut = new Uint8ClampedArray(256);
+  for (let v = 0; v < 256; v++) lut[v] = Math.round(255 * Math.pow(Math.max(0, Math.min(1, (top - (hi - v) * gain) / 255)), 0.95));
+  for (let i = 0; i < px.length; i += 4) if (px[i + 3]) { px[i] = lut[px[i]]; px[i + 1] = lut[px[i + 1]]; px[i + 2] = lut[px[i + 2]]; }
+  pg.putImageData(pd, 0, 0);
+  // Tilt: the product's main axis from its shape (second moments). Straightened only when it is
+  // clearly long (not square) and tilted by 1 to 12 degrees.
+  const mx = sx / n, my = sy / n;
+  let cxx = 0, cyy = 0, cxy = 0;
+  for (let p = 0, i = 3; p < W * H; p++, i += 4) if (px[i] > 128) { const dx = p % W - mx, dy = ((p / W) | 0) - my; cxx += dx * dx; cyy += dy * dy; cxy += dx * dy; }
+  const theta = 0.5 * Math.atan2(2 * cxy, cxx - cyy); // main axis angle from the x axis
+  const tr = cxx + cyy, det = cxx * cyy - cxy * cxy, disc = Math.sqrt(Math.max(0, tr * tr / 4 - det));
+  const ratio = (tr / 2 + disc) / Math.max(1, tr / 2 - disc);
+  let tilt = theta * 180 / Math.PI;                    // 0 = lying flat, ±90 = standing
+  tilt = tilt > 45 ? tilt - 90 : tilt < -45 ? tilt + 90 : tilt; // off the nearest upright/flat
+  let rot = 0;
+  if (ratio > 1.4 && Math.abs(tilt) >= 1 && Math.abs(tilt) <= 12) rot = -tilt;
+  // Rotate (if needed) onto a bigger canvas, then crop to the product.
+  const R = rot * Math.PI / 180, cw = Math.ceil(Math.abs(W * Math.cos(R)) + Math.abs(H * Math.sin(R))), ch = Math.ceil(Math.abs(W * Math.sin(R)) + Math.abs(H * Math.cos(R)));
+  const rc = document.createElement('canvas'); rc.width = cw; rc.height = ch;
+  const rg = rc.getContext('2d'); rg.imageSmoothingQuality = 'high';
+  rg.translate(cw / 2, ch / 2); rg.rotate(R); rg.drawImage(pc, -W / 2, -H / 2);
+  const rd = rg.getImageData(0, 0, cw, ch).data;
+  let x0 = cw, y0 = ch, x1 = -1, y1 = -1;
+  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) if (rd[(y * cw + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+  // Square white picture: the product takes 84 % of the longer side, at most 1400 px.
+  const side0 = Math.round(Math.max(bw, bh) / 0.84), side = Math.min(1400, side0), s = side / side0;
+  const fc = document.createElement('canvas'); fc.width = fc.height = side;
+  const fg = fc.getContext('2d'); fg.fillStyle = '#fff'; fg.fillRect(0, 0, side, side); fg.imageSmoothingQuality = 'high';
+  fg.drawImage(rc, x0, y0, bw, bh, Math.round((side - bw * s) / 2), Math.round((side - bh * s) / 2), Math.round(bw * s), Math.round(bh * s));
+  return { src: fc.toDataURL('image/jpeg', 0.9), tilt: Math.round(rot * 10) / 10 };
 }
 async function piFreeTidy(src) {
   const im = await piLoadImage(src);
@@ -22133,7 +22238,7 @@ function piRender() {
   const mode = piCleanMode();
   const cm = document.getElementById('pi-clean-mode'); if (cm) cm.value = mode;
   const note = document.getElementById('pi-clean-note');
-  if (note) note.textContent = mode === 'ai' ? (piAiClean === false ? '⚠️ website has no photo AI key yet' : 'white background; each result is checked against the original and thrown away if the product changed') : mode === 'free' ? 'free: square, white edges, colours evened' : '';
+  if (note) note.textContent = mode === 'cut' ? 'background removed, brightened, straightened; the product is never redrawn (free, on this computer)' : mode === 'free' ? 'free: square, white edges, colours evened' : '';
   const todo = piRows.filter(r => !r.photosDone);
   document.getElementById('pi-count').textContent = piRows.length ? `${piRows.length} row${piRows.length === 1 ? '' : 's'} · ${todo.filter(r => r.mode === 'new' && !r.made).length} new item${todo.filter(r => r.mode === 'new' && !r.made).length === 1 ? '' : 's'} · ${todo.filter(r => r.mode === 'existing').length} photo-only` : '';
   const cb = document.getElementById('pi-create'); cb.disabled = !todo.length || piBusy;
@@ -22148,7 +22253,7 @@ function piRender() {
     const rowCopyOf = r.photos.length && r.photos.every(p => dup.has(p)) ? dup.get(r.photos[0]) : 0;
     const photos = r.photos.map((p, k) => `<div class="pi-ph ${k === 0 ? 'main' : ''}">
         <img src="${p.useClean && p.clean ? p.clean : p.src}" onclick="piToggleClean('${id}',${k})" title="${p.clean ? 'Tap: switch original / clean' : ''}" style="${p.useClean && p.clean ? 'background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px;' : ''}">
-        <div class="pi-ph-tag">${k === 0 ? 'Main' : `#${k + 1}`}${p.clean ? (p.useClean ? ' · ✨ clean' : ' · original') : p.rejected ? ` · <span title="${escH('AI clean-up was thrown away: ' + p.rejected)}" style="color:var(--rust);">🛡️ original kept</span>` : ''}${p.inboxKey ? ' · 📥' : ''}</div>
+        <div class="pi-ph-tag">${k === 0 ? 'Main' : `#${k + 1}`}${p.clean ? (p.useClean ? ' · ✨ clean' : ' · original') : ''}${p.inboxKey ? ' · 📥' : ''}</div>
         ${dup.has(p) ? `<div class="pi-ph-tag" style="color:#c2410c; font-weight:700;">🟠 copy of row ${dup.get(p)}</div>` : ''}
         ${!r.made && r.photos.length > 1 ? `<div class="pi-ph-btns">${k ? `<button type="button" class="sb-link" onclick="piMain('${id}',${k})">make main</button>` : ''}<button type="button" class="sb-link" onclick="piSplitPhoto('${id}',${k})">own item</button> <button type="button" class="sb-link" style="color:var(--rust);" onclick="piDeletePhoto('${id}',${k})" title="Delete this photo for good">🗑</button></div>` : ''}
       </div>`).join('');
@@ -23175,7 +23280,7 @@ function bpOpen() {
         <label class="btn btn-outline sb-small" style="cursor:pointer;">📁 Add photos from this computer<input type="file" accept="image/*" multiple style="display:none;" onchange="bpAddFiles(this)"></label>
         <label style="display:flex; align-items:center; gap:6px; font-size:0.8rem; text-transform:none; letter-spacing:0;"><input type="checkbox" id="bp-main" style="width:auto; margin:0;"> First photo becomes the main photo</label>
         <span style="flex:1"></span>
-        <button type="button" class="btn btn-outline sb-small" onclick="bpToPi()" title="ChatGPT reads the photos and names each new item; the photos are cleaned (white background)">🤖 New items with AI (all unknown barcodes)</button>
+        <button type="button" class="btn btn-outline sb-small" onclick="bpToPi()" title="ChatGPT reads the photos and names each new item; the backgrounds are removed">🤖 New items with AI (all unknown barcodes)</button>
         <button type="button" class="btn btn-sage sb-small" onclick="bpSaveAll()">✅ Save all ready groups</button>
       </div>
       <div id="bp-list"></div>
@@ -23203,7 +23308,7 @@ function bpRender() {
       <div style="flex:1; min-width:260px; font-size:0.85rem;">${head}
         <div style="font-size:0.75rem; color:var(--muted); margin-top:4px;">${g.photos.length} photo${g.photos.length === 1 ? '' : 's'} · ${g.src === 'staff' ? `📱 ${escH(g.by || 'staff')}${g.at ? ' · ' + new Date(g.at).toLocaleString() : ''}` : '💻 this computer'}</div>
         ${g.err ? `<div class="pi-err">⚠️ ${escH(g.err)}</div>` : ''}
-        ${g.done || g.inPi ? '' : `<div style="margin-top:6px; display:flex; gap:6px; flex-wrap:wrap;">${g.item ? `<button type="button" class="btn btn-sage sb-small" onclick="bpSave(${i})">💾 Save photos</button>` : `<button type="button" class="btn btn-sage sb-small" onclick="bpToPi([${i}])" title="ChatGPT reads the photos and names the item (brand, size, notes, descriptions)">🤖 New item with AI</button>`}${g.cleaned ? `<button type="button" class="btn btn-outline sb-small" onclick="bpUndoClean(${i})">↩ Original photos</button>` : `<button type="button" class="btn btn-outline sb-small" onclick="bpClean(${i})" title="ChatGPT: white background, product unchanged (paid, about 30 s a photo)">✨ Clean with AI</button>`}<button type="button" class="btn btn-outline sb-small" style="color:var(--rust); border-color:var(--rust);" onclick="bpDelete(${i})">🗑 ${g.src === 'staff' ? 'Delete' : 'Remove'}</button></div>`}
+        ${g.done || g.inPi ? '' : `<div style="margin-top:6px; display:flex; gap:6px; flex-wrap:wrap;">${g.item ? `<button type="button" class="btn btn-sage sb-small" onclick="bpSave(${i})">💾 Save photos</button>` : `<button type="button" class="btn btn-sage sb-small" onclick="bpToPi([${i}])" title="ChatGPT reads the photos and names the item (brand, size, notes, descriptions)">🤖 New item with AI</button>`}${g.cleaned ? `<button type="button" class="btn btn-outline sb-small" onclick="bpUndoClean(${i})">↩ Original photos</button>` : `<button type="button" class="btn btn-outline sb-small" onclick="bpClean(${i})" title="Removes the background, brightens and straightens. The product stays your real photo (free, on this computer)">✂️ Remove background</button>`}<button type="button" class="btn btn-outline sb-small" style="color:var(--rust); border-color:var(--rust);" onclick="bpDelete(${i})">🗑 ${g.src === 'staff' ? 'Delete' : 'Remove'}</button></div>`}
       </div></div>`;
   }).join('');
 }
@@ -23309,28 +23414,25 @@ async function bpPhotoData(g) {
   return g.photoData;
 }
 // ✨ Clean with AI (ChatGPT image edit on abeerx.com): white background, product unchanged.
+// ✂️ Cut out (exact cut-out, on this computer): white background, brightened, straightened; the
+// product pixels are the real photo, never redrawn.
 async function bpClean(i) {
   const g = bpGroups[i]; if (!g || g.busy) return;
   g.busy = true; g.err = '';
-  const kept = [];
   try {
     const srcs = await bpPhotoData(g), out = [];
     for (let k = 0; k < srcs.length; k++) {
-      showLoading(`✨ Cleaning and checking photo ${k + 1} of ${srcs.length} (about 1 minute each)…`);
-      const b = await piSite('/api/pos/photos', { action: 'clean', data: await bpJpegB64(srcs[k]) }, 290000);
-      // Checked on the website against the original: if the AI changed the product, the original stays.
-      if (b.rejected) { out.push(srcs[k]); kept.push(`photo ${k + 1}: ${b.why || 'the AI changed the product'}`); }
-      else out.push(`data:${b.mime || 'image/jpeg'};base64,${b.data}`);
+      showLoading(`✂️ Photo ${k + 1} of ${srcs.length}: cutting out…`);
+      out.push((await cutOutPhoto(srcs[k], t => showLoading(`✂️ Photo ${k + 1} of ${srcs.length}: ${t}`))).src);
     }
     g.orig = g.photos; g.photos = out; g.cleaned = true; g.savedCount = 0;
-    g.err = kept.length ? `🛡️ Original kept for ${kept.join(' · ')}` : '';
   } catch (e) { g.err = piWhy(e); }
   g.busy = false; hideLoading(); bpRender();
-  toast(g.cleaned ? (kept.length ? `✨ Cleaned. ${kept.length} photo${kept.length === 1 ? '' : 's'} kept as the original because the AI changed the product.` : '✨ Photos cleaned and checked. Look at them, then 💾 Save photos.') : '❌ Not cleaned: ' + g.err);
+  toast(g.cleaned ? '✂️ Background removed. Look at the photos, then 💾 Save photos (↩ Original photos to undo).' : '❌ Not cleaned: ' + g.err);
 }
 function bpUndoClean(i) { const g = bpGroups[i]; if (!g || !g.orig) return; g.photos = g.orig; g.orig = null; g.cleaned = false; g.savedCount = 0; bpRender(); }
 // 🤖 New item(s) with AI: the groups go to 📸 New items from photos (one row each, all its photos, the
-// barcode kept). ChatGPT names them at once; with "AI clean" chosen there the photos are cleaned too.
+// barcode kept). ChatGPT names them at once; with "Cut out" chosen there the backgrounds are removed too.
 // The owner checks, types the sale price and presses Create; the item gets the barcode and the photos.
 async function bpToPi(idxs) {
   if (piBusy) return toast('⏳ New items from photos is busy. Wait a moment.');
@@ -23356,7 +23458,7 @@ async function bpToPi(idxs) {
   piOpen();
   if (!rows.length) return;
   await piNameRows(rows);
-  if (piCleanMode() === 'ai') await piCleanAll();
+  if (piCleanMode() === 'cut') await piCleanAll();
 }
 // Called by 📸 New items from photos once the item is made and its photos are saved.
 async function bpFinishFromPi(g, item) {
