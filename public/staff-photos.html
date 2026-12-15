@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>ABEERX · Staff photos</title>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #faf7f5; color: #2b2320; }
+  header { background: #2b2320; color: #fff; padding: 14px 16px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+  header button { background: none; border: 1px solid #fff6; color: #fff; border-radius: 8px; padding: 6px 10px; font-size: 0.85rem; }
+  main { padding: 16px; max-width: 560px; margin: 0 auto; }
+  .card { background: #fff; border-radius: 14px; padding: 16px; box-shadow: 0 1px 4px #0001; margin-bottom: 14px; }
+  input[type=email], input[type=password], input[type=text] { width: 100%; padding: 12px; font-size: 1rem; border: 1px solid #d8cfc9; border-radius: 10px; margin: 6px 0 12px; }
+  .btn { display: block; width: 100%; padding: 16px; font-size: 1.1rem; font-weight: 700; border: none; border-radius: 12px; margin: 8px 0; color: #fff; text-align: center; cursor: pointer; }
+  .btn.pink { background: #e0357a; } .btn.green { background: #1d6b4f; } .btn.brown { background: #2b2320; } .btn.grey { background: #fff; color: #2b2320; border: 1px solid #d8cfc9; font-size: 0.95rem; padding: 12px; }
+  .btn:disabled { opacity: 0.5; }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+  .thumbs div { position: relative; }
+  .thumbs img { width: 92px; height: 92px; object-fit: cover; border-radius: 10px; border: 1px solid #ddd; }
+  .thumbs b { position: absolute; top: -6px; right: -6px; background: #c0392b; color: #fff; border-radius: 50%; width: 24px; height: 24px; text-align: center; line-height: 24px; font-size: 0.8rem; }
+  .step { font-size: 0.9rem; color: #6b5f59; line-height: 1.45; }
+  .msg { padding: 12px; border-radius: 10px; margin: 10px 0; font-size: 0.95rem; }
+  .ok { background: #e8f6ee; color: #1d6b4f; } .err { background: #fdecea; color: #a52a1f; } .info { background: #f3eefb; color: #4b3f72; }
+  .log div { font-size: 0.85rem; padding: 6px 0; border-bottom: 1px solid #eee; }
+  input[type=file] { display: none; }
+</style>
+</head>
+<body>
+<header><span>📷 ABEERX staff photos</span><button id="out" style="display:none" onclick="firebase.auth().signOut()">Log out</button></header>
+<main>
+  <div id="login" class="card" style="display:none">
+    <div class="step">Log in with your POS staff login.</div>
+    <input type="email" id="em" placeholder="Email" autocomplete="username">
+    <input type="password" id="pw" placeholder="Password" autocomplete="current-password">
+    <button class="btn brown" onclick="login()">Log in</button>
+    <div id="lmsg"></div>
+  </div>
+
+  <div id="app" style="display:none">
+    <div class="card">
+      <div class="step"><b>1.</b> Take 2 to 4 photos of the product (front, back, bottle).<br><b>2.</b> Then take <b>one photo of its barcode</b>. The photos are sent to the shop with that barcode.<br>Then the next product.</div>
+      <label class="btn pink" for="pp">📷 Product photo</label>
+      <input type="file" id="pp" accept="image/*" capture="environment" multiple onchange="addPhotos(this)">
+      <div class="thumbs" id="thumbs"></div>
+      <label class="btn green" for="bp" id="bpl">🏷️ Barcode photo &amp; send</label>
+      <input type="file" id="bp" accept="image/*" capture="environment" onchange="barcodePhoto(this)">
+      <button class="btn grey" onclick="typeCode()">⌨️ Barcode won't read? Type it</button>
+      <div id="msg"></div>
+    </div>
+    <div class="card"><b>Sent today</b><div class="log" id="log"></div></div>
+  </div>
+</main>
+<script>
+firebase.initializeApp({
+  apiKey: "AIzaSyB2E8CT49KwJQxs_-Uhmb5-p9GLXURIiK4",
+  authDomain: "abeerx-final.firebaseapp.com",
+  databaseURL: "https://abeerx-final-default-rtdb.firebaseio.com",
+  projectId: "abeerx-final",
+});
+const API = '/api/pos/staff-photos';
+const ZXING_URL = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.23.0/umd/index.min.js';
+let photos = []; // JPEG data URLs of the product being photographed
+let busy = false;
+
+firebase.auth().onAuthStateChanged(u => {
+  document.getElementById('login').style.display = u ? 'none' : '';
+  document.getElementById('app').style.display = u ? '' : 'none';
+  document.getElementById('out').style.display = u ? '' : 'none';
+});
+function login() {
+  const m = document.getElementById('lmsg'); m.className = 'msg info'; m.textContent = 'Logging in…';
+  firebase.auth().signInWithEmailAndPassword(document.getElementById('em').value.trim(), document.getElementById('pw').value)
+    .then(() => { m.textContent = ''; m.className = ''; })
+    .catch(e => { m.className = 'msg err'; m.textContent = 'Login failed: ' + (e.code || e.message); });
+}
+function say(text, cls) { const m = document.getElementById('msg'); m.className = 'msg ' + (cls || 'info'); m.textContent = text; }
+
+function loadImg(src) { return new Promise((ok, bad) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => bad(new Error('not a photo')); im.src = src; }); }
+function fileUrl(f) { return new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = bad; r.readAsDataURL(f); }); }
+// Same size as every website photo: longest side 1400 px, JPEG on white.
+function shrink(im, max) {
+  const s = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+  c.width = Math.round(im.naturalWidth * s); c.height = Math.round(im.naturalHeight * s);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.84);
+}
+function draw() {
+  document.getElementById('thumbs').innerHTML = photos.map((p, i) => `<div><img src="${p}"><b onclick="photos.splice(${i},1); draw()">✕</b></div>`).join('');
+  document.getElementById('bpl').textContent = photos.length ? `🏷️ Barcode photo & send ${photos.length} photo${photos.length === 1 ? '' : 's'}` : '🏷️ Barcode photo & send';
+}
+async function addPhotos(inp) {
+  const files = Array.from(inp.files || []); inp.value = '';
+  for (const f of files) {
+    if (photos.length >= 6) { say('6 photos is the most for one product. Now take the barcode photo.', 'err'); break; }
+    try { photos.push(shrink(await loadImg(await fileUrl(f)), 1400)); } catch (e) { say('A photo could not be read. Try again.', 'err'); }
+  }
+  draw();
+  if (photos.length) say(`${photos.length} photo${photos.length === 1 ? '' : 's'} of this product. Take more, or now the barcode photo.`, 'info');
+}
+
+let zx = null;
+function loadZxing() {
+  if (window.ZXing) return Promise.resolve(window.ZXing);
+  if (!zx) zx = new Promise((ok, bad) => { const s = document.createElement('script'); s.src = ZXING_URL; s.onload = () => ok(window.ZXing); s.onerror = () => { zx = null; bad(new Error('no reader')); }; document.head.appendChild(s); });
+  return zx;
+}
+async function decode(src) {
+  const im = await loadImg(src);
+  if ('BarcodeDetector' in window) {
+    try { const r = await new window.BarcodeDetector().detect(im); if (r && r[0] && r[0].rawValue) return String(r[0].rawValue).trim(); } catch (e) {}
+  }
+  const Z = await loadZxing();
+  const hints = new Map(); hints.set(Z.DecodeHintType.TRY_HARDER, true);
+  const reader = new Z.MultiFormatReader(); reader.setHints(hints);
+  const W = im.naturalWidth, H = im.naturalHeight;
+  for (const max of [1600, 1000, 2400]) for (const rot of [0, 90]) {
+    const s = Math.min(1, max / Math.max(W, H)), w = Math.round(W * s), h = Math.round(H * s), c = document.createElement('canvas');
+    c.width = rot ? h : w; c.height = rot ? w : h;
+    const g = c.getContext('2d'); if (rot) { g.translate(h, 0); g.rotate(Math.PI / 2); } g.drawImage(im, 0, 0, w, h);
+    try { const r = reader.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(c))), hints); if (r && r.getText()) return String(r.getText()).trim(); } catch (e) {}
+  }
+  return '';
+}
+async function barcodePhoto(inp) {
+  const f = inp.files && inp.files[0]; inp.value = '';
+  if (!f) return;
+  if (!photos.length) return say('First take the product photos, then the barcode photo.', 'err');
+  say('Reading the barcode…', 'info');
+  let code = '';
+  try { code = await decode(await fileUrl(f)); } catch (e) {}
+  if (!code) return say('The barcode could not be read. Take it again closer and straight, with light on it, or press ⌨️ Type it.', 'err');
+  send(code);
+}
+function typeCode() {
+  if (!photos.length) return say('First take the product photos.', 'err');
+  const c = prompt('Type the barcode numbers (or the SKU):');
+  if (c && c.trim()) send(c.trim());
+}
+async function send(code) {
+  if (busy) return;
+  const u = firebase.auth().currentUser; if (!u) return say('Log in again.', 'err');
+  busy = true; say(`Sending ${photos.length} photo${photos.length === 1 ? '' : 's'} for barcode ${code}…`, 'info');
+  try {
+    const token = await u.getIdToken();
+    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ token, action: 'add', code, photos: photos.map(p => p.split(',')[1]) }) });
+    const b = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(b.error || 'HTTP ' + r.status);
+    document.getElementById('log').insertAdjacentHTML('afterbegin', `<div>✅ ${new Date().toLocaleTimeString()} · barcode <b>${code}</b> · ${photos.length} photo${photos.length === 1 ? '' : 's'}</div>`);
+    photos = []; draw();
+    say(`✅ Sent for barcode ${code}. Next product: take its photos.`, 'ok');
+  } catch (e) {
+    say('❌ Not sent: ' + e.message + '. The photos are still here; try again.', 'err');
+  }
+  busy = false;
+}
+</script>
+</body>
+</html>
