@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { useDeliverySettings } from "@/features/delivery/DeliveryContext";
 import { formatAmount } from "@/lib/delivery";
 import { DeliveryPromiseCard } from "@/components/DeliveryPromise";
+import { FestiveGreeting } from "@/components/Festive";
 
 // A short burst of confetti when the cart reaches free delivery (once per visit).
 function Confetti() {
@@ -67,7 +68,10 @@ export function CartDrawer({ locale }: { locale: string }) {
       {/* Drawer */}
       <div className={`fixed top-0 bottom-0 ${isArabic ? 'left-0' : 'right-0'} w-[75%] sm:w-96 bg-background z-50 shadow-2xl flex flex-col transition-transform transform translate-x-0`}>
         <div className="p-6 border-b border-border flex justify-between items-center bg-secondary">
-          <h2 className="text-xl font-serif text-foreground">{isArabic ? "سلة المشتريات" : "Your Cart"}</h2>
+          <div>
+            <h2 className="text-xl font-serif text-foreground">{isArabic ? "سلة المشتريات" : "Your Cart"}</h2>
+            <FestiveGreeting locale={locale} className="mt-1" />
+          </div>
           <button onClick={() => setIsCartOpen(false)} className="text-muted-foreground hover:text-foreground">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
           </button>

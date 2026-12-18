@@ -27,6 +27,10 @@ import { CartDrawer } from "@/features/cart/CartDrawer";
 import { Analytics } from "@/components/Analytics";
 import { DeliveryProvider } from "@/features/delivery/DeliveryContext";
 import { getDeliverySettings } from "@/services/DeliveryService";
+import { getFestiveSettings, getStoreSale } from "@/services/PromoService";
+import { saleWindowDays } from "@/lib/discounts";
+import { FestiveProvider } from "@/lib/festiveContext";
+import { FestiveBar } from "@/components/Festive";
 
 export default async function RootLayout({
   children,
@@ -36,7 +40,7 @@ export default async function RootLayout({
   params: Promise<{ locale: string }>;
 }>) {
   const { locale } = await params;
-  const delivery = await getDeliverySettings();
+  const [delivery, festive, storeSale] = await Promise.all([getDeliverySettings(), getFestiveSettings(), getStoreSale()]);
   const dir = locale === 'ar' ? 'rtl' : 'ltr';
   const fontVariables = `${inter.variable} ${playfair.variable} ${locale === 'ar' ? kufiArabic.variable : ''}`;
 
@@ -45,14 +49,17 @@ export default async function RootLayout({
       <body className={`${fontVariables} antialiased min-h-screen flex flex-col`}>
         <Analytics />
         <DeliveryProvider value={delivery}>
+        <FestiveProvider off={festive.off} hidden={festive.hidden} saleWindow={saleWindowDays(storeSale)}>
         <CartProvider>
           <Header locale={locale} />
+          <FestiveBar locale={locale} />
           <CartDrawer locale={locale} />
           <main className="flex-grow pb-20 md:pb-0">
             {children}
           </main>
           <Footer />
         </CartProvider>
+        </FestiveProvider>
         </DeliveryProvider>
       </body>
     </html>

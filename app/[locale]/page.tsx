@@ -12,6 +12,8 @@ import ProductRow from "@/components/ProductRow";
 import Reviews from "@/components/Reviews";
 import { DeliveryPromiseSection } from "@/components/DeliveryPromise";
 import { brandSlug } from "@/lib/seo";
+import OccasionSection from "@/components/OccasionSection";
+import { getFestiveSettings, getStoreSale } from "@/services/PromoService";
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale } = await params;
@@ -26,7 +28,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
   
   // A fresh selection every day (changes at midnight Kuwait time).
   // Only in-stock perfumes with a photo and a price are in the catalogue to begin with.
-  const allProducts = await ProductService.getAllProducts();
+  const [allProducts, festive, storeSale] = await Promise.all([ProductService.getAllProducts(), getFestiveSettings(), getStoreSale()]);
   const todays = dailyShuffle(allProducts.filter(p => p.images?.[0]));
   const featuredProducts = todays.slice(0, 8);
 
@@ -68,6 +70,9 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
 
       {/* Same-day delivery promise (times from abeerx/settings/deliveryPromise) */}
       <DeliveryPromiseSection locale={locale} />
+
+      {/* Festival / occasion collection (only while an occasion is coming up or on) */}
+      <OccasionSection products={allProducts} locale={locale} festive={festive} storeSale={storeSale} />
 
       {/* 2. Featured Categories */}
       <section className="py-20 px-4 container mx-auto">
@@ -150,6 +155,11 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
                   sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
                   className="object-cover group-hover:scale-105 transition-transform duration-500" 
                 />
+                  {product.salePrice ? (
+                    <span className="absolute top-2 right-2 bg-red-600 text-white text-[10px] uppercase font-bold tracking-wider px-2 py-1 z-10">
+                      {product.discountLabel || `-${product.discountPercentage}%`}
+                    </span>
+                  ) : null}
                   {product.isNewArrival && (
                     <span className="absolute top-2 left-2 bg-primary text-primary-foreground text-[10px] uppercase tracking-wider px-2 py-1 z-10">
                       New
@@ -162,7 +172,14 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
                     {product.name}
                   </Link>
                   <div className="mt-auto flex items-center justify-between text-foreground">
-                    <span className="font-medium">{product.price.toFixed(2)} {product.currency}</span>
+                    {product.salePrice ? (
+                      <span className="flex flex-col leading-tight">
+                        <span className="font-medium text-red-600">{product.salePrice.toFixed(2)} {product.currency}</span>
+                        <span className="text-xs text-muted-foreground line-through">{product.price.toFixed(2)}</span>
+                      </span>
+                    ) : (
+                      <span className="font-medium">{product.price.toFixed(2)} {product.currency}</span>
+                    )}
                     <AddToCartButton product={product} locale={locale} />
                   </div>
                 </div>

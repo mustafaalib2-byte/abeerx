@@ -9,6 +9,7 @@ export interface ProductVariant {
   isAvailable: boolean;
   isTester?: boolean;
   key?: string; // exact POS item name, used to look up this size's live price & stock
+  discountLabel?: string; // badge text of the discount behind salePrice (lib/discounts.ts)
 }
 
 export interface Product {
@@ -25,6 +26,7 @@ export interface Product {
   price: number; // Base price
   salePrice?: number | null;
   discountPercentage?: number;
+  discountLabel?: string; // badge text of the discount behind salePrice (lib/discounts.ts)
   currency: 'KWD';
   totalStock: number;
   isAvailable: boolean;

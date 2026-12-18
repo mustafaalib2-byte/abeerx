@@ -1,5 +1,7 @@
 import { Product } from "@/types/product";
 import { cleanText, displayName, resolveConcentration, resolveGender } from "@/lib/productData";
+import { applyDiscounts } from "@/lib/discounts";
+import { getDiscounts, getStoreSale } from "@/services/PromoService";
 
 function hashString(str: string): number {
   let hash = 0;
@@ -112,7 +114,9 @@ export const ProductService = {
       if (!res.ok) throw new Error("Failed to fetch catalog from R2");
       const products = await res.json();
 
-      const [liveStock, liveRates, webHidden, salesRank] = await Promise.all([this.getLiveStock(), this.getLiveRates(), this.getWebHidden(), this.getSalesRank()]);
+      const [liveStock, liveRates, webHidden, salesRank, discounts, storeSale] = await Promise.all([
+        this.getLiveStock(), this.getLiveRates(), this.getWebHidden(), this.getSalesRank(), getDiscounts(), getStoreSale(),
+      ]);
       products.forEach((p: any) => {
           // Same clean-up as the catalog builder, so a catalog published before that clean-up
           // existed still shows clean details.
@@ -201,6 +205,9 @@ export const ProductService = {
         p.salesScore = sales;
         priced.push(p);
       }
+
+      // Automatic discounts and the store-wide sale (lib/discounts.ts) on today's live prices.
+      applyDiscounts(priced, discounts, storeSale);
 
       return priced;
     } catch (e) {

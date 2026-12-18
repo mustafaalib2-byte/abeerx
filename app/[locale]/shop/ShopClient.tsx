@@ -483,7 +483,7 @@ function ShopContent({ products, locale }: { products: Product[], locale: string
                   />
                   {product.discountPercentage ? (
                     <span className="absolute top-2 left-2 bg-red-600 text-white text-[10px] uppercase font-bold tracking-wider px-2 py-1 z-10">
-                      -{product.discountPercentage}% OFF
+                      {product.discountLabel || `-${product.discountPercentage}% OFF`}
                     </span>
                   ) : null}
                 </div>

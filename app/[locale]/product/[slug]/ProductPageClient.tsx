@@ -100,7 +100,7 @@ export default function ProductPageClient({ product, locale }: { product: Produc
                 <span className="text-red-600">{displaySalePrice.toFixed(2)} {product.currency}</span>
                 <span className="text-lg text-muted-foreground line-through">{displayPrice.toFixed(2)} {product.currency}</span>
                 <span className="text-sm bg-red-600 text-white px-2 py-1 uppercase tracking-wider font-bold">
-                  -{product.discountPercentage}% OFF
+                  {(currentVariant?.discountLabel || product.discountLabel) || `-${Math.round((1 - displaySalePrice / displayPrice) * 100)}% OFF`}
                 </span>
               </>
             ) : (

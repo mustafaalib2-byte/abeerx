@@ -154,7 +154,7 @@
       },
       "discounts": {
         ".read": true,
-        ".write": true
+        ".write": "auth != null && auth.token.email === 'mustafaalib2@gmail.com'"
       },
       "content": {
         ".read": true,
