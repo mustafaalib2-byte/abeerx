@@ -9,6 +9,10 @@ import { use } from "react";
 import { useDeliverySettings } from "@/features/delivery/DeliveryContext";
 import { deliveryFeeFor, formatAmount } from "@/lib/delivery";
 import { saveLastOrder } from "@/lib/orderTracking";
+import { getAdClick } from "@/lib/adSource";
+import { trackBeginCheckout } from "@/lib/analytics";
+import { KUWAIT_AREAS, composeAddress } from "@/lib/kuwaitAddress";
+import { DeliveryPromiseCard } from "@/components/DeliveryPromise";
 
 // Payment options shown at checkout.
 const PAYMENT_METHODS = ['Cash on Delivery'];
@@ -20,7 +24,7 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
   const isArabic = locale === 'ar';
   
   const [formData, setFormData] = useState({
-    name: '', mobile: '', email: '', area: '', block: '', street: '', house: '', notes: ''
+    name: '', mobile: '', email: '', area: '', block: '', street: '', house: '', flat: '', notes: ''
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Only cash on delivery for now. Online payment (KNET / cards) was never connected to a
@@ -65,6 +69,14 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
     });
     return geoRequest.current;
   };
+
+  // GA4 "begin_checkout", once per visit to this page.
+  const checkoutTracked = useRef(false);
+  useEffect(() => {
+    if (checkoutTracked.current || items.length === 0) return;
+    checkoutTracked.current = true;
+    trackBeginCheckout(items, cartTotal);
+  }, [items, cartTotal]);
 
   // Box is ticked by default, so ask for the location as soon as checkout opens.
   useEffect(() => {
@@ -134,6 +146,8 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
         ]);
       }
 
+      const adClick = getAdClick();
+
       // Create the exact schema the POS expects for "Web Orders"
       const orderRef = push(ref(db, 'abeerx/webOrders'));
       const orderId = Date.now(); // We use timestamp for the numeric ID just like the POS does internally
@@ -151,11 +165,14 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
           mobile: formData.mobile,
           email: formData.email,
           area: formData.area,
-          address: `Block ${formData.block}, St ${formData.street}, House/Bldg ${formData.house}`,
+          // Kuwait Finder order: Block, Street, House, Flat (one line for the POS, labels and drivers)
+          address: composeAddress({ block: formData.block, street: formData.street, house: formData.house, flat: formData.flat }),
           notes: formData.notes,
           // Only present when the customer shared their location (Firebase rejects undefined values)
           ...(fix ? { locationUrl: mapsUrlFor(fix), location: fix } : {})
         },
+        // Google Ads click in the last 90 days -> the POS shows "From Ads" (admin.html webOrderSource)
+        ...(adClick ? { trafficSource: 'ads', adClick } : { trafficSource: 'direct' }),
         items: items.map(i => ({
           item: i.product.name,
           qty: i.quantity,
@@ -258,10 +275,15 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
               {isArabic ? "عنوان التوصيل" : "Delivery Address (Kuwait)"}
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <input required name="area" onChange={handleInputChange} placeholder={isArabic ? "المنطقة" : "Area (e.g. Salmiya)"} className="w-full p-4 border border-border bg-background text-foreground focus:outline-none focus:border-ring md:col-span-3" />
+              <input required name="area" list="kuwait-areas" autoComplete="off" onChange={handleInputChange} placeholder={isArabic ? "المنطقة" : "Area (e.g. Salmiya)"} className="w-full p-4 border border-border bg-background text-foreground focus:outline-none focus:border-ring md:col-span-3" />
+              {/* Area suggestions (free text still allowed) */}
+              <datalist id="kuwait-areas">
+                {KUWAIT_AREAS.map(([en, ar]) => <option key={en} value={isArabic ? ar : en} />)}
+              </datalist>
               <input required name="block" onChange={handleInputChange} placeholder={isArabic ? "قطعة" : "Block"} className="w-full p-4 border border-border bg-background text-foreground focus:outline-none focus:border-ring" />
               <input required name="street" onChange={handleInputChange} placeholder={isArabic ? "شارع" : "Street"} className="w-full p-4 border border-border bg-background text-foreground focus:outline-none focus:border-ring" />
               <input required name="house" onChange={handleInputChange} placeholder={isArabic ? "منزل / مبنى" : "House/Bldg"} className="w-full p-4 border border-border bg-background text-foreground focus:outline-none focus:border-ring" />
+              <input name="flat" onChange={handleInputChange} placeholder={isArabic ? "شقة / دور (اختياري)" : "Flat / Floor (optional)"} className="w-full p-4 border border-border bg-background text-foreground focus:outline-none focus:border-ring md:col-span-3" />
               <textarea name="notes" onChange={handleInputChange} placeholder={isArabic ? "ملاحظات التوصيل (اختياري)" : "Additional Directions (Optional)"} className="w-full p-4 border border-border bg-background text-foreground focus:outline-none focus:border-ring md:col-span-3 resize-none h-24" />
             </div>
 
@@ -320,6 +342,8 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
               ))}
             </div>
           </section>
+
+          <DeliveryPromiseCard locale={locale} />
 
           <button 
             type="submit" 

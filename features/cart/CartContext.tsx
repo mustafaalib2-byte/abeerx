@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from "react";
 import { Product, ProductVariant } from "@/types/product";
+import { trackAddToCart } from "@/lib/analytics";
 
 export interface CartItem {
   product: Product;
@@ -49,6 +50,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   // openCart=false lets product cards add silently (they show their own − qty + control instead)
   const addToCart = (product: Product, variant?: ProductVariant, quantity = 1, openCart = true) => {
+    trackAddToCart(product, variant, quantity);
     setItems(prev => {
       const sku = variant ? variant.sku : product.sku;
       const existing = prev.find(item => (item.variant ? item.variant.sku : item.product.sku) === sku);

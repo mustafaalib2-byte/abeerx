@@ -7,6 +7,7 @@ import { useCart } from "@/features/cart/CartContext";
 import SprayExperience from "@/components/SprayExperience";
 import StockRequest from "@/components/StockRequest";
 import { DeliveryPromiseCard } from "@/components/DeliveryPromise";
+import { trackViewItem } from "@/lib/analytics";
 
 export default function ProductPageClient({ product, locale }: { product: Product, locale: string }) {
   const isArabic = locale === 'ar';
@@ -39,6 +40,7 @@ export default function ProductPageClient({ product, locale }: { product: Produc
     currency: 'KWD',
   });
   useEffect(() => {
+    trackViewItem(product, currentVariant); // GA4
     const w = window as unknown as { fbq?: (...args: unknown[]) => void };
     let tries = 0;
     const t = setInterval(() => {

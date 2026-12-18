@@ -25,6 +25,7 @@ export async function generateStaticParams() {
 import { CartProvider } from "@/features/cart/CartContext";
 import { CartDrawer } from "@/features/cart/CartDrawer";
 import { Analytics } from "@/components/Analytics";
+import { AdClickTracker } from "@/components/AdClickTracker";
 import { DeliveryProvider } from "@/features/delivery/DeliveryContext";
 import { getDeliverySettings } from "@/services/DeliveryService";
 import { getFestiveSettings, getStoreSale } from "@/services/PromoService";
@@ -48,6 +49,7 @@ export default async function RootLayout({
     <html lang={locale} dir={dir} suppressHydrationWarning>
       <body className={`${fontVariables} antialiased min-h-screen flex flex-col`}>
         <Analytics />
+        <AdClickTracker />
         <DeliveryProvider value={delivery}>
         <FestiveProvider off={festive.off} hidden={festive.hidden} saleWindow={saleWindowDays(storeSale)}>
         <CartProvider>
