@@ -193,10 +193,17 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
       const saveConfirmKey = () => orderRef.key
         ? set(ref(db, `abeerx/webOrderConfirm/${orderRef.key}/${makeConfirmKey()}`), { s: 'new', at: Date.now() }).catch(err => console.warn('confirm key not saved', err))
         : Promise.resolve();
+      // Ring the owner's phone (ntfy / Pushover). keepalive lets it finish while the page moves on.
+      const ringOwner = () => {
+        if (!orderRef.key) return;
+        fetch('/api/order-alert', { method: 'POST', body: JSON.stringify({ key: orderRef.key }), keepalive: true })
+          .catch(err => console.warn('order alert not sent', err));
+      };
 
       if (paymentMethod === 'Cash on Delivery') {
         await set(orderRef, posOrder);
         await saveConfirmKey();
+        ringOwner();
         saveLastOrder(summary);
         clearCart();
         window.location.href = `/${locale}/checkout/success?order=${encodeURIComponent(orderNum)}`;
@@ -210,6 +217,7 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
         // Mocking success for now
         await set(orderRef, posOrder);
         await saveConfirmKey();
+        ringOwner();
         saveLastOrder(summary);
         clearCart();
         window.location.href = `/${locale}/checkout/success?order=${encodeURIComponent(orderNum)}`;
