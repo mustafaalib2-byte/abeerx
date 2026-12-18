@@ -1,0 +1,38 @@
+/* Styles for the tool pages taken from the Baker's website (driver app, tracking link, staff
+   pages). They keep the Baker's colour names (pink, brown, cream, gold) so the copied pages work
+   unchanged, but with the ABEERX colours: gold accent, black text, warm white background. */
+@import "tailwindcss";
+
+:root {
+  --color-cream: #faf8f3;
+  --color-cream-card: #ffffff;
+  --color-pink: #b8902f;
+  --color-pink-dark: #8f6f1f;
+  --color-pink-light: #f3e5ab;
+  --color-brown: #111111;
+  --color-brown-soft: #4a4a4a;
+  --color-gold: #d4af37;
+  --color-cream-line: #ece5d3;
+}
+
+@theme inline {
+  --color-background: var(--color-cream);
+  --color-foreground: var(--color-brown);
+  --color-cream: var(--color-cream);
+  --color-cream-card: var(--color-cream-card);
+  --color-pink: var(--color-pink);
+  --color-pink-dark: var(--color-pink-dark);
+  --color-pink-light: var(--color-pink-light);
+  --color-brown: var(--color-brown);
+  --color-brown-soft: var(--color-brown-soft);
+  --color-gold: var(--color-gold);
+  --color-cream-line: var(--color-cream-line);
+  --font-display: var(--font-tools), ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-tools), ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  background: var(--color-cream);
+  color: var(--color-brown);
+  font-family: var(--font-body);
+}
