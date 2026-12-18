@@ -3,10 +3,56 @@
 import { useCart } from "./CartContext";
 import Link from "next/link";
 import Image from "next/image";
+import { useEffect, useRef, useState } from "react";
+import { useDeliverySettings } from "@/features/delivery/DeliveryContext";
+import { formatAmount } from "@/lib/delivery";
+import { DeliveryPromiseCard } from "@/components/DeliveryPromise";
+
+// A short burst of confetti when the cart reaches free delivery (once per visit).
+function Confetti() {
+  const colors = ["#c9a227", "#111111", "#e11d48", "#2563eb", "#16a34a"];
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden z-10" aria-hidden>
+      <style>{`@keyframes abx-fall{0%{transform:translateY(-20px) rotate(0)}100%{transform:translateY(110vh) rotate(720deg);opacity:.2}}`}</style>
+      {Array.from({ length: 36 }, (_, i) => (
+        <span
+          key={i}
+          style={{
+            position: "absolute", top: 0, left: `${(i * 37) % 100}%`, width: 7, height: 11,
+            background: colors[i % colors.length],
+            animation: `abx-fall ${1.6 + (i % 5) * 0.25}s ease-in ${(i % 7) * 0.08}s forwards`,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
 
 export function CartDrawer({ locale }: { locale: string }) {
   const { items, isCartOpen, setIsCartOpen, removeFromCart, updateQuantity, cartTotal } = useCart();
   const isArabic = locale === 'ar';
+  const delivery = useDeliverySettings();
+  const threshold = delivery.freeThreshold;
+  const reached = cartTotal > 0 && cartTotal >= threshold;
+  const progress = threshold > 0 ? Math.min(100, (cartTotal / threshold) * 100) : 100;
+
+  // Confetti only when the cart crosses the free-delivery line, not every time it opens.
+  const [burst, setBurst] = useState(false);
+  const wasReached = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (wasReached.current === false && reached) {
+      let shown = false;
+      try { shown = sessionStorage.getItem("abeerx_free_delivery_party") === "1"; } catch { /* ignore */ }
+      if (!shown) {
+        try { sessionStorage.setItem("abeerx_free_delivery_party", "1"); } catch { /* ignore */ }
+        setBurst(true);
+        const t = setTimeout(() => setBurst(false), 3000);
+        wasReached.current = reached;
+        return () => clearTimeout(t);
+      }
+    }
+    wasReached.current = reached;
+  }, [reached]);
 
   if (!isCartOpen) return null;
 
@@ -27,6 +73,23 @@ export function CartDrawer({ locale }: { locale: string }) {
           </button>
         </div>
 
+        {burst && <Confetti />}
+
+        {items.length > 0 && threshold > 0 && (
+          <div className="px-6 pt-4 pb-3 border-b border-border">
+            <p className="text-xs text-foreground mb-2">
+              {reached
+                ? (isArabic ? "🎉 حصلت على توصيل مجاني!" : "🎉 You've got free delivery!")
+                : (isArabic
+                    ? <>أضف <strong>{formatAmount(threshold - cartTotal)} د.ك</strong> للحصول على توصيل مجاني</>
+                    : <>Add <strong>{formatAmount(threshold - cartTotal)} KWD</strong> more for free delivery</>)}
+            </p>
+            <div className="h-2 w-full bg-secondary overflow-hidden" dir="ltr">
+              <div className={`h-full transition-all duration-500 ${reached ? "bg-green-600" : "bg-ring"}`} style={{ width: `${progress}%` }} />
+            </div>
+          </div>
+        )}
+
         <div className="flex-grow overflow-y-auto p-6 space-y-6">
           {items.length === 0 ? (
             <div className="text-center text-muted-foreground mt-12">
@@ -46,9 +109,15 @@ export function CartDrawer({ locale }: { locale: string }) {
               
               return (
                 <div key={sku} className="flex gap-4 border-b border-border pb-4">
-                  <div className="w-20 h-20 bg-secondary flex-shrink-0 border border-border flex items-center justify-center">
-                    <span className="text-[10px] text-muted-foreground">Img</span>
-                  </div>
+                  <Link
+                    href={`/${locale}/product/${item.product.slug}`}
+                    onClick={() => setIsCartOpen(false)}
+                    className="relative w-20 h-20 bg-secondary flex-shrink-0 border border-border overflow-hidden"
+                  >
+                    {(item.variant?.imageUrl || item.product.images?.[0]) ? (
+                      <Image src={item.variant?.imageUrl || item.product.images[0]} alt={item.product.name} fill sizes="80px" className="object-cover" />
+                    ) : null}
+                  </Link>
                   <div className="flex-grow flex flex-col justify-between">
                     <div>
                       <div className="flex justify-between items-start">
@@ -76,6 +145,7 @@ export function CartDrawer({ locale }: { locale: string }) {
 
         {items.length > 0 && (
           <div className="p-6 border-t border-border bg-secondary">
+            <DeliveryPromiseCard locale={locale} className="mb-4 bg-background" />
             <div className="flex justify-between items-center mb-6 text-foreground font-medium">
               <span>{isArabic ? "المجموع الفرعي" : "Subtotal"}</span>
               <span>{cartTotal.toFixed(2)} KWD</span>

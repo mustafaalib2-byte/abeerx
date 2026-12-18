@@ -22,6 +22,27 @@ const RATES_URL = 'https://abeerx-final-default-rtdb.firebaseio.com/abeerx/itemR
 // { "<POS item key>": true }. An item that isn't listed is shown, so everything is visible by default.
 const WEB_HIDDEN_URL = 'https://abeerx-final-default-rtdb.firebaseio.com/abeerx/settings/webHidden.json';
 
+// Best sellers, written by the POS once a day (admin.html, "searchRank"):
+// { at, day, days: 90, items: [{ n: "<POS item name>", s: 1..1000 }] }, s = how many bills had
+// the item in the last 90 days, scaled so the top item is 1000. Used for search ranking, the
+// shop's "Best sellers" sort and the home page Best Sellers row. Small (a few KB).
+const SEARCH_RANK_URL = 'https://abeerx-final-default-rtdb.firebaseio.com/abeerx/settings/searchRank.json';
+
+function parseSalesRank(data: unknown): Map<string, number> {
+  const map = new Map<string, number>();
+  const items = (data as { items?: unknown } | null)?.items;
+  const list = Array.isArray(items) ? items : items && typeof items === 'object' ? Object.values(items) : [];
+  for (const it of list) {
+    const n = (it as { n?: unknown })?.n;
+    const s = Number((it as { s?: unknown })?.s);
+    if (typeof n === 'string' && n.trim() && Number.isFinite(s) && s > 0) {
+      const key = n.trim().toLowerCase();
+      map.set(key, (map.get(key) ?? 0) + s);
+    }
+  }
+  return map;
+}
+
 // Must match the grouping in generateCatalog.js exactly: the catalog merges items that
 // only differ by a trailing size ("X 50 ML" / "X 100 ML") into one product whose slug
 // comes from the name with the size removed, and one variant per size.
@@ -91,7 +112,7 @@ export const ProductService = {
       if (!res.ok) throw new Error("Failed to fetch catalog from R2");
       const products = await res.json();
 
-      const [liveStock, liveRates, webHidden] = await Promise.all([this.getLiveStock(), this.getLiveRates(), this.getWebHidden()]);
+      const [liveStock, liveRates, webHidden, salesRank] = await Promise.all([this.getLiveStock(), this.getLiveRates(), this.getWebHidden(), this.getSalesRank()]);
       products.forEach((p: any) => {
           // Same clean-up as the catalog builder, so a catalog published before that clean-up
           // existed still shows clean details.
@@ -172,6 +193,12 @@ export const ProductService = {
         // above) and stock on the shelf.
         const hasPhoto = Array.isArray(p.images) && p.images.length > 0;
         if (!hasPhoto || !(Number(p.totalStock) > 0)) continue;
+        // Best-seller score: the sales of all the product's sizes added up (0 = no sales).
+        let sales = 0;
+        const names = new Set<string>([String(p.id || '').toLowerCase()]);
+        for (const v of allVariants) if (v.key) names.add(String(v.key).toLowerCase());
+        for (const n of names) sales += salesRank.get(n) ?? 0;
+        p.salesScore = sales;
         priced.push(p);
       }
 
@@ -191,6 +218,18 @@ export const ProductService = {
     } catch (e) {
       console.error("Failed to fetch itemRates via REST:", e);
       return null;
+    }
+  },
+
+  async getSalesRank(): Promise<Map<string, number>> {
+    try {
+      const res = await fetch(SEARCH_RANK_URL, { next: { revalidate: 3600 } });
+      if (!res.ok) throw new Error("Firebase REST failed");
+      return parseSalesRank(await res.json());
+    } catch (e) {
+      // Without it everything still works; products just have no best-seller score.
+      console.error("Failed to fetch searchRank via REST:", e);
+      return new Map();
     }
   },
 

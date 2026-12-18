@@ -8,6 +8,10 @@ import Image from "next/image";
 import { AddToCartButton } from "@/features/cart/AddToCartButton";
 import HeroSlideshow from "@/components/HeroSlideshow";
 import { dailyShuffle } from "@/lib/dailyPick";
+import ProductRow from "@/components/ProductRow";
+import Reviews from "@/components/Reviews";
+import { DeliveryPromiseSection } from "@/components/DeliveryPromise";
+import { brandSlug } from "@/lib/seo";
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale } = await params;
@@ -31,6 +35,25 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
   const heroSlides = heroPool
     .map(p => ({ image: p.images[0], name: p.name, brand: p.brand, href: `/${locale}/product/${p.slug}` }));
 
+  // Best Sellers: what the shop really sells most (POS bills of the last 90 days).
+  const bestSellers = allProducts
+    .filter(p => (p.salesScore || 0) > 0 && p.images?.[0])
+    .sort((a, b) => (b.salesScore || 0) - (a.salesScore || 0))
+    .slice(0, 12);
+
+  // One swipe row per brand: brands with at least 6 perfumes on the website, a different
+  // set of brands (and perfumes inside each) every day.
+  const byBrand = new Map<string, typeof allProducts>();
+  for (const p of allProducts) {
+    if (!p.brand || !p.images?.[0]) continue;
+    const list = byBrand.get(p.brand) || [];
+    list.push(p);
+    byBrand.set(p.brand, list);
+  }
+  const brandRows = dailyShuffle([...byBrand.entries()].filter(([, list]) => list.length >= 6), "brands")
+    .slice(0, 5)
+    .map(([brand, list]) => ({ brand, products: dailyShuffle(list, brand).slice(0, 12) }));
+
   return (
     <div className="flex flex-col w-full">
       {/* 1. Hero: slideshow of our own product photos */}
@@ -42,6 +65,9 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
           <Link href={`/${locale}/shop`} className="bg-ring text-white px-10 py-4 text-sm tracking-widest uppercase font-bold">{isArabic ? "تسوق الآن" : "Shop Now"}</Link>
         </section>
       )}
+
+      {/* Same-day delivery promise (times from abeerx/settings/deliveryPromise) */}
+      <DeliveryPromiseSection locale={locale} />
 
       {/* 2. Featured Categories */}
       <section className="py-20 px-4 container mx-auto">
@@ -145,6 +171,27 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
           </div>
         </div>
       </section>
+
+      {/* 3.5 Best Sellers (POS sales) and one row per brand */}
+      <ProductRow
+        title={isArabic ? "الأكثر مبيعاً" : "Best Sellers"}
+        products={bestSellers}
+        locale={locale}
+        moreHref={`/${locale}/shop?sort=best-sellers`}
+      />
+      {brandRows.map((row, i) => (
+        <ProductRow
+          key={row.brand}
+          title={row.brand}
+          products={row.products}
+          locale={locale}
+          moreHref={`/${locale}/brands/${brandSlug(row.brand)}`}
+          tinted={i % 2 === 0}
+        />
+      ))}
+
+      {/* 3.6 Real customer reviews (hidden until there are some) */}
+      <Reviews locale={locale} />
 
       {/* 4. Trust Section */}
       <section className="py-20 border-t border-border px-4 bg-background">

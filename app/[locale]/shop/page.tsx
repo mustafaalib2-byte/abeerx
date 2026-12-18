@@ -27,7 +27,7 @@ export default async function ShopPage({ params }: { params: Promise<{ locale: s
     price: p.price, salePrice: p.salePrice, discountPercentage: p.discountPercentage, currency: p.currency,
     images: p.images.slice(0, 1),
     variants: (p.variants || []).map((v) => ({ sku: v.sku, size: v.size, price: v.price, salePrice: v.salePrice, stock: v.stock, isAvailable: v.isAvailable, isTester: v.isTester })),
-    totalStock: p.totalStock, isAvailable: p.isAvailable, isFeatured: p.isFeatured, isBestSeller: p.isBestSeller,
+    totalStock: p.totalStock, isAvailable: p.isAvailable, isFeatured: p.isFeatured, isBestSeller: p.isBestSeller, salesScore: p.salesScore || 0,
     testerAvailable: p.testerAvailable, gender: p.gender, concentration: p.concentration, size: p.size,
     categoryId: p.categoryId, fragranceFamily: p.fragranceFamily, mainAccord: p.mainAccord,
     topNotes: p.topNotes, heartNotes: p.heartNotes, baseNotes: p.baseNotes, occasion: p.occasion, origin: p.origin,

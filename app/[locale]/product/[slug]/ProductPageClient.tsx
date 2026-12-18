@@ -6,6 +6,7 @@ import { Product } from "@/types/product";
 import { useCart } from "@/features/cart/CartContext";
 import SprayExperience from "@/components/SprayExperience";
 import StockRequest from "@/components/StockRequest";
+import { DeliveryPromiseCard } from "@/components/DeliveryPromise";
 
 export default function ProductPageClient({ product, locale }: { product: Product, locale: string }) {
   const isArabic = locale === 'ar';
@@ -165,6 +166,8 @@ export default function ProductPageClient({ product, locale }: { product: Produc
                 : (isArabic ? "أضف للسلة" : "Add to Cart")}
             </button>
           </div>
+
+          {isAvailable && <DeliveryPromiseCard locale={locale} className="mb-6" />}
 
           {!isAvailable && (
             <StockRequest item={currentVariant?.key || product.name} sku={currentVariant?.sku || product.sku} size={currentVariant?.size} isArabic={isArabic} />

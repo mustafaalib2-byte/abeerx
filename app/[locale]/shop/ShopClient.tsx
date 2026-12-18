@@ -40,7 +40,7 @@ function ShopContent({ products, locale }: { products: Product[], locale: string
 
   const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
   const [isMobileSortOpen, setIsMobileSortOpen] = useState(false);
-  const [sortBy, setSortBy] = useState('recommended');
+  const [sortBy, setSortBy] = useState(searchParams.get('sort') === 'best-sellers' ? 'best-sellers' : 'recommended');
   
   // Infinite Scroll State
   const [visibleCount, setVisibleCount] = useState(15);
@@ -206,8 +206,11 @@ function ShopContent({ products, locale }: { products: Product[], locale: string
         const pA = getPriority(a.product);
         const pB = getPriority(b.product);
         if (pA !== pB) return pB - pA;
-        return b.score - a.score;
+        // Best sellers (POS sales) first among equally good matches
+        const bonus = (x: Product) => Math.min(25, ((x.salesScore || 0) / 1000) * 25);
+        return (b.score + bonus(b.product)) - (a.score + bonus(a.product));
       }).map(s => s.product);
+      if (sortBy === 'best-sellers') sorted = sorted.sort((a, b) => (b.salesScore || 0) - (a.salesScore || 0));
       if (sortBy === 'price-low') sorted = sorted.sort((a, b) => a.price - b.price);
       if (sortBy === 'price-high') sorted = sorted.sort((a, b) => b.price - a.price);
       return sorted;
@@ -222,11 +225,15 @@ function ShopContent({ products, locale }: { products: Product[], locale: string
         sorted.sort((a, b) => a.name.localeCompare(b.name));
     } else if (sortBy === 'alpha-desc') {
         sorted.sort((a, b) => b.name.localeCompare(a.name));
+    } else if (sortBy === 'best-sellers') {
+        sorted.sort((a, b) => (b.salesScore || 0) - (a.salesScore || 0) || a.name.localeCompare(b.name));
     } else {
         sorted.sort((a, b) => {
              const pA = getPriority(a);
              const pB = getPriority(b);
              if (pA !== pB) return pB - pA;
+             // Real best sellers (POS sales of the last 90 days) first
+             if ((b.salesScore || 0) !== (a.salesScore || 0)) return (b.salesScore || 0) - (a.salesScore || 0);
              
              if (a.isBestSeller && !b.isBestSeller) return -1;
              if (!a.isBestSeller && b.isBestSeller) return 1;
@@ -299,6 +306,9 @@ function ShopContent({ products, locale }: { products: Product[], locale: string
           <div className="flex-1 overflow-y-auto p-4 space-y-4">
             <button onClick={() => { setSortBy('recommended'); setIsMobileSortOpen(false); }} className={`w-full text-left p-4 border ${sortBy === 'recommended' ? 'border-ring text-ring' : 'border-border'}`}>
               {isArabic ? "موصى به" : "Recommended"}
+            </button>
+            <button onClick={() => { setSortBy('best-sellers'); setIsMobileSortOpen(false); }} className={`w-full text-left p-4 border ${sortBy === 'best-sellers' ? 'border-ring text-ring' : 'border-border'}`}>
+              {isArabic ? "الأكثر مبيعاً" : "Best Sellers"}
             </button>
             <button onClick={() => { setSortBy('price-low'); setIsMobileSortOpen(false); }} className={`w-full text-left p-4 border ${sortBy === 'price-low' ? 'border-ring text-ring' : 'border-border'}`}>
               {isArabic ? "السعر: من الأقل للأعلى" : "Price: Low to High"}
@@ -446,6 +456,7 @@ function ShopContent({ products, locale }: { products: Product[], locale: string
                 className="bg-transparent border border-border text-sm p-2 outline-none focus:border-ring"
               >
                 <option value="recommended">{isArabic ? "موصى به" : "Recommended"}</option>
+                <option value="best-sellers">{isArabic ? "الأكثر مبيعاً" : "Best Sellers"}</option>
                 <option value="price-low">{isArabic ? "السعر: من الأقل للأعلى" : "Price: Low to High"}</option>
                 <option value="price-high">{isArabic ? "السعر: من الأعلى للأقل" : "Price: High to Low"}</option>
                 <option value="alpha-asc">{isArabic ? "أبجديًا: أ - ي" : "Alphabetical: A to Z"}</option>

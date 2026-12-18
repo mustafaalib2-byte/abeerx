@@ -166,7 +166,7 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
 
       // Summary for the "Order confirmed" page (also used to report the sale to Google Ads / GA4 / Meta)
       const summary = {
-        orderId, orderNum, date: posOrder.date,
+        orderId, orderKey: orderRef.key || undefined, orderNum, date: posOrder.date,
         paymentMethod: paymentMethod === 'Cash on Delivery' ? 'Cash on Delivery' : paymentMethod,
         subtotal: cartTotal, discount: cartTotal - finalTotal, couponCode: appliedCoupon?.code,
         deliveryFee, total: grandTotal, currency: 'KWD' as const,

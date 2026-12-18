@@ -47,6 +47,7 @@ export interface Product {
   isFeatured: boolean;
   isBestSeller: boolean;
   isNewArrival: boolean;
+  salesScore?: number; // best-seller score from the POS (abeerx/settings/searchRank), 0 = no sales
   createdAt: string; // ISO Date String
   updatedAt: string;
 }

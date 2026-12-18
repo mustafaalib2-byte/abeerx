@@ -232,6 +232,18 @@ export default function SuccessClient({ locale }: { locale: string }) {
         </p>
       )}
 
+      {order?.orderKey && (
+        <div className="abx-fade mt-10 border border-ring/50 bg-ring/5 p-5 text-center" style={{ animationDelay: ".85s" }}>
+          <p className="text-sm text-foreground font-bold mb-1">{L("Tell us how it went", "شاركنا رأيك")}</p>
+          <p className="text-sm text-muted-foreground mb-3">
+            {L("Once your perfume arrives, rate your order. Keep this link or come back to this page.", "بعد وصول عطرك، قيّم طلبك. احتفظ بهذا الرابط أو ارجع لهذه الصفحة.")}
+          </p>
+          <Link href={`/${locale}/review?o=${encodeURIComponent(order.orderKey)}`} className="inline-block border border-foreground px-6 py-3 text-xs tracking-widest uppercase font-bold hover:bg-secondary transition-colors">
+            ★ {L("Rate your order", "قيّم طلبك")}
+          </Link>
+        </div>
+      )}
+
       {/* Actions */}
       <div className="abx-fade flex flex-col sm:flex-row gap-3 justify-center mt-10" style={{ animationDelay: ".9s" }}>
         <Link href={`/${locale}/shop`} className="bg-foreground text-background px-8 py-4 text-sm tracking-widest uppercase font-bold text-center hover:bg-ring transition-colors">
