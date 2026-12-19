@@ -6,6 +6,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { useDeliverySettings } from "@/features/delivery/DeliveryContext";
 import { formatAmount } from "@/lib/delivery";
+import { someAreasCostMore } from "@/lib/deliveryZones";
 import { DeliveryPromiseCard } from "@/components/DeliveryPromise";
 import { FestiveGreeting } from "@/components/Festive";
 
@@ -35,6 +36,8 @@ export function CartDrawer({ locale }: { locale: string }) {
   const delivery = useDeliverySettings();
   const threshold = delivery.freeThreshold;
   const reached = cartTotal > 0 && cartTotal >= threshold;
+  // Some areas cost more than the near fee: there the shop pays only part of the delivery.
+  const farAreasPay = someAreasCostMore(delivery);
   const progress = threshold > 0 ? Math.min(100, (cartTotal / threshold) * 100) : 100;
 
   // Confetti only when the cart crosses the free-delivery line, not every time it opens.
@@ -83,10 +86,18 @@ export function CartDrawer({ locale }: { locale: string }) {
           <div className="px-6 pt-4 pb-3 border-b border-border">
             <p className="text-xs text-foreground mb-2">
               {reached
-                ? (isArabic ? "🎉 حصلت على توصيل مجاني!" : "🎉 You've got free delivery!")
-                : (isArabic
-                    ? <>أضف <strong>{formatAmount(threshold - cartTotal)} د.ك</strong> للحصول على توصيل مجاني</>
-                    : <>Add <strong>{formatAmount(threshold - cartTotal)} KWD</strong> more for free delivery</>)}
+                ? (farAreasPay
+                    ? (isArabic
+                        ? `🎉 ندفع عنك ${formatAmount(delivery.zoneFees.near)} د.ك من التوصيل (مجاني للمناطق القريبة)`
+                        : `🎉 We pay ${formatAmount(delivery.zoneFees.near)} KWD of your delivery (free to nearby areas)`)
+                    : (isArabic ? "🎉 حصلت على توصيل مجاني!" : "🎉 You've got free delivery!"))
+                : farAreasPay
+                  ? (isArabic
+                      ? <>أضف <strong>{formatAmount(threshold - cartTotal)} د.ك</strong> وندفع عنك {formatAmount(delivery.zoneFees.near)} د.ك من التوصيل</>
+                      : <>Add <strong>{formatAmount(threshold - cartTotal)} KWD</strong> more and we pay {formatAmount(delivery.zoneFees.near)} KWD of the delivery</>)
+                  : (isArabic
+                      ? <>أضف <strong>{formatAmount(threshold - cartTotal)} د.ك</strong> للحصول على توصيل مجاني</>
+                      : <>Add <strong>{formatAmount(threshold - cartTotal)} KWD</strong> more for free delivery</>)}
             </p>
             <div className="h-2 w-full bg-secondary overflow-hidden" dir="ltr">
               <div className={`h-full transition-all duration-500 ${reached ? "bg-green-600" : "bg-ring"}`} style={{ width: `${progress}%` }} />

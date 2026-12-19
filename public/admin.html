@@ -4740,12 +4740,28 @@ var qrcode = function() {
       </div>
 
       <!-- Website extras brought over from the Baker's website (abeerx.com reads these within ~1 minute) -->
-      <div class="card" style="border-left: 5px solid var(--brand-pink);">
-        <div class="card-title">🌐 Website extras: delivery promise, festive look, sale, discounts, reviews</div>
+      <div class="card bx-web-only bx-web-card" style="border-left: 5px solid var(--brand-pink);">
+        <div class="card-title">🌐 Website extras: delivery by area, delivery promise, festive look, sale, discounts, reviews</div>
         <details id="wx-box" ontoggle="if(this.open) wxLoad()">
-          <summary style="cursor:pointer; font-weight:700; margin-bottom:10px;">Open (Admin only)</summary>
+          <summary style="cursor:pointer; font-weight:700; margin-bottom:10px;">Open</summary>
 
-          <h4 style="margin:12px 0 6px;">⏱ Same-day delivery promise</h4>
+          <h4 style="margin:12px 0 6px;">🚚 Delivery fee by area</h4>
+          <p style="font-size:0.8rem; color:var(--muted); margin-bottom:8px;">Checkout charges by the customer's area: the driver's approved rate for that area, else the zone fee by distance (up to 40 km / 40 to 50 / 50 to 65 / over 65). On orders over the free-delivery amount we pay the near fee, so near areas are free and far areas pay only the difference. By default these follow the Baker's rates live (the same driver list you approved there).</p>
+          <div style="font-size:0.85rem; margin-bottom:6px;">
+            <label style="margin-right:12px;"><input type="radio" name="wx-zsrc" value="bakers" checked> Follow the Baker's rates (live)</label>
+            <label><input type="radio" name="wx-zsrc" value="own"> Abeerx's own rates (below)</label>
+          </div>
+          <div id="wx-zone-status" style="font-size:0.8rem; color:var(--muted); margin-bottom:6px;"></div>
+          <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end;">
+            <div><label style="font-size:0.8rem; display:block;">Up to 40 km</label><input type="number" id="wx-z-near" min="0" max="50" step="0.001" style="width:90px;"></div>
+            <div><label style="font-size:0.8rem; display:block;">40 to 50 km</label><input type="number" id="wx-z-mid" min="0" max="50" step="0.001" style="width:90px;"></div>
+            <div><label style="font-size:0.8rem; display:block;">50 to 65 km</label><input type="number" id="wx-z-far" min="0" max="50" step="0.001" style="width:90px;"></div>
+            <div><label style="font-size:0.8rem; display:block;">Over 65 km</label><input type="number" id="wx-z-farthest" min="0" max="50" step="0.001" style="width:90px;"></div>
+          </div>
+          <div style="margin:6px 0;"><label style="font-size:0.8rem; display:block;">Driver's rate per area (one per line: Area = KD). Areas not listed use the zone fee.</label><textarea id="wx-z-areas" rows="5" style="width:100%; font-family:monospace;"></textarea></div>
+          <button class="btn btn-brown" style="width:auto;" onclick="wxSaveZones()">Save delivery by area</button>
+
+          <h4 style="margin:18px 0 6px;">⏱ Same-day delivery promise</h4>
           <p style="font-size:0.8rem; color:var(--muted); margin-bottom:8px;">Shown on the home page, product pages, cart and checkout. Only changes what the website says.</p>
           <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end;">
             <label style="font-size:0.8rem;"><input type="checkbox" id="wx-promise-on"> Show the promise</label>
@@ -27276,8 +27292,69 @@ const WX_OCCASIONS = { ramadan: 'Ramadan', 'eid-fitr': 'Eid al-Fitr', 'eid-adha'
 const wxLines = id => String(document.getElementById(id).value || '').split(/\n|,/).map(x => x.trim()).filter(Boolean);
 const wxKwDayMs = (ymd, end) => { if (!ymd) return null; const [y, m, d] = ymd.split('-').map(Number); return Date.UTC(y, m - 1, d) - 3 * 3600000 + (end ? 86400000 - 1 : 0); };
 const wxYmd = ms => ms ? new Date(Number(ms) + 3 * 3600000).toISOString().slice(0, 10) : '';
+// Delivery fee by area (owner, 19 Dec 2026): the website reads abeerx/settings/deliveryZones
+// { source: 'own', fees: {near, mid, far, farthest}, areaFees: {Area: KD} } when source is 'own',
+// otherwise the Baker's live settings (bakersVillage/appSettings: deliveryFee*, areaFees).
+const WX_BAKERS_SETTINGS = 'https://bakers-village-db-adc82-default-rtdb.firebaseio.com/bakersVillage/appSettings.json';
+const WX_ZONES = ['near', 'mid', 'far', 'farthest'];
+let wxBakersZones = null;
+function wxFillZones(z) {
+  const f = (z && z.fees) || {};
+  WX_ZONES.forEach(k => { document.getElementById('wx-z-' + k).value = f[k] != null ? Number(f[k]).toFixed(3) : ''; });
+  const a = (z && z.areaFees) || {};
+  document.getElementById('wx-z-areas').value = Object.keys(a).sort().map(k => `${k} = ${Number(a[k]).toFixed(3)}`).join('\n');
+}
+function wxLoadZones() {
+  const st = document.getElementById('wx-zone-status');
+  st.textContent = 'Loading…';
+  Promise.all([
+    dbRef.child('settings/deliveryZones').once('value').then(s => s.val()).catch(() => null),
+    fetch(WX_BAKERS_SETTINGS).then(r => r.ok ? r.json() : null).catch(() => null),
+  ]).then(([own, bk]) => {
+    wxBakersZones = bk ? {
+      fees: { near: bk.deliveryFee, mid: bk.deliveryFeeMid, far: bk.deliveryFeeFar, farthest: bk.deliveryFeeFarthest },
+      areaFees: bk.areaFees || {},
+    } : null;
+    const src = own && own.source === 'own' ? 'own' : 'bakers';
+    document.querySelectorAll('input[name="wx-zsrc"]').forEach(r => { r.checked = r.value === src; });
+    wxFillZones(src === 'own' ? own : wxBakersZones);
+    const n = wxBakersZones ? Object.keys(wxBakersZones.areaFees).length : 0;
+    st.textContent = src === 'own'
+      ? `Using Abeerx's own rates (${Object.keys((own && own.areaFees) || {}).length} area rates).`
+      : wxBakersZones ? `Showing the Baker's live rates: ${n} area rates from the driver's approved list. Change them in the Baker's admin, or switch to Abeerx's own.`
+      : "Could not read the Baker's rates right now (the website uses KD 1.990 / 2.990 / 3.990 / 5.990 until it can).";
+  });
+}
+function wxSaveZones() {
+  if (!isAdmin) return toast('❌ Admin login required.');
+  const src = (document.querySelector('input[name="wx-zsrc"]:checked') || {}).value || 'bakers';
+  if (src === 'bakers') {
+    return dbRef.child('settings/deliveryZones').update({ source: 'bakers', updatedAt: Date.now() })
+      .then(() => { toast("✅ The website follows the Baker's delivery rates. Live within ~5 minutes."); wxLoadZones(); })
+      .catch(e => toast('❌ ' + e.message));
+  }
+  const fees = {};
+  for (const k of WX_ZONES) {
+    const v = parseFloat(document.getElementById('wx-z-' + k).value);
+    if (isNaN(v) || v < 0 || v > 50) return toast('⚠️ Enter every zone fee (0 to 50 KD).');
+    fees[k] = Math.round(v * 1000) / 1000;
+  }
+  const areaFees = {};
+  for (const line of String(document.getElementById('wx-z-areas').value || '').split('\n')) {
+    if (!line.trim()) continue;
+    const m = line.match(/^(.+?)\s*[=:]\s*([\d.]+)\s*$/);
+    if (!m) return toast('⚠️ Check this line: ' + line);
+    const name = m[1].trim().replace(/[.#$\[\]\/]/g, ' ').trim(); const v = parseFloat(m[2]);
+    if (!name || isNaN(v) || v < 0 || v > 50) return toast('⚠️ Check this line: ' + line);
+    areaFees[name] = Math.round(v * 1000) / 1000;
+  }
+  dbRef.child('settings/deliveryZones').set({ source: 'own', fees, areaFees, updatedAt: Date.now() })
+    .then(() => { toast(`✅ Abeerx's own delivery rates saved (${Object.keys(areaFees).length} areas). Live within ~1 minute.`); wxLoadZones(); })
+    .catch(e => toast('❌ ' + e.message));
+}
 function wxLoad() {
   if (!isAdmin) return toast('❌ Admin login required.');
+  wxLoadZones();
   Promise.all(['settings/deliveryPromise', 'settings/festive', 'settings/storeSale', 'discounts', 'orderFeedback']
     .map(p => dbRef.child(p).once('value').then(s => s.val()).catch(() => null)))
     .then(([pr, fe, sa, di, fb]) => {
