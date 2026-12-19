@@ -8,10 +8,10 @@ export const revalidate = 60;
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale } = await params;
   return {
-    title: locale === 'ar' ? "من نحن | ABEERX" : "About ABEERX | Perfume Shop in Mubarakiya, Kuwait",
+    title: locale === 'ar' ? "من نحن | ABEERX" : "About ABEERX | Online Perfume Store in Kuwait",
     description: locale === 'ar'
-      ? "ABEERX محل عطور في سوق المباركية بمدينة الكويت، يبيع العطور العالمية والعربية في المحل وعبر الإنترنت."
-      : "ABEERX is a perfume shop in the Al-Mubarakiya market, Kuwait City, selling designer and Arabic perfumes in store and online.",
+      ? "ABEERX متجر عطور إلكتروني في الكويت يبيع العطور العالمية والعربية مع التوصيل لجميع المناطق."
+      : "ABEERX is an online perfume store in Kuwait selling designer and Arabic perfumes, delivered across Kuwait.",
     alternates: pageAlternates(locale, '/about'),
   };
 }
@@ -35,8 +35,8 @@ export default async function AboutPage({ params }: { params: Promise<{ locale: 
       <section className="mb-12">
         <p className={p}>
           {isArabic
-            ? "ABEERX محل عطور في سوق المباركية التاريخي بمدينة الكويت. في محلنا يمكنك تجربة أي عطر قبل شرائه، ومن خلال هذا الموقع نوصل نفس العطور إلى جميع مناطق الكويت مع الدفع عند الاستلام."
-            : "ABEERX is a perfume shop in the historic Al-Mubarakiya market in Kuwait City. In our shop you can try any perfume before you buy it, and through this website we deliver the same perfumes to every area of Kuwait, with cash on delivery."}
+            ? "ABEERX متجر عطور إلكتروني في الكويت. نوصل العطور إلى جميع مناطق الكويت خلال 24 إلى 48 ساعة، مع الدفع نقداً عند الاستلام."
+            : "ABEERX is an online perfume store in Kuwait. We deliver to every area of Kuwait within 24 to 48 hours, with cash on delivery."}
         </p>
         <p className={p}>
           {isArabic
@@ -45,29 +45,18 @@ export default async function AboutPage({ params }: { params: Promise<{ locale: 
         </p>
         <p className={p}>
           {isArabic
-            ? "المنتجات على الموقع هي نفس المخزون الموجود على رفوف محلنا، ونحدّث الأسعار والكميات من نظام البيع في المحل، لذلك ما تراه متوفراً هنا متوفر لدينا فعلاً."
-            : "The products on this site are the same stock that sits on our shop shelves. Prices and stock come straight from the shop's till system, so what you see in stock here is really in stock."}
+            ? "نحدّث الأسعار والكميات مباشرة من مخزوننا، لذلك ما تراه متوفراً هنا متوفر لدينا فعلاً وجاهز للتوصيل."
+            : "Prices and stock on this site come straight from our own inventory, so what you see in stock here is really in stock and ready to deliver."}
         </p>
       </section>
 
-      {BUSINESS.storePhotos.length > 0 && (
-        <section className="mb-12 grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {BUSINESS.storePhotos.map((src, i) => (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img key={src} src={src} alt={isArabic ? `محل ABEERX في المباركية ${i + 1}` : `ABEERX shop in Mubarakiya, photo ${i + 1}`} className="w-full h-64 object-cover border border-border" loading="lazy" />
-          ))}
-        </section>
-      )}
-
       <section className="mb-12">
-        <h2 className={h2}>{isArabic ? "زورونا" : "Visit our shop"}</h2>
-        <p className={p}>{isArabic ? BUSINESS.address.ar : BUSINESS.address.en}</p>
-        {(isArabic ? BUSINESS.hours.ar : BUSINESS.hours.en) && (
-          <p className={p}>{isArabic ? `ساعات العمل: ${BUSINESS.hours.ar}` : `Opening hours: ${BUSINESS.hours.en}`}</p>
-        )}
+        <h2 className={h2}>{isArabic ? "بيانات الشركة" : "Company details"}</h2>
+        <p className={p}>{isArabic ? `العنوان المسجل: ${BUSINESS.address.ar}` : `Registered address: ${BUSINESS.address.en}`}</p>
         <p className={p}>
-          {isArabic ? "الهاتف وواتساب: " : "Phone and WhatsApp: "}
+          {isArabic ? "خدمة العملاء (هاتف وواتساب): " : "Customer service (phone and WhatsApp): "}
           <a href={whatsappLink()} target="_blank" rel="noopener noreferrer" dir="ltr" className="text-ring hover:underline">{BUSINESS.phone}</a>
+          {` (${isArabic ? BUSINESS.hours.ar : BUSINESS.hours.en})`}
           {" · "}
           <a href={`mailto:${BUSINESS.email}`} className="text-ring hover:underline">{BUSINESS.email}</a>
         </p>

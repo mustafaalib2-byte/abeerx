@@ -28,7 +28,6 @@ export default async function FAQPage({ params }: { params: Promise<{ locale: st
   const varies = someAreasCostMore(s);
   const shipping = <Link href={`/${locale}/shipping-policy`} className="text-ring hover:underline">{isArabic ? "سياسة الشحن" : "Shipping Policy"}</Link>;
   const returns = <Link href={`/${locale}/returns-refunds`} className="text-ring hover:underline">{isArabic ? "سياسة الاسترجاع والاسترداد" : "Returns & Refunds policy"}</Link>;
-  const address = isArabic ? BUSINESS.address.ar : BUSINESS.address.en;
 
   const qa: [string, React.ReactNode][] = isArabic ? [
     ["أين توصلون؟", "نوصل إلى جميع المحافظات والمناطق في دولة الكويت."],
@@ -37,8 +36,8 @@ export default async function FAQPage({ params }: { params: Promise<{ locale: st
       : <>التوصيل مجاني للطلبات بقيمة {free} د.ك أو أكثر، وللطلبات الأقل الرسوم {near} د.ك. التفاصيل في {shipping}.</>],
     ["كم يستغرق التوصيل؟", "عادة من 24 إلى 48 ساعة داخل الكويت."],
     ["ما طرق الدفع المتاحة؟", "الدفع نقداً عند الاستلام فقط حالياً."],
+    ["كيف أتواصل معكم؟", <>بالهاتف أو واتساب على <span dir="ltr">{BUSINESS.phone}</span> ({BUSINESS.hours.ar})، أو بالبريد الإلكتروني {BUSINESS.email}.</>],
     ["ما نوع العطور التي تبيعونها؟", "نبيع عطور الدور العالمية وعطور الدور العربية والخليجية. كل منتج معروض باسم الدار التي صنعته، ولا نبيع عطراً باسم دار أخرى."],
-    ["هل يمكنني تجربة العطر قبل الشراء؟", <>نعم، زورونا في محلنا: {address}.</>],
     ["هل يمكنني إرجاع عطر؟", <>نعم، خلال {RETURNS.returnDays} أيام من الاستلام إذا كان غير مفتوح وفي عبوته الأصلية، ونرد المبلغ نقداً أو بتحويل بنكي خلال {RETURNS.refundDays} أيام. التفاصيل في {returns}.</>],
   ] : [
     ["Where do you deliver?", "We deliver to all governorates and areas of the State of Kuwait."],
@@ -47,8 +46,8 @@ export default async function FAQPage({ params }: { params: Promise<{ locale: st
       : <>Delivery is free on orders of {free} KWD or more; below that it is {near} KWD. Details are in our {shipping}.</>],
     ["How long does delivery take?", "Usually 24 to 48 hours inside Kuwait."],
     ["How can I pay?", "Cash on delivery. We don't take online payment at the moment."],
+    ["How do I contact you?", <>Phone or WhatsApp {BUSINESS.phone} ({BUSINESS.hours.en}), or email {BUSINESS.email}.</>],
     ["What kind of perfumes do you sell?", "Perfumes from designer houses and from Arabic and Gulf houses. Every product is listed under the house that makes it, and we don't sell any perfume under another house's name."],
-    ["Can I try a perfume before buying?", <>Yes, visit our shop: {address}.</>],
     ["Can I return a perfume?", <>Yes, within {RETURNS.returnDays} days of delivery if it is unopened and in its original packaging. Refunds are paid in cash or by bank transfer within {RETURNS.refundDays} days. See our {returns}.</>],
   ];
 

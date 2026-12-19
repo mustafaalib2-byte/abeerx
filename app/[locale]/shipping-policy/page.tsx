@@ -34,7 +34,7 @@ export default async function ShippingPolicyPage({ params }: { params: Promise<{
       <div className="bg-background border border-border p-8 md:p-12 shadow-sm text-muted-foreground leading-relaxed space-y-3">
         {isArabic ? (
           <>
-            <p>نوصل عطور ABEERX من محلنا في المباركية بسرعة وأمان.</p>
+            <p>نوصل عطور ABEERX بسرعة وأمان إلى باب منزلك.</p>
             <h2 className={h2}>مناطق التوصيل</h2>
             <p>نوصل إلى جميع المحافظات والمناطق في دولة الكويت. لا نشحن خارج الكويت.</p>
             <h2 className={h2}>مدة التجهيز والتوصيل</h2>
@@ -62,7 +62,7 @@ export default async function ShippingPolicyPage({ params }: { params: Promise<{
           </>
         ) : (
           <>
-            <p>We deliver ABEERX perfumes from our shop in Al-Mubarakiya quickly and safely.</p>
+            <p>We deliver ABEERX perfumes quickly and safely to your door.</p>
             <h2 className={h2}>Where we deliver</h2>
             <p>We deliver to all governorates and areas of the State of Kuwait. We don&apos;t ship outside Kuwait.</p>
             <h2 className={h2}>Processing and delivery times</h2>

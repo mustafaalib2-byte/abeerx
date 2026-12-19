@@ -102,7 +102,7 @@ export async function GET() {
       <channel>
         <title>ABEERX Luxury Perfumes</title>
         <link>${SITE_URL}</link>
-        <description>Designer and Arabic perfumes from our shop in Mubarakiya, delivered across Kuwait.</description>
+        <description>Designer and Arabic perfumes, delivered across Kuwait.</description>
         ${itemsXml}
       </channel>
     </rss>`;

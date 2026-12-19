@@ -41,7 +41,7 @@ export default function Footer() {
 
           {/* Our Store */}
           <div>
-            <h3 className="font-serif text-xl mb-6 text-foreground">{isArabic ? "متجرنا" : "Our Store"}</h3>
+            <h3 className="font-serif text-xl mb-6 text-foreground">{isArabic ? "تواصل معنا" : "Contact"}</h3>
             <ul className="space-y-4 text-muted-foreground">
               <li className="leading-relaxed">
                 {isArabic ? BUSINESS.address.ar : BUSINESS.address.en}

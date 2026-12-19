@@ -217,8 +217,8 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
             <h3 className="font-serif text-lg mb-2">{isArabic ? "عطور عالمية وعربية" : "Designer & Arabic Perfumes"}</h3>
             <p className="text-sm text-muted-foreground">
               {isArabic
-                ? "كل عطر يُباع باسم الدار المصنعة له، من محلنا في المباركية."
-                : "Every perfume is sold under its own maker's name, from our shop in Mubarakiya."}
+                ? "كل عطر يُباع باسم الدار المصنعة له."
+                : "Every perfume is sold under its own maker's name."}
             </p>
           </div>
           <div>

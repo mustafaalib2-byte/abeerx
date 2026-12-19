@@ -25,9 +25,8 @@ export default async function ReturnsRefundsPage({ params }: { params: Promise<{
   const contact = (
     <>
       <a href={whatsappLink()} target="_blank" rel="noopener noreferrer" className="text-ring hover:underline" dir="ltr">{BUSINESS.phone}</a>
-      {isArabic ? " (هاتف وواتساب)، أو " : " (phone and WhatsApp), "}
+      {isArabic ? " (هاتف وواتساب) أو " : " (phone and WhatsApp) or "}
       <a href={`mailto:${BUSINESS.email}`} className="text-ring hover:underline">{BUSINESS.email}</a>
-      {isArabic ? "، أو زيارة محلنا في المباركية" : ", or visit our shop in Al-Mubarakiya"}
     </>
   );
 
@@ -55,18 +54,18 @@ export default async function ReturnsRefundsPage({ params }: { params: Promise<{
             <p>يرجى فحص الطلب عند استلامه. إذا وصلك منتج تالف أو معيب أو غير الذي طلبته، تواصل معنا خلال <strong>{damagedReportHours} ساعة</strong> من التوصيل مع صورة للمنتج. نستلمه منك مجاناً، ولك الاختيار بين استبداله بنفس المنتج أو استرداد كامل المبلغ بما فيه رسوم التوصيل.</p>
 
             <h2 className={h2}>4. كيفية طلب الإرجاع</h2>
-            <p>تواصل معنا مع رقم الطلب عبر {contact}. يمكنك إحضار المنتج إلى المحل، أو نرتب استلامه من عنوانك.</p>
+            <p>تواصل معنا مع رقم الطلب عبر {contact}. ونرتب استلام المنتج من عنوانك.</p>
 
             <h2 className={h2}>5. تكلفة توصيل الإرجاع</h2>
             <ul className="list-disc ps-6 space-y-2">
               <li>المنتج التالف أو الخاطئ: الإرجاع مجاني.</li>
-              <li>تغيير الرأي: الإرجاع مجاني إذا أحضرت المنتج إلى محلنا. إذا طلبت أن نستلمه من عنوانك، يدفع العميل رسوم التوصيل لمنطقته.</li>
+              <li>تغيير الرأي: يدفع العميل رسوم توصيل الإرجاع لمنطقته.</li>
             </ul>
 
             <h2 className={h2}>6. الاسترداد</h2>
             <ul className="list-disc ps-6 space-y-2">
               <li>نفحص المنتج المرتجع خلال يوم عمل واحد من وصوله إلينا ونبلغك بالنتيجة.</li>
-              <li>بعد الموافقة، نرد لك ثمن المنتج كاملاً خلال <strong>{refundDays} أيام</strong>، نقداً في المحل أو بتحويل بنكي إلى حسابك (لأن الدفع يكون نقداً عند الاستلام).</li>
+              <li>بعد الموافقة، نرد لك ثمن المنتج كاملاً خلال <strong>{refundDays} أيام</strong>، نقداً أو بتحويل بنكي إلى حسابك (لأن الدفع يكون نقداً عند الاستلام).</li>
               <li>رسوم التوصيل الأصلية تُرد فقط إذا كان المنتج تالفاً أو خاطئاً.</li>
             </ul>
 
@@ -91,18 +90,18 @@ export default async function ReturnsRefundsPage({ params }: { params: Promise<{
             <p>Please check your order when it arrives. If an item is damaged, faulty or not what you ordered, contact us within <strong>{damagedReportHours} hours</strong> of delivery with a photo. We collect it free of charge, and you choose between a replacement of the same product or a full refund, including the delivery fee.</p>
 
             <h2 className={h2}>4. How to return an item</h2>
-            <p>Contact us with your order number on {contact}. You can bring the item to our shop, or we arrange to collect it from your address.</p>
+            <p>Contact us with your order number on {contact}. We arrange to collect the item from your address.</p>
 
             <h2 className={h2}>5. Who pays for return delivery</h2>
             <ul className="list-disc ps-6 space-y-2">
               <li>Damaged or wrong item: the return is free.</li>
-              <li>Change of mind: the return is free if you bring the item to our shop. If you ask us to collect it, you pay the delivery fee for your area.</li>
+              <li>Change of mind: you pay the return delivery fee for your area.</li>
             </ul>
 
             <h2 className={h2}>6. Refunds</h2>
             <ul className="list-disc ps-6 space-y-2">
               <li>We inspect the returned item within one working day of receiving it and tell you the result.</li>
-              <li>Once approved, we refund the full price of the item within <strong>{refundDays} days</strong>, in cash at our shop or by bank transfer to your account (orders are paid cash on delivery, so there is no card to refund to).</li>
+              <li>Once approved, we refund the full price of the item within <strong>{refundDays} days</strong>, in cash or by bank transfer to your account (orders are paid cash on delivery, so there is no card to refund to).</li>
               <li>The original delivery fee is refunded only when the item was damaged or wrong.</li>
             </ul>
 

@@ -18,15 +18,14 @@ export const BUSINESS = {
     city: "Kuwait City",
     country: "KW",
   },
-  mapQuery: "ABEERX Perfumes, Gharabally Street, Al-Mubarakiya, Kuwait City",
   // Commercial licence number. Shown in the footer and on the About and Contact pages when set.
   licenceNumber: "",
-  // Photos of the shop, in public/store/ (e.g. "/store/front.jpg"). Shown on the About page.
-  storePhotos: [] as string[],
-  // Opening hours. Shown on the Contact page when set.
+  // Hours when customer service answers phone and WhatsApp. The website is an online shop:
+  // the owner doesn't want it to invite walk-in customers (19 Dec 2026), so the address is
+  // shown only as the registered business address, with no map, photos or "visit us".
   hours: {
-    en: "",
-    ar: "",
+    en: "10 AM to 10 PM",
+    ar: "من 10 صباحاً إلى 10 مساءً",
   },
 };
 
@@ -40,11 +39,11 @@ export const RETURNS = {
 export const whatsappLink = (text?: string) =>
   `https://wa.me/${BUSINESS.whatsapp}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
 
-/** schema.org data for the physical shop (Contact and About pages). */
+/** schema.org data for the business (Contact and About pages). */
 export function storeJsonLd(siteUrl: string) {
   return {
     "@context": "https://schema.org",
-    "@type": "Store",
+    "@type": "OnlineStore",
     name: BUSINESS.name,
     legalName: BUSINESS.legalName,
     url: siteUrl,
