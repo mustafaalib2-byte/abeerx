@@ -31,10 +31,13 @@ export const BUSINESS = {
 
 /** Returns and refunds. The Returns page, the FAQ and Merchant Center must all say this. */
 export const RETURNS = {
-  returnDays: 3, // days after delivery to ask for a return or exchange
+  returnDays: 15, // days after delivery to ask for a return or exchange
   damagedReportHours: 12, // hours after delivery to report a damaged or wrong item
   refundDays: 7, // days to pay the refund after the returned item reaches the shop
 };
+
+/** Arabic word for "days" after a number: أيام for 3 to 10, يوماً for 11 and up. */
+export const arDays = (n: number) => (n >= 3 && n <= 10 ? "أيام" : "يوماً");
 
 export const whatsappLink = (text?: string) =>
   `https://wa.me/${BUSINESS.whatsapp}${text ? `?text=${encodeURIComponent(text)}` : ""}`;

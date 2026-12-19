@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { pageAlternates } from "@/lib/seo";
-import { BUSINESS, RETURNS } from "@/lib/business";
+import { BUSINESS, RETURNS, arDays } from "@/lib/business";
 import { getDeliverySettings } from "@/services/DeliveryService";
 import { formatAmount } from "@/lib/delivery";
 import { someAreasCostMore } from "@/lib/deliveryZones";
@@ -38,7 +38,7 @@ export default async function FAQPage({ params }: { params: Promise<{ locale: st
     ["ما طرق الدفع المتاحة؟", "الدفع نقداً عند الاستلام فقط حالياً."],
     ["كيف أتواصل معكم؟", <>بالهاتف أو واتساب على <span dir="ltr">{BUSINESS.phone}</span> ({BUSINESS.hours.ar})، أو بالبريد الإلكتروني {BUSINESS.email}.</>],
     ["ما نوع العطور التي تبيعونها؟", "نبيع عطور الدور العالمية وعطور الدور العربية والخليجية. كل منتج معروض باسم الدار التي صنعته، ولا نبيع عطراً باسم دار أخرى."],
-    ["هل يمكنني إرجاع عطر؟", <>نعم، خلال {RETURNS.returnDays} أيام من الاستلام إذا كان غير مفتوح وفي عبوته الأصلية، ونرد المبلغ نقداً أو بتحويل بنكي خلال {RETURNS.refundDays} أيام. التفاصيل في {returns}.</>],
+    ["هل يمكنني إرجاع عطر؟", <>نعم، خلال {RETURNS.returnDays} {arDays(RETURNS.returnDays)} من الاستلام إذا كان غير مفتوح وفي عبوته الأصلية، ونرد المبلغ نقداً أو بتحويل بنكي خلال {RETURNS.refundDays} أيام. التفاصيل في {returns}.</>],
   ] : [
     ["Where do you deliver?", "We deliver to all governorates and areas of the State of Kuwait."],
     ["What does delivery cost?", varies
