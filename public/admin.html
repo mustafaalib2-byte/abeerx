@@ -18632,7 +18632,7 @@ async function buildPrintHtml(bill, type, isAnonymous = false, isImage = false) 
   const amountDue = isSale ? Math.max(0, printGrandTotal - billPaidAmt) : 0;
   const isCreditBill = isSale && amountDue > 0.005;
   const creditBadgeHtml = isCreditBill ? `<div style="display:inline-block; margin-top:6px; padding:2px 12px; border:1.5px solid #f2387c; border-radius:4px; color:#f2387c; font-weight:800; font-size:12px; letter-spacing:1px;">CREDIT</div>` : '';
-  const termsHtml = isQuote ? `Validity: 15 Days. / <span dir="rtl">صلاحية التسعيرة: ١٥ يوماً</span>` : (isPO ? `This is a Purchase Order — an estimate/request, not a final bill. Rates and quantities are subject to supplier confirmation.` : `Once goods sold are not to be taken back or exchanged.<br>All the disputes are subject to Kuwait jurisdiction only. ${isSale ? '<br><span dir="rtl" style="display:block; margin-top:3px; color:#666; font-size:10px;">البضاعة المباعة لا ترد ولا تستبدل.<br>جميع النزاعات تخضع لاختصاص المحاكم الكويتية فقط.</span>' : ''}`);
+  const termsHtml = isQuote ? `Validity: 15 Days. / <span dir="rtl">صلاحية التسعيرة: ١٥ يوماً</span>` : (isPO ? `This is a Purchase Order — an estimate/request, not a final bill. Rates and quantities are subject to supplier confirmation.` : `Goods can be returned or exchanged within 15 days, provided they are sealed, unopened and undamaged.<br>All the disputes are subject to Kuwait jurisdiction only. ${isSale ? '<br><span dir="rtl" style="display:block; margin-top:3px; color:#666; font-size:10px;">يمكن إرجاع البضاعة أو استبدالها خلال ١٥ يوماً بشرط أن تكون مغلّفة وغير مفتوحة وغير تالفة.<br>جميع النزاعات تخضع لاختصاص المحاكم الكويتية فقط.</span>' : ''}`);
 
   // ==========================================
   // Header blocks — full header + Bill-To on page 1; a compact "(continued)" header repeats on
@@ -18643,7 +18643,7 @@ async function buildPrintHtml(bill, type, isAnonymous = false, isImage = false) 
         <div style="display:flex; align-items:center; gap:15px;">
           ${renderLogoHtml}
           <div>
-            ${!isAnonymous ? `<div style="font-size:14px; font-weight:700; margin-top:2px; color:#555;">عبير إكس للعطور الفاخرة في الكويت</div><div style="font-size:14px; color:#777;">ABEERX · Luxury Perfumes in Kuwait</div><div style="font-size:14px; color:#777; margin-top:2px;">Shop no. 07, Qsar Ali building, Gharbally Street, Mubarakiya, Kuwait</div><div style="font-size:14px; color:#f2387c; font-weight:bold; margin-top:2px;">Mobile: +965 98521807</div>` : `<h1 style="margin:0; font-family:'Playfair Display',serif; font-size: 1.75rem; color:#3e200c;">CASH MEMO</h1><div style="font-size:14px; font-weight:700; margin-top:2px; color:#555;">Retail Point of Sale</div>`}
+            ${!isAnonymous ? `<div style="font-size:14px; font-weight:700; margin-top:2px; color:#555;">عبير إكس للعطور الفاخرة في الكويت</div><div style="font-size:14px; color:#777;">ABEERX · Luxury Perfumes in Kuwait</div><div style="font-size:14px; color:#777; margin-top:2px;">Shop no. 07, Qsar Ali building, Gharbally Street, Mubarakiya, Kuwait</div><div dir="rtl" style="font-size:14px; color:#777;">محل رقم ٧، بناية قصر علي، شارع الغربللي، المباركية، الكويت</div><div style="font-size:14px; color:#f2387c; font-weight:bold; margin-top:2px;">Mobile: +965 98521807</div>` : `<h1 style="margin:0; font-family:'Playfair Display',serif; font-size: 1.75rem; color:#3e200c;">CASH MEMO</h1><div style="font-size:14px; font-weight:700; margin-top:2px; color:#555;">Retail Point of Sale</div>`}
           </div>
         </div>
         <div style="text-align:right;">
@@ -20951,6 +20951,7 @@ function printKhataStatement() {
           <div style="font-size:13px; font-weight:700; color:#555;">عبير إكس للعطور الفاخرة في الكويت</div>
           <div style="font-size:12.5px; color:#777;">ABEERX · Luxury Perfumes in Kuwait</div>
           <div style="font-size:12px; color:#777;">Shop no. 07, Qsar Ali building, Gharbally Street, Mubarakiya, Kuwait</div>
+          <div dir="rtl" style="font-size:12px; color:#777;">محل رقم ٧، بناية قصر علي، شارع الغربللي، المباركية، الكويت</div>
           <div style="font-size:12px; color:${pink}; font-weight:700;">Mobile: +965 98521807 · abeerx.com</div>
         </div>
       </div>
