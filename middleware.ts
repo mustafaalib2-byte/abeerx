@@ -6,6 +6,10 @@ const defaultLocale = 'en'
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
+
+  // Tool pages (from the Baker's website) are not language versions of the shop:
+  // drivers' app, customers' tracking link and the staff phone pages.
+  if (/^\/(driver|track|staff)(\/|$)/.test(pathname)) return
   
   // Check if the pathname is missing a locale
   const pathnameIsMissingLocale = locales.every(

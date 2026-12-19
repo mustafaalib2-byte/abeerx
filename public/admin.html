@@ -4739,6 +4739,83 @@ var qrcode = function() {
         </div>
       </div>
 
+      <!-- Website extras brought over from the Baker's website (abeerx.com reads these within ~1 minute) -->
+      <div class="card bx-web-only bx-web-card" style="border-left: 5px solid var(--brand-pink);">
+        <div class="card-title">🌐 Website extras: delivery by area, delivery promise, festive look, sale, discounts, reviews</div>
+        <details id="wx-box" ontoggle="if(this.open) wxLoad()">
+          <summary style="cursor:pointer; font-weight:700; margin-bottom:10px;">Open</summary>
+
+          <h4 style="margin:12px 0 6px;">🚚 Delivery fee by area</h4>
+          <p style="font-size:0.8rem; color:var(--muted); margin-bottom:8px;">Checkout charges by the customer's area: the driver's approved rate for that area, else the zone fee by distance (up to 40 km / 40 to 50 / 50 to 65 / over 65). On orders over the free-delivery amount we pay the near fee, so near areas are free and far areas pay only the difference. By default these follow the Baker's rates live (the same driver list you approved there).</p>
+          <div style="font-size:0.85rem; margin-bottom:6px;">
+            <label style="margin-right:12px;"><input type="radio" name="wx-zsrc" value="bakers" checked> Follow the Baker's rates (live)</label>
+            <label><input type="radio" name="wx-zsrc" value="own"> Abeerx's own rates (below)</label>
+          </div>
+          <div id="wx-zone-status" style="font-size:0.8rem; color:var(--muted); margin-bottom:6px;"></div>
+          <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end;">
+            <div><label style="font-size:0.8rem; display:block;">Up to 40 km</label><input type="number" id="wx-z-near" min="0" max="50" step="0.001" style="width:90px;"></div>
+            <div><label style="font-size:0.8rem; display:block;">40 to 50 km</label><input type="number" id="wx-z-mid" min="0" max="50" step="0.001" style="width:90px;"></div>
+            <div><label style="font-size:0.8rem; display:block;">50 to 65 km</label><input type="number" id="wx-z-far" min="0" max="50" step="0.001" style="width:90px;"></div>
+            <div><label style="font-size:0.8rem; display:block;">Over 65 km</label><input type="number" id="wx-z-farthest" min="0" max="50" step="0.001" style="width:90px;"></div>
+          </div>
+          <div style="margin:6px 0;"><label style="font-size:0.8rem; display:block;">Driver's rate per area (one per line: Area = KD). Areas not listed use the zone fee.</label><textarea id="wx-z-areas" rows="5" style="width:100%; font-family:monospace;"></textarea></div>
+          <button class="btn btn-brown" style="width:auto;" onclick="wxSaveZones()">Save delivery by area</button>
+
+          <h4 style="margin:18px 0 6px;">⏱ Same-day delivery promise</h4>
+          <p style="font-size:0.8rem; color:var(--muted); margin-bottom:8px;">Shown on the home page, product pages, cart and checkout. Only changes what the website says.</p>
+          <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end;">
+            <label style="font-size:0.8rem;"><input type="checkbox" id="wx-promise-on"> Show the promise</label>
+            <div><label style="font-size:0.8rem; display:block;">Order before</label><input type="time" id="wx-cutoff" value="18:00"></div>
+            <div><label style="font-size:0.8rem; display:block;">Deliveries start</label><input type="time" id="wx-open" value="10:00"></div>
+            <div><label style="font-size:0.8rem; display:block;">"Within N hours" (0 = don't say)</label><input type="number" id="wx-hours" min="0" max="24" step="1" value="0" style="width:90px;"></div>
+          </div>
+          <div style="font-size:0.8rem; margin:6px 0;">No deliveries on:
+            <span id="wx-closed"></span>
+          </div>
+          <button class="btn btn-brown" style="width:auto;" onclick="wxSavePromise()">Save promise</button>
+
+          <h4 style="margin:18px 0 6px;">🎉 Festive look</h4>
+          <p style="font-size:0.8rem; color:var(--muted); margin-bottom:8px;">The website changes its look by itself before each occasion. Preview any one with abeerx.com/en?festival=ramadan (eid-fitr, eid-adha, national, newyear, valentines, mothers, blackfriday, fathers; ?festival=off to stop).</p>
+          <label style="font-size:0.8rem;"><input type="checkbox" id="wx-festive-on"> Festive look on</label>
+          <div style="font-size:0.8rem; margin:6px 0;">Skip these: <span id="wx-festive-hidden"></span></div>
+          <button class="btn btn-brown" style="width:auto;" onclick="wxSaveFestive()">Save festive look</button>
+
+          <h4 style="margin:18px 0 6px;">🏷️ Store sale (random items)</h4>
+          <p style="font-size:0.8rem; color:var(--muted); margin-bottom:8px;">A real % off today's price on a random share of the perfumes, between two dates (both days included). White Friday's look follows these dates.</p>
+          <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end;">
+            <label style="font-size:0.8rem;"><input type="checkbox" id="wx-sale-on"> Sale on</label>
+            <div><label style="font-size:0.8rem; display:block;">% off</label><input type="number" id="wx-sale-pct" min="1" max="90" value="10" style="width:80px;"></div>
+            <div><label style="font-size:0.8rem; display:block;">% of items</label><input type="number" id="wx-sale-share" min="1" max="100" value="30" style="width:80px;"></div>
+            <div><label style="font-size:0.8rem; display:block;">From</label><input type="date" id="wx-sale-from"></div>
+            <div><label style="font-size:0.8rem; display:block;">To</label><input type="date" id="wx-sale-to"></div>
+            <div><label style="font-size:0.8rem; display:block;">Badge</label><input type="text" id="wx-sale-label" placeholder="White Friday" maxlength="40"></div>
+          </div>
+          <div style="margin:6px 0;"><label style="font-size:0.8rem; display:block;">Never on sale (barcodes or item names, one per line)</label><textarea id="wx-sale-exclude" rows="2" style="width:100%;"></textarea></div>
+          <button class="btn btn-brown" style="width:auto;" onclick="wxSaveSale(false)">Save sale</button>
+          <button class="btn btn-outline" style="width:auto;" onclick="wxSaveSale(true)">Save with a new random pick</button>
+
+          <h4 style="margin:18px 0 6px;">💸 Automatic discounts</h4>
+          <p style="font-size:0.8rem; color:var(--muted); margin-bottom:8px;">Real discounts off today's price. When two match, the higher priority wins, then the bigger saving.</p>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end;">
+            <div><label style="font-size:0.8rem; display:block;">Badge</label><input type="text" id="wx-d-label" placeholder="Eid offer" maxlength="40"></div>
+            <div><label style="font-size:0.8rem; display:block;">Type</label><select id="wx-d-type"><option value="percentage">% off</option><option value="fixed">KD off</option></select></div>
+            <div><label style="font-size:0.8rem; display:block;">Value</label><input type="number" id="wx-d-value" min="0" step="0.001" style="width:90px;"></div>
+            <div><label style="font-size:0.8rem; display:block;">Max KD off (optional)</label><input type="number" id="wx-d-max" min="0" step="0.001" style="width:90px;"></div>
+            <div><label style="font-size:0.8rem; display:block;">On</label><select id="wx-d-scope"><option value="brand">Brands</option><option value="sku">Items</option><option value="all">Everything</option></select></div>
+            <div><label style="font-size:0.8rem; display:block;">From (optional)</label><input type="date" id="wx-d-from"></div>
+            <div><label style="font-size:0.8rem; display:block;">To (optional)</label><input type="date" id="wx-d-to"></div>
+            <div><label style="font-size:0.8rem; display:block;">Priority</label><input type="number" id="wx-d-prio" value="0" style="width:70px;"></div>
+          </div>
+          <div style="margin:6px 0;"><label style="font-size:0.8rem; display:block;">Brands, or barcodes / item names (one per line)</label><textarea id="wx-d-list" rows="2" style="width:100%;"></textarea></div>
+          <button class="btn btn-brown" style="width:auto;" onclick="wxAddDiscount()">Add discount</button>
+          <div id="wx-discounts" style="margin-top:8px; font-size:0.85rem;"></div>
+
+          <h4 style="margin:18px 0 6px;">⭐ Customer reviews</h4>
+          <p style="font-size:0.8rem; color:var(--muted); margin-bottom:8px;">Ratings customers sent from their "Rate your order" link. 4 and 5 stars with a comment show on the home page unless hidden.</p>
+          <div id="wx-reviews" style="font-size:0.85rem;"></div>
+        </details>
+      </div>
+
       <div class="card" style="border-left: 5px solid var(--brand-brown);">
         <div class="card-title">🔐 Admin Password Reset</div>
         <p style="font-size:0.9rem; color:var(--muted); margin-bottom:15px; line-height:1.5;">
@@ -27205,6 +27282,182 @@ function saveDeliverySettings() {
     dbRef.child('settings/delivery').set({ fee, freeThreshold: min, updatedAt: Date.now() })
         .then(() => toast(`✅ Delivery saved: KD ${fee.toFixed(3)} below KD ${min}, free from KD ${min}. Website updates within ~1 minute.`))
         .catch(err => { console.error(err); toast('❌ Could not save delivery settings.'); });
+}
+
+// ── Website extras (features brought over from the Baker's website) ─────────────────────
+// abeerx.com reads: settings/deliveryPromise, settings/festive, settings/storeSale, discounts/<id>,
+// orderFeedback/<order key> (hide: true takes a review off the home page). Admin only.
+const WX_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const WX_OCCASIONS = { ramadan: 'Ramadan', 'eid-fitr': 'Eid al-Fitr', 'eid-adha': 'Eid al-Adha', national: 'National Day', newyear: 'New Year', valentines: "Valentine's", mothers: "Mother's Day", blackfriday: 'White Friday', fathers: "Father's Day" };
+const wxLines = id => String(document.getElementById(id).value || '').split(/\n|,/).map(x => x.trim()).filter(Boolean);
+const wxKwDayMs = (ymd, end) => { if (!ymd) return null; const [y, m, d] = ymd.split('-').map(Number); return Date.UTC(y, m - 1, d) - 3 * 3600000 + (end ? 86400000 - 1 : 0); };
+const wxYmd = ms => ms ? new Date(Number(ms) + 3 * 3600000).toISOString().slice(0, 10) : '';
+// Delivery fee by area (owner, 19 Dec 2026): the website reads abeerx/settings/deliveryZones
+// { source: 'own', fees: {near, mid, far, farthest}, areaFees: {Area: KD} } when source is 'own',
+// otherwise the Baker's live settings (bakersVillage/appSettings: deliveryFee*, areaFees).
+const WX_BAKERS_SETTINGS = 'https://bakers-village-db-adc82-default-rtdb.firebaseio.com/bakersVillage/appSettings.json';
+const WX_ZONES = ['near', 'mid', 'far', 'farthest'];
+let wxBakersZones = null;
+function wxFillZones(z) {
+  const f = (z && z.fees) || {};
+  WX_ZONES.forEach(k => { document.getElementById('wx-z-' + k).value = f[k] != null ? Number(f[k]).toFixed(3) : ''; });
+  const a = (z && z.areaFees) || {};
+  document.getElementById('wx-z-areas').value = Object.keys(a).sort().map(k => `${k} = ${Number(a[k]).toFixed(3)}`).join('\n');
+}
+function wxLoadZones() {
+  const st = document.getElementById('wx-zone-status');
+  st.textContent = 'Loading…';
+  Promise.all([
+    dbRef.child('settings/deliveryZones').once('value').then(s => s.val()).catch(() => null),
+    fetch(WX_BAKERS_SETTINGS).then(r => r.ok ? r.json() : null).catch(() => null),
+  ]).then(([own, bk]) => {
+    wxBakersZones = bk ? {
+      fees: { near: bk.deliveryFee, mid: bk.deliveryFeeMid, far: bk.deliveryFeeFar, farthest: bk.deliveryFeeFarthest },
+      areaFees: bk.areaFees || {},
+    } : null;
+    const src = own && own.source === 'own' ? 'own' : 'bakers';
+    document.querySelectorAll('input[name="wx-zsrc"]').forEach(r => { r.checked = r.value === src; });
+    wxFillZones(src === 'own' ? own : wxBakersZones);
+    const n = wxBakersZones ? Object.keys(wxBakersZones.areaFees).length : 0;
+    st.textContent = src === 'own'
+      ? `Using Abeerx's own rates (${Object.keys((own && own.areaFees) || {}).length} area rates).`
+      : wxBakersZones ? `Showing the Baker's live rates: ${n} area rates from the driver's approved list. Change them in the Baker's admin, or switch to Abeerx's own.`
+      : "Could not read the Baker's rates right now (the website uses KD 1.990 / 2.990 / 3.990 / 5.990 until it can).";
+  });
+}
+function wxSaveZones() {
+  if (!isAdmin) return toast('❌ Admin login required.');
+  const src = (document.querySelector('input[name="wx-zsrc"]:checked') || {}).value || 'bakers';
+  if (src === 'bakers') {
+    return dbRef.child('settings/deliveryZones').update({ source: 'bakers', updatedAt: Date.now() })
+      .then(() => { toast("✅ The website follows the Baker's delivery rates. Live within ~5 minutes."); wxLoadZones(); })
+      .catch(e => toast('❌ ' + e.message));
+  }
+  const fees = {};
+  for (const k of WX_ZONES) {
+    const v = parseFloat(document.getElementById('wx-z-' + k).value);
+    if (isNaN(v) || v < 0 || v > 50) return toast('⚠️ Enter every zone fee (0 to 50 KD).');
+    fees[k] = Math.round(v * 1000) / 1000;
+  }
+  const areaFees = {};
+  for (const line of String(document.getElementById('wx-z-areas').value || '').split('\n')) {
+    if (!line.trim()) continue;
+    const m = line.match(/^(.+?)\s*[=:]\s*([\d.]+)\s*$/);
+    if (!m) return toast('⚠️ Check this line: ' + line);
+    const name = m[1].trim().replace(/[.#$\[\]\/]/g, ' ').trim(); const v = parseFloat(m[2]);
+    if (!name || isNaN(v) || v < 0 || v > 50) return toast('⚠️ Check this line: ' + line);
+    areaFees[name] = Math.round(v * 1000) / 1000;
+  }
+  dbRef.child('settings/deliveryZones').set({ source: 'own', fees, areaFees, updatedAt: Date.now() })
+    .then(() => { toast(`✅ Abeerx's own delivery rates saved (${Object.keys(areaFees).length} areas). Live within ~1 minute.`); wxLoadZones(); })
+    .catch(e => toast('❌ ' + e.message));
+}
+function wxLoad() {
+  if (!isAdmin) return toast('❌ Admin login required.');
+  wxLoadZones();
+  Promise.all(['settings/deliveryPromise', 'settings/festive', 'settings/storeSale', 'discounts', 'orderFeedback']
+    .map(p => dbRef.child(p).once('value').then(s => s.val()).catch(() => null)))
+    .then(([pr, fe, sa, di, fb]) => {
+      pr = pr || {}; fe = fe || {}; sa = sa || {};
+      document.getElementById('wx-promise-on').checked = pr.promiseOff !== true;
+      document.getElementById('wx-cutoff').value = pr.sameDayCutoff || '18:00';
+      document.getElementById('wx-open').value = pr.deliveryOpenTime || '10:00';
+      document.getElementById('wx-hours').value = pr.deliveryHours || 0;
+      const closed = Array.isArray(pr.closedWeekdays) ? pr.closedWeekdays.map(Number) : [];
+      document.getElementById('wx-closed').innerHTML = WX_DAYS.map((d, i) => `<label style="margin-right:8px;"><input type="checkbox" class="wx-closed-day" value="${i}" ${closed.includes(i) ? 'checked' : ''}> ${d}</label>`).join('');
+      document.getElementById('wx-festive-on').checked = fe.off !== true;
+      const hidden = Array.isArray(fe.hidden) ? fe.hidden : [];
+      document.getElementById('wx-festive-hidden').innerHTML = Object.entries(WX_OCCASIONS).map(([id, n]) => `<label style="margin-right:8px;"><input type="checkbox" class="wx-hide-occ" value="${id}" ${hidden.includes(id) ? 'checked' : ''}> ${escH(n)}</label>`).join('');
+      document.getElementById('wx-sale-on').checked = sa.on === true;
+      document.getElementById('wx-sale-pct').value = sa.percent || 10;
+      document.getElementById('wx-sale-share').value = sa.share || 30;
+      document.getElementById('wx-sale-from').value = sa.from || '';
+      document.getElementById('wx-sale-to').value = sa.to || '';
+      document.getElementById('wx-sale-label').value = sa.label || '';
+      document.getElementById('wx-sale-exclude').value = (Array.isArray(sa.exclude) ? sa.exclude : []).join('\n');
+      document.getElementById('wx-sale-exclude').dataset.seed = sa.seed || 1;
+      wxRenderDiscounts(di || {});
+      wxRenderReviews(fb || {});
+    });
+}
+function wxSavePromise() {
+  if (!isAdmin) return toast('❌ Admin login required.');
+  const closed = [...document.querySelectorAll('.wx-closed-day:checked')].map(x => Number(x.value));
+  if (closed.length >= 7) return toast('⚠️ At least one day must have deliveries.');
+  dbRef.child('settings/deliveryPromise').set({
+    promiseOff: !document.getElementById('wx-promise-on').checked,
+    sameDayCutoff: document.getElementById('wx-cutoff').value || '18:00',
+    deliveryOpenTime: document.getElementById('wx-open').value || '10:00',
+    deliveryHours: Math.max(0, Math.min(24, parseInt(document.getElementById('wx-hours').value, 10) || 0)),
+    closedWeekdays: closed, updatedAt: Date.now(),
+  }).then(() => toast('✅ Delivery promise saved. Website updates within ~1 minute.')).catch(e => toast('❌ ' + (e && e.message)));
+}
+function wxSaveFestive() {
+  if (!isAdmin) return toast('❌ Admin login required.');
+  dbRef.child('settings/festive').set({
+    off: !document.getElementById('wx-festive-on').checked,
+    hidden: [...document.querySelectorAll('.wx-hide-occ:checked')].map(x => x.value), updatedAt: Date.now(),
+  }).then(() => toast('✅ Festive look saved.')).catch(e => toast('❌ ' + (e && e.message)));
+}
+function wxSaveSale(newPick) {
+  if (!isAdmin) return toast('❌ Admin login required.');
+  const from = document.getElementById('wx-sale-from').value, to = document.getElementById('wx-sale-to').value;
+  const on = document.getElementById('wx-sale-on').checked;
+  if (on && (!from || !to || to < from)) return toast('⚠️ Pick the From and To dates (To on or after From).');
+  const ex = document.getElementById('wx-sale-exclude');
+  const seed = newPick ? Math.floor(Math.random() * 1e9) + 1 : Number(ex.dataset.seed) || 1;
+  dbRef.child('settings/storeSale').set({
+    on, percent: Math.max(1, Math.min(90, Number(document.getElementById('wx-sale-pct').value) || 10)),
+    share: Math.max(1, Math.min(100, Number(document.getElementById('wx-sale-share').value) || 30)),
+    from, to, label: document.getElementById('wx-sale-label').value.trim().slice(0, 40),
+    exclude: wxLines('wx-sale-exclude'), seed, updatedAt: Date.now(),
+  }).then(() => { ex.dataset.seed = seed; toast('✅ Sale saved. Website updates within ~1 minute.'); }).catch(e => toast('❌ ' + (e && e.message)));
+}
+function wxRenderDiscounts(di) {
+  const rows = Object.entries(di || {});
+  document.getElementById('wx-discounts').innerHTML = rows.length ? rows.map(([id, d]) => {
+    const what = d.scope === 'all' ? 'everything' : (d.scope === 'brand' ? 'brands: ' : 'items: ') + (Array.isArray(d.scope === 'brand' ? d.brands : d.skus) ? (d.scope === 'brand' ? d.brands : d.skus).join(', ') : '');
+    const when = (d.startsAt ? wxYmd(d.startsAt) : '') + (d.endsAt ? ' → ' + wxYmd(d.endsAt) : '');
+    return `<div style="display:flex; gap:8px; align-items:center; border-bottom:1px solid #eee; padding:6px 0;">
+      <span style="flex:1;"><b>${escH(d.label || '')}</b> ${d.type === 'fixed' ? 'KD ' + Number(d.value).toFixed(3) : Number(d.value) + '%'} off ${escH(what)} ${when ? '· ' + escH(when) : ''} · priority ${Number(d.priority) || 0}</span>
+      <button class="btn btn-outline" style="width:auto; padding:4px 10px;" onclick="wxToggleDiscount('${escH(id)}', ${d.active ? 'false' : 'true'})">${d.active ? '⏸ Turn off' : '▶ Turn on'}</button>
+      <button class="btn btn-outline" style="width:auto; padding:4px 10px;" onclick="wxDeleteDiscount('${escH(id)}')">🗑</button></div>`;
+  }).join('') : '<div style="color:var(--muted);">No discounts yet.</div>';
+}
+function wxAddDiscount() {
+  if (!isAdmin) return toast('❌ Admin login required.');
+  const type = document.getElementById('wx-d-type').value, value = Number(document.getElementById('wx-d-value').value);
+  const scope = document.getElementById('wx-d-scope').value, list = wxLines('wx-d-list');
+  if (!(value > 0) || (type === 'percentage' && value > 90)) return toast('⚠️ Enter a value (percent: 1 to 90).');
+  if (scope !== 'all' && !list.length) return toast('⚠️ List the brands or items.');
+  const max = Number(document.getElementById('wx-d-max').value);
+  const rec = {
+    label: document.getElementById('wx-d-label').value.trim().slice(0, 40), type, value,
+    maxDiscount: max > 0 ? max : null, scope,
+    brands: scope === 'brand' ? list : [], skus: scope === 'sku' ? list : [],
+    active: true, startsAt: wxKwDayMs(document.getElementById('wx-d-from').value, false),
+    endsAt: wxKwDayMs(document.getElementById('wx-d-to').value, true),
+    priority: Number(document.getElementById('wx-d-prio').value) || 0, createdAt: Date.now(),
+  };
+  dbRef.child('discounts').push(rec).then(() => { toast('✅ Discount added. Website updates within ~1 minute.'); wxLoad(); }).catch(e => toast('❌ ' + (e && e.message)));
+}
+function wxToggleDiscount(id, on) {
+  if (!isAdmin) return;
+  dbRef.child('discounts/' + id + '/active').set(on).then(wxLoad).catch(e => toast('❌ ' + (e && e.message)));
+}
+function wxDeleteDiscount(id) {
+  if (!isAdmin || !confirm('Delete this discount?')) return;
+  dbRef.child('discounts/' + id).remove().then(wxLoad).catch(e => toast('❌ ' + (e && e.message)));
+}
+function wxRenderReviews(fb) {
+  const rows = Object.entries(fb || {}).sort((a, b) => (Number(b[1] && b[1].at) || 0) - (Number(a[1] && a[1].at) || 0)).slice(0, 100);
+  document.getElementById('wx-reviews').innerHTML = rows.length ? rows.map(([k, r]) => `<div style="display:flex; gap:8px; align-items:center; border-bottom:1px solid #eee; padding:6px 0; ${r.hide ? 'opacity:0.5;' : ''}">
+      <span style="flex:1;">${'★'.repeat(Math.round(Number(r.rating) || 0))} ${escH(r.feedback || '')} <span style="color:var(--muted);">· ${escH(r.name || 'no name')} · ${r.at ? escH(kwDateTimeShort(r.at)) : ''}</span></span>
+      <button class="btn btn-outline" style="width:auto; padding:4px 10px;" onclick="wxHideReview('${escH(k)}', ${r.hide ? 'false' : 'true'})">${r.hide ? '👁 Show' : '🙈 Hide'}</button></div>`).join('') : '<div style="color:var(--muted);">No reviews yet.</div>';
+}
+function wxHideReview(k, hide) {
+  if (!isAdmin) return;
+  dbRef.child('orderFeedback/' + k + '/hide').set(hide ? true : null).then(wxLoad).catch(e => toast('❌ ' + (e && e.message)));
 }
 
 function populateProductImageDropdown() {

@@ -56,9 +56,10 @@
         ".write": "auth != null"
       },
       "webOrders": {
-        ".read": true,
+        ".read": "auth != null",
         ".write": "auth != null",
         "$orderId": {
+          ".read": true,
           ".write": "auth != null || !data.exists()",
           ".validate": "auth != null || (newData.hasChildren(['id', 'orderNum', 'customer', 'items', 'total']) && newData.child('total').isNumber() && newData.child('total').val() >= 0)",
           "status": {
@@ -154,7 +155,7 @@
       },
       "discounts": {
         ".read": true,
-        ".write": true
+        ".write": "auth != null && (auth.token.email === 'mustafaalib2@gmail.com' || auth.token.email === 'website@abeerx.com')"
       },
       "content": {
         ".read": true,
@@ -170,7 +171,11 @@
       },
       "orderFeedback": {
         ".read": true,
-        ".write": true
+        ".write": "auth != null",
+        "$orderKey": {
+          ".write": "auth != null || (!data.exists() && root.child('abeerx/webOrders').child($orderKey).exists())",
+          ".validate": "auth != null || (newData.hasChildren(['rating', 'at']) && newData.child('rating').isNumber() && newData.child('rating').val() >= 1 && newData.child('rating').val() <= 5 && newData.child('at').isNumber() && newData.child('at').val() <= now + 60000 && (!newData.child('feedback').exists() || (newData.child('feedback').isString() && newData.child('feedback').val().length <= 500)) && (!newData.child('name').exists() || (newData.child('name').isString() && newData.child('name').val().length <= 40)) && !newData.child('hide').exists())"
+        }
       },
       "moneyMoves": {
         ".read": "auth != null && (auth.token.email === 'mustafaalib2@gmail.com' || auth.token.email === 'website@abeerx.com')",
