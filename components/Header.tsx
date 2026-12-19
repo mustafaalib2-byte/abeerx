@@ -6,6 +6,25 @@ import Image from "next/image";
 import { useState, useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
 
+// Puts the typed words in bold inside a product or brand name.
+function Highlight({ text, query }: { text: string; query: string }) {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(w => w.length > 0);
+  if (!words.length || !text) return <>{text}</>;
+  const esc = words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).sort((a, b) => b.length - a.length);
+  const parts = text.split(new RegExp(`(${esc.join('|')})`, 'ig'));
+  return (
+    <>
+      {parts.map((part, i) =>
+        words.includes(part.toLowerCase())
+          ? <mark key={i} className="bg-transparent text-ring font-semibold">{part}</mark>
+          : <span key={i}>{part}</span>
+      )}
+    </>
+  );
+}
+
+type SearchBrand = { name: string; slug: string; count: number };
+
 export default function Header({ locale }: { locale: string }) {
   const isArabic = locale === 'ar';
   const { items, setIsCartOpen } = useCart();
@@ -28,20 +47,23 @@ export default function Header({ locale }: { locale: string }) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [searchBrands, setSearchBrands] = useState<SearchBrand[]>([]);
   const [isSearching, setIsSearching] = useState(false);
 
   useEffect(() => {
     const fetchResults = async () => {
       if (!searchQuery.trim()) {
         setSearchResults([]);
+        setSearchBrands([]);
         return;
       }
       setIsSearching(true);
       try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(searchQuery)}`);
+        const res = await fetch(`/api/search?v=2&q=${encodeURIComponent(searchQuery)}`);
         if (res.ok) {
           const data = await res.json();
-          setSearchResults(data);
+          setSearchResults(Array.isArray(data) ? data : data.products || []);
+          setSearchBrands(Array.isArray(data) ? [] : data.brands || []);
         }
       } catch (e) {}
       setIsSearching(false);
@@ -67,7 +89,32 @@ export default function Header({ locale }: { locale: string }) {
     setIsSearchOpen(false);
     setSearchQuery("");
     setSearchResults([]);
+    setSearchBrands([]);
   };
+
+  const brandLinks = searchBrands.length > 0 && (
+    <div className="px-4 pt-2 pb-3 border-b border-border">
+      <div className="text-[10px] uppercase tracking-widest text-muted-foreground mb-2">{isArabic ? "الماركات" : "Brands"}</div>
+      <div className="flex flex-wrap gap-2">
+        {searchBrands.map(b => (
+          <Link
+            key={b.slug}
+            href={`/${locale}/brands/${b.slug}`}
+            onClick={closeSearch}
+            className="text-xs border border-border px-3 py-1.5 rounded-full hover:border-ring hover:text-ring transition-colors"
+          >
+            <Highlight text={b.name} query={searchQuery} /> <span className="text-muted-foreground">({b.count})</span>
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+
+  const bestSellerTag = (
+    <span className="ml-2 align-middle text-[9px] uppercase tracking-wider bg-ring/10 text-ring px-1.5 py-0.5 rounded">
+      {isArabic ? "الأكثر مبيعاً" : "Best seller"}
+    </span>
+  );
   
   return (
     <>
@@ -107,6 +154,7 @@ export default function Header({ locale }: { locale: string }) {
                     <div className="p-4 text-sm text-center text-muted-foreground">Searching...</div>
                   ) : (
                     <div className="max-h-96 overflow-y-auto py-2">
+                      {brandLinks}
                       {searchResults.map((result) => (
                         <Link 
                           href={`/${locale}/product/${result.slug}`} 
@@ -118,8 +166,8 @@ export default function Header({ locale }: { locale: string }) {
                             <Image src={result.image} alt={result.name} fill className="object-cover" />
                           </div>
                           <div className="flex flex-col">
-                            <span className="text-xs text-muted-foreground uppercase tracking-widest">{result.brand}</span>
-                            <span className="text-sm font-medium">{result.name}</span>
+                            <span className="text-xs text-muted-foreground uppercase tracking-widest"><Highlight text={result.brand} query={searchQuery} /></span>
+                            <span className="text-sm font-medium"><Highlight text={result.name} query={searchQuery} />{result.bestSeller && bestSellerTag}</span>
                             <span className="text-xs text-foreground mt-1">
                               {result.salePrice ? (
                                 <>
@@ -147,7 +195,8 @@ export default function Header({ locale }: { locale: string }) {
             <nav className="flex space-x-12 text-sm font-medium tracking-widest uppercase animate-in fade-in duration-300">
               <Link href={`/${locale}/shop`} className="hover:text-ring transition-colors">Shop</Link>
               <Link href={`/${locale}/brands`} className="hover:text-ring transition-colors">Brands</Link>
-              <Link href={`/${locale}/about`} className="hover:text-ring transition-colors">Our Legacy</Link>
+              <Link href={`/${locale}/about`} className="hover:text-ring transition-colors">{isArabic ? "من نحن" : "About"}</Link>
+              <Link href={`/${locale}/contact`} className="hover:text-ring transition-colors">{isArabic ? "اتصل بنا" : "Contact"}</Link>
             </nav>
           )}
         </div>
@@ -186,8 +235,9 @@ export default function Header({ locale }: { locale: string }) {
             />
           </form>
           {searchQuery.trim().length > 0 && searchResults.length > 0 && (
-            <div className="absolute top-full left-0 w-full bg-background border-b border-border shadow-lg z-50 max-h-80 overflow-y-auto">
-              {searchResults.slice(0,4).map((result) => (
+            <div className="absolute top-full left-0 w-full bg-background border-b border-border shadow-lg z-50 max-h-[70vh] overflow-y-auto">
+              {brandLinks}
+              {searchResults.slice(0,6).map((result) => (
                 <Link 
                   href={`/${locale}/product/${result.slug}`} 
                   key={result.slug}
@@ -198,8 +248,8 @@ export default function Header({ locale }: { locale: string }) {
                     <Image src={result.image} alt={result.name} fill className="object-cover" />
                   </div>
                   <div className="flex flex-col">
-                    <span className="text-xs font-medium">{result.name}</span>
-                    <span className="text-xs text-muted-foreground">{result.brand}</span>
+                    <span className="text-xs font-medium"><Highlight text={result.name} query={searchQuery} />{result.bestSeller && bestSellerTag}</span>
+                    <span className="text-xs text-muted-foreground"><Highlight text={result.brand} query={searchQuery} /></span>
                   </div>
                 </Link>
               ))}
@@ -227,7 +277,8 @@ export default function Header({ locale }: { locale: string }) {
           <nav className="flex flex-col p-6 space-y-6 text-base font-medium tracking-widest uppercase">
             <Link href={`/${locale}/shop`} onClick={() => setIsMobileMenuOpen(false)} className="hover:text-ring transition-colors border-b border-border pb-4">{isArabic ? "التسوق" : "Shop"}</Link>
             <Link href={`/${locale}/brands`} onClick={() => setIsMobileMenuOpen(false)} className="hover:text-ring transition-colors border-b border-border pb-4">{isArabic ? "العلامات التجارية" : "Brands"}</Link>
-            <Link href={`/${locale}/about`} onClick={() => setIsMobileMenuOpen(false)} className="hover:text-ring transition-colors border-b border-border pb-4">{isArabic ? "تراثنا" : "Our Legacy"}</Link>
+            <Link href={`/${locale}/about`} onClick={() => setIsMobileMenuOpen(false)} className="hover:text-ring transition-colors border-b border-border pb-4">{isArabic ? "من نحن" : "About Us"}</Link>
+            <Link href={`/${locale}/contact`} onClick={() => setIsMobileMenuOpen(false)} className="hover:text-ring transition-colors border-b border-border pb-4">{isArabic ? "اتصل بنا" : "Contact Us"}</Link>
           </nav>
           <div className="p-6 mt-auto">
             <Link href={otherLocaleHref} onClick={() => setIsMobileMenuOpen(false)} className="flex items-center justify-center w-full py-4 bg-secondary hover:bg-secondary/80 transition-colors font-medium text-foreground tracking-widest uppercase rounded-md border border-border">

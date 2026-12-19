@@ -1,5 +1,10 @@
 import { Product } from "@/types/product";
 import { cleanText, displayName, resolveConcentration, resolveGender } from "@/lib/productData";
+import {
+  cleanDescription, fixNameTypos, foreignDesignerNames, isInspiredByHouse, nameWithoutDesignerNames, normalizeBrand, unifyBrandSpellings,
+} from "@/lib/merchantSafety";
+import { applyDiscounts } from "@/lib/discounts";
+import { getDiscounts, getStoreSale } from "@/services/PromoService";
 
 function hashString(str: string): number {
   let hash = 0;
@@ -21,6 +26,27 @@ const RATES_URL = 'https://abeerx-final-default-rtdb.firebaseio.com/abeerx/itemR
 // Items the owner chose to keep off the website (admin.html, Item Catalog → "Website" tick box).
 // { "<POS item key>": true }. An item that isn't listed is shown, so everything is visible by default.
 const WEB_HIDDEN_URL = 'https://abeerx-final-default-rtdb.firebaseio.com/abeerx/settings/webHidden.json';
+
+// Best sellers, written by the POS once a day (admin.html, "searchRank"):
+// { at, day, days: 90, items: [{ n: "<POS item name>", s: 1..1000 }] }, s = how many bills had
+// the item in the last 90 days, scaled so the top item is 1000. Used for search ranking, the
+// shop's "Best sellers" sort and the home page Best Sellers row. Small (a few KB).
+const SEARCH_RANK_URL = 'https://abeerx-final-default-rtdb.firebaseio.com/abeerx/settings/searchRank.json';
+
+function parseSalesRank(data: unknown): Map<string, number> {
+  const map = new Map<string, number>();
+  const items = (data as { items?: unknown } | null)?.items;
+  const list = Array.isArray(items) ? items : items && typeof items === 'object' ? Object.values(items) : [];
+  for (const it of list) {
+    const n = (it as { n?: unknown })?.n;
+    const s = Number((it as { s?: unknown })?.s);
+    if (typeof n === 'string' && n.trim() && Number.isFinite(s) && s > 0) {
+      const key = n.trim().toLowerCase();
+      map.set(key, (map.get(key) ?? 0) + s);
+    }
+  }
+  return map;
+}
 
 // Must match the grouping in generateCatalog.js exactly: the catalog merges items that
 // only differ by a trailing size ("X 50 ML" / "X 100 ML") into one product whose slug
@@ -91,7 +117,9 @@ export const ProductService = {
       if (!res.ok) throw new Error("Failed to fetch catalog from R2");
       const products = await res.json();
 
-      const [liveStock, liveRates, webHidden] = await Promise.all([this.getLiveStock(), this.getLiveRates(), this.getWebHidden()]);
+      const [liveStock, liveRates, webHidden, salesRank, discounts, storeSale] = await Promise.all([
+        this.getLiveStock(), this.getLiveRates(), this.getWebHidden(), this.getSalesRank(), getDiscounts(), getStoreSale(),
+      ]);
       products.forEach((p: any) => {
           // Same clean-up as the catalog builder, so a catalog published before that clean-up
           // existed still shows clean details.
@@ -172,8 +200,19 @@ export const ProductService = {
         // above) and stock on the shelf.
         const hasPhoto = Array.isArray(p.images) && p.images.length > 0;
         if (!hasPhoto || !(Number(p.totalStock) > 0)) continue;
+        // Best-seller score: the sales of all the product's sizes added up (0 = no sales).
+        let sales = 0;
+        const names = new Set<string>([String(p.id || '').toLowerCase()]);
+        for (const v of allVariants) if (v.key) names.add(String(v.key).toLowerCase());
+        for (const n of names) sales += salesRank.get(n) ?? 0;
+        p.salesScore = sales;
         priced.push(p);
       }
+
+      // Automatic discounts and the store-wide sale (lib/discounts.ts) on today's live prices.
+      applyDiscounts(priced, discounts, storeSale);
+
+      applyMerchantSafety(priced);
 
       return priced;
     } catch (e) {
@@ -191,6 +230,18 @@ export const ProductService = {
     } catch (e) {
       console.error("Failed to fetch itemRates via REST:", e);
       return null;
+    }
+  },
+
+  async getSalesRank(): Promise<Map<string, number>> {
+    try {
+      const res = await fetch(SEARCH_RANK_URL, { next: { revalidate: 3600 } });
+      if (!res.ok) throw new Error("Firebase REST failed");
+      return parseSalesRank(await res.json());
+    } catch (e) {
+      // Without it everything still works; products just have no best-seller score.
+      console.error("Failed to fetch searchRank via REST:", e);
+      return new Map();
     }
   },
 
@@ -220,9 +271,11 @@ export const ProductService = {
     }
   },
 
+  // A product whose address changed (see applyMerchantSafety) is still found by its old one;
+  // the product page then sends the visitor on to the new address.
   async getProductBySlug(slug: string): Promise<Product | null> {
     const products = await this.getAllProducts();
-    return products.find(p => p.slug === slug) || null;
+    return products.find(p => p.slug === slug) || products.find(p => p.legacySlug === slug) || null;
   },
 
   async getFeaturedProducts(): Promise<Product[]> {
@@ -235,6 +288,41 @@ export const ProductService = {
     return products.slice(0, 8);
   }
 };
+
+// Google Merchant Center rules (lib/merchantSafety.ts), run on the finished product list:
+// one spelling per brand, name typos fixed, no clone/dupe wording, and no designer perfume
+// names on other houses' products. Prices and stock were already looked up by the original
+// names and slugs, so changing them here can't break that.
+function applyMerchantSafety(products: Product[]) {
+  for (const p of products) p.brand = normalizeBrand(p.brand);
+  unifyBrandSpellings(products);
+
+  const taken = new Set(products.map((p) => p.slug));
+  for (const p of products) {
+    p.name = fixNameTypos(p.name);
+    p.description = cleanDescription(p.description, p.brand);
+    const foreign = foreignDesignerNames(p.name, p.brand);
+    if (foreign.length === 0) continue;
+    // Keep it off Google Shopping and the Meta catalog either way.
+    p.keepOutOfFeeds = true;
+    // An inspired-by house sells it under its own name: drop the designer's name from the
+    // title and the address. Any other house: the brand in the POS is probably wrong, so
+    // leave the name alone for the owner to fix.
+    if (!isInspiredByHouse(p.brand)) continue;
+    const name = nameWithoutDesignerNames(p.name, p.brand, foreign);
+    if (!name || name === p.name) continue;
+    p.name = name;
+    p.seoTitle = undefined;
+    p.description = '';
+    p.descriptionAr = '';
+    const brandFirst = name.toLowerCase().startsWith(p.brand.toLowerCase()) ? name : `${p.brand} ${name}`;
+    let slug = slugify(brandFirst).replace(/^-+|-+$/g, '');
+    if (taken.has(slug)) slug = `${slug}-${slugify(p.sku || p.id)}`.replace(/-+$/g, '');
+    taken.add(slug);
+    p.legacySlug = p.slug;
+    p.slug = slug;
+  }
+}
 
 // ============================================================================
 // MOCK DATA ADAPTER (Used while waiting for actual Firebase credentials/schema)

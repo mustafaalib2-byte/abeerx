@@ -3,6 +3,7 @@
 
 export type PlacedOrder = {
   orderId: number;
+  orderKey?: string; // the order's key in abeerx/webOrders (used by the "Rate your order" link)
   orderNum: string;
   date: string;
   paymentMethod: string;

@@ -7,8 +7,13 @@ import { db } from "@/firebase/clientApp";
 import { ref, push, set } from "firebase/database";
 import { use } from "react";
 import { useDeliverySettings } from "@/features/delivery/DeliveryContext";
-import { deliveryFeeFor, formatAmount } from "@/lib/delivery";
+import { formatAmount } from "@/lib/delivery";
+import { quoteDelivery, zoneFeeFor, qualifiesForDeliveryHelp, someAreasCostMore } from "@/lib/deliveryZones";
 import { saveLastOrder } from "@/lib/orderTracking";
+import { getAdClick } from "@/lib/adSource";
+import { trackBeginCheckout } from "@/lib/analytics";
+import { KUWAIT_AREAS, composeAddress } from "@/lib/kuwaitAddress";
+import { DeliveryPromiseCard } from "@/components/DeliveryPromise";
 
 // Payment options shown at checkout.
 const PAYMENT_METHODS = ['Cash on Delivery'];
@@ -20,7 +25,7 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
   const isArabic = locale === 'ar';
   
   const [formData, setFormData] = useState({
-    name: '', mobile: '', email: '', area: '', block: '', street: '', house: '', notes: ''
+    name: '', mobile: '', email: '', area: '', block: '', street: '', house: '', flat: '', notes: ''
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Only cash on delivery for now. Online payment (KNET / cards) was never connected to a
@@ -66,6 +71,14 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
     return geoRequest.current;
   };
 
+  // GA4 "begin_checkout", once per visit to this page.
+  const checkoutTracked = useRef(false);
+  useEffect(() => {
+    if (checkoutTracked.current || items.length === 0) return;
+    checkoutTracked.current = true;
+    trackBeginCheckout(items, cartTotal);
+  }, [items, cartTotal]);
+
   // Box is ticked by default, so ask for the location as soon as checkout opens.
   useEffect(() => {
     if (shareLocation && !geo) requestLocation();
@@ -109,10 +122,17 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
   };
   
   const finalTotal = calculateFinalTotal();
-  // Free delivery is judged on what the customer pays for the goods (after any coupon).
-  const deliveryFee = deliveryFeeFor(finalTotal, delivery);
+  // Fee by area (lib/deliveryZones.ts), picked from the Area box. Free delivery is judged on what
+  // the customer pays for the goods (after any coupon): over the amount the shop pays the near
+  // fee, so near areas are free and farther areas pay only the difference.
+  const deliveryQuote = quoteDelivery(formData.area, delivery);
+  const deliveryFee = zoneFeeFor(deliveryQuote, finalTotal, delivery);
+  const deliveryHelped = qualifiesForDeliveryHelp(finalTotal, delivery);
   const grandTotal = finalTotal + deliveryFee;
-  const amountToFreeDelivery = deliveryFee > 0 ? delivery.freeThreshold - finalTotal : 0;
+  const amountToFreeDelivery = !deliveryHelped && finalTotal > 0 ? delivery.freeThreshold - finalTotal : 0;
+  const areaTyped = formData.area.trim();
+  // Some areas cost more than the near fee, so "free delivery" would not be true everywhere.
+  const farAreasPay = someAreasCostMore(delivery);
 
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
@@ -134,6 +154,8 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
         ]);
       }
 
+      const adClick = getAdClick();
+
       // Create the exact schema the POS expects for "Web Orders"
       const orderRef = push(ref(db, 'abeerx/webOrders'));
       const orderId = Date.now(); // We use timestamp for the numeric ID just like the POS does internally
@@ -145,17 +167,25 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
         date: new Date().toISOString().split('T')[0],
         status: 'Pending',
         paymentMethod: paymentMethod === 'Cash on Delivery' ? 'Cash on Delivery' : 'Online Payment',
-        total: grandTotal, deliveryFee, discount: appliedCoupon ? { code: appliedCoupon.code, value: cartTotal - finalTotal } : null, subtotal: cartTotal,
+        total: grandTotal, deliveryFee,
+        // Which area price was used (POS / driver can check it). Firebase rejects undefined values.
+        deliveryZone: deliveryQuote.zone,
+        ...(deliveryQuote.area ? { deliveryArea: deliveryQuote.area } : {}),
+        ...(deliveryQuote.km !== null ? { deliveryKm: deliveryQuote.km } : {}),
+        discount: appliedCoupon ? { code: appliedCoupon.code, value: cartTotal - finalTotal } : null, subtotal: cartTotal,
         customer: {
           name: formData.name,
           mobile: formData.mobile,
           email: formData.email,
           area: formData.area,
-          address: `Block ${formData.block}, St ${formData.street}, House/Bldg ${formData.house}`,
+          // Kuwait Finder order: Block, Street, House, Flat (one line for the POS, labels and drivers)
+          address: composeAddress({ block: formData.block, street: formData.street, house: formData.house, flat: formData.flat }),
           notes: formData.notes,
           // Only present when the customer shared their location (Firebase rejects undefined values)
           ...(fix ? { locationUrl: mapsUrlFor(fix), location: fix } : {})
         },
+        // Google Ads click in the last 90 days -> the POS shows "From Ads" (admin.html webOrderSource)
+        ...(adClick ? { trafficSource: 'ads', adClick } : { trafficSource: 'direct' }),
         items: items.map(i => ({
           item: i.product.name,
           qty: i.quantity,
@@ -166,7 +196,7 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
 
       // Summary for the "Order confirmed" page (also used to report the sale to Google Ads / GA4 / Meta)
       const summary = {
-        orderId, orderNum, date: posOrder.date,
+        orderId, orderKey: orderRef.key || undefined, orderNum, date: posOrder.date,
         paymentMethod: paymentMethod === 'Cash on Delivery' ? 'Cash on Delivery' : paymentMethod,
         subtotal: cartTotal, discount: cartTotal - finalTotal, couponCode: appliedCoupon?.code,
         deliveryFee, total: grandTotal, currency: 'KWD' as const,
@@ -266,10 +296,32 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
               {isArabic ? "عنوان التوصيل" : "Delivery Address (Kuwait)"}
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <input required name="area" onChange={handleInputChange} placeholder={isArabic ? "المنطقة" : "Area (e.g. Salmiya)"} className="w-full p-4 border border-border bg-background text-foreground focus:outline-none focus:border-ring md:col-span-3" />
+              <input required name="area" list="kuwait-areas" autoComplete="off" onChange={handleInputChange} placeholder={isArabic ? "المنطقة" : "Area (e.g. Salmiya)"} className="w-full p-4 border border-border bg-background text-foreground focus:outline-none focus:border-ring md:col-span-3" />
+              {/* Area suggestions (free text still allowed) */}
+              <datalist id="kuwait-areas">
+                {KUWAIT_AREAS.map(([en, ar]) => <option key={en} value={isArabic ? ar : en} />)}
+              </datalist>
+              {areaTyped && finalTotal > 0 && (
+                <p className="md:col-span-3 -mt-2 text-xs text-muted-foreground" aria-live="polite">
+                  🚚 {!deliveryQuote.area
+                    ? (isArabic
+                        ? `رسوم التوصيل ${deliveryQuote.fee.toFixed(3)} د.ك (اختر منطقتك من القائمة إن وجدت)`
+                        : `Delivery ${deliveryQuote.fee.toFixed(3)} KWD (pick your area from the list if it is there)`)
+                    : deliveryFee === 0
+                      ? (isArabic ? `توصيل مجاني إلى ${areaTyped} 🎉` : `Free delivery to ${deliveryQuote.area} 🎉`)
+                      : deliveryHelped
+                        ? (isArabic
+                            ? `التوصيل إلى ${areaTyped}: ${deliveryFee.toFixed(3)} د.ك (ندفع عنك ${delivery.zoneFees.near.toFixed(3)} من ${deliveryQuote.fee.toFixed(3)} د.ك)`
+                            : `Delivery to ${deliveryQuote.area}: ${deliveryFee.toFixed(3)} KWD (we pay ${delivery.zoneFees.near.toFixed(3)} of ${deliveryQuote.fee.toFixed(3)} KWD)`)
+                        : (isArabic
+                            ? `رسوم التوصيل إلى ${areaTyped}: ${deliveryFee.toFixed(3)} د.ك`
+                            : `Delivery to ${deliveryQuote.area}: ${deliveryFee.toFixed(3)} KWD`)}
+                </p>
+              )}
               <input required name="block" onChange={handleInputChange} placeholder={isArabic ? "قطعة" : "Block"} className="w-full p-4 border border-border bg-background text-foreground focus:outline-none focus:border-ring" />
               <input required name="street" onChange={handleInputChange} placeholder={isArabic ? "شارع" : "Street"} className="w-full p-4 border border-border bg-background text-foreground focus:outline-none focus:border-ring" />
               <input required name="house" onChange={handleInputChange} placeholder={isArabic ? "منزل / مبنى" : "House/Bldg"} className="w-full p-4 border border-border bg-background text-foreground focus:outline-none focus:border-ring" />
+              <input name="flat" onChange={handleInputChange} placeholder={isArabic ? "شقة / دور (اختياري)" : "Flat / Floor (optional)"} className="w-full p-4 border border-border bg-background text-foreground focus:outline-none focus:border-ring md:col-span-3" />
               <textarea name="notes" onChange={handleInputChange} placeholder={isArabic ? "ملاحظات التوصيل (اختياري)" : "Additional Directions (Optional)"} className="w-full p-4 border border-border bg-background text-foreground focus:outline-none focus:border-ring md:col-span-3 resize-none h-24" />
             </div>
 
@@ -329,6 +381,8 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
             </div>
           </section>
 
+          <DeliveryPromiseCard locale={locale} />
+
           <button 
             type="submit" 
             disabled={isSubmitting}
@@ -370,14 +424,18 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
               <span>{cartTotal.toFixed(2)} KWD</span>
             </div>
             <div className="flex justify-between text-muted-foreground">
-              <span>{isArabic ? "التوصيل" : "Delivery"}</span>
+              <span>{isArabic ? "التوصيل" : "Delivery"}{areaTyped ? ` · ${isArabic ? areaTyped : (deliveryQuote.area || areaTyped)}` : (isArabic ? " (حسب المنطقة)" : " (by area)")}</span>
               <span>{deliveryFee === 0 ? (isArabic ? "مجاني" : "Free") : `${deliveryFee.toFixed(2)} KWD`}</span>
             </div>
             {amountToFreeDelivery > 0 && (
               <p className="text-xs text-ring">
                 {isArabic
-                  ? `أضف ${amountToFreeDelivery.toFixed(2)} د.ك للحصول على توصيل مجاني (للطلبات بقيمة ${formatAmount(delivery.freeThreshold)} د.ك فأكثر)`
-                  : `Add ${amountToFreeDelivery.toFixed(2)} KWD more for free delivery (orders of ${formatAmount(delivery.freeThreshold)} KWD and above)`}
+                  ? (farAreasPay
+                      ? `أضف ${amountToFreeDelivery.toFixed(2)} د.ك وندفع عنك ${formatAmount(delivery.zoneFees.near)} د.ك من التوصيل (للطلبات بقيمة ${formatAmount(delivery.freeThreshold)} د.ك فأكثر)`
+                      : `أضف ${amountToFreeDelivery.toFixed(2)} د.ك للحصول على توصيل مجاني (للطلبات بقيمة ${formatAmount(delivery.freeThreshold)} د.ك فأكثر)`)
+                  : (farAreasPay
+                      ? `Add ${amountToFreeDelivery.toFixed(2)} KWD more and we pay ${formatAmount(delivery.zoneFees.near)} KWD of the delivery (orders of ${formatAmount(delivery.freeThreshold)} KWD and above)`
+                      : `Add ${amountToFreeDelivery.toFixed(2)} KWD more for free delivery (orders of ${formatAmount(delivery.freeThreshold)} KWD and above)`)}
               </p>
             )}
           </div>
@@ -401,7 +459,7 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
             <div className="border-t border-black mt-4 pt-4 flex justify-between items-end font-bold text-foreground">
               <span className="uppercase tracking-wider">{isArabic ? "الإجمالي" : "Total"}</span>
               <div className="text-right">
-                {appliedCoupon && <div className="text-sm line-through text-muted-foreground font-normal">{(cartTotal + deliveryFeeFor(cartTotal, delivery)).toFixed(2)} KWD</div>}
+                {appliedCoupon && <div className="text-sm line-through text-muted-foreground font-normal">{(cartTotal + zoneFeeFor(deliveryQuote, cartTotal, delivery)).toFixed(2)} KWD</div>}
                 <span className="text-xl">{grandTotal.toFixed(2)} KWD</span>
               </div>
             </div>

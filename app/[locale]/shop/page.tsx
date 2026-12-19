@@ -24,10 +24,10 @@ export default async function ShopPage({ params }: { params: Promise<{ locale: s
   // The full records (Arabic descriptions, dates, tags...) made this page several MB.
   const shopProducts = products.map((p) => ({
     id: p.id, slug: p.slug, sku: p.sku, name: p.name, brand: p.brand,
-    price: p.price, salePrice: p.salePrice, discountPercentage: p.discountPercentage, currency: p.currency,
+    price: p.price, salePrice: p.salePrice, discountPercentage: p.discountPercentage, discountLabel: p.discountLabel, currency: p.currency,
     images: p.images.slice(0, 1),
     variants: (p.variants || []).map((v) => ({ sku: v.sku, size: v.size, price: v.price, salePrice: v.salePrice, stock: v.stock, isAvailable: v.isAvailable, isTester: v.isTester })),
-    totalStock: p.totalStock, isAvailable: p.isAvailable, isFeatured: p.isFeatured, isBestSeller: p.isBestSeller,
+    totalStock: p.totalStock, isAvailable: p.isAvailable, isFeatured: p.isFeatured, isBestSeller: p.isBestSeller, salesScore: p.salesScore || 0,
     testerAvailable: p.testerAvailable, gender: p.gender, concentration: p.concentration, size: p.size,
     categoryId: p.categoryId, fragranceFamily: p.fragranceFamily, mainAccord: p.mainAccord,
     topNotes: p.topNotes, heartNotes: p.heartNotes, baseNotes: p.baseNotes, occasion: p.occasion, origin: p.origin,

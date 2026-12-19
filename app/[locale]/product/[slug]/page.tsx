@@ -3,7 +3,7 @@
 export const revalidate = 600;
 import Link from "next/link";
 import { ProductService } from "@/services/ProductService";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import ProductPageClient from "./ProductPageClient";
 import ProductLinkGrid from "@/components/ProductLinkGrid";
 import { brandSlug, pageAlternates, SITE_URL } from "@/lib/seo";
@@ -27,8 +27,11 @@ export default async function ProductPage({ params }: { params: Promise<{ locale
   const isArabic = locale === 'ar';
   const products = await ProductService.getAllProducts();
   const product = products.find(p => p.slug === slug);
-  
+
   if (!product) {
+    // Renamed product (lib/merchantSafety.ts): send old links and old search results on.
+    const renamed = products.find(p => p.legacySlug === slug);
+    if (renamed) permanentRedirect(`/${locale}/product/${renamed.slug}`);
     notFound();
   }
 

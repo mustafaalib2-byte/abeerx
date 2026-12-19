@@ -6,6 +6,8 @@ import { Product } from "@/types/product";
 import { useCart } from "@/features/cart/CartContext";
 import SprayExperience from "@/components/SprayExperience";
 import StockRequest from "@/components/StockRequest";
+import { DeliveryPromiseCard } from "@/components/DeliveryPromise";
+import { trackViewItem } from "@/lib/analytics";
 
 export default function ProductPageClient({ product, locale }: { product: Product, locale: string }) {
   const isArabic = locale === 'ar';
@@ -38,6 +40,7 @@ export default function ProductPageClient({ product, locale }: { product: Produc
     currency: 'KWD',
   });
   useEffect(() => {
+    trackViewItem(product, currentVariant); // GA4
     const w = window as unknown as { fbq?: (...args: unknown[]) => void };
     let tries = 0;
     const t = setInterval(() => {
@@ -99,7 +102,7 @@ export default function ProductPageClient({ product, locale }: { product: Produc
                 <span className="text-red-600">{displaySalePrice.toFixed(2)} {product.currency}</span>
                 <span className="text-lg text-muted-foreground line-through">{displayPrice.toFixed(2)} {product.currency}</span>
                 <span className="text-sm bg-red-600 text-white px-2 py-1 uppercase tracking-wider font-bold">
-                  -{product.discountPercentage}% OFF
+                  {(currentVariant?.discountLabel || product.discountLabel) || `-${Math.round((1 - displaySalePrice / displayPrice) * 100)}% OFF`}
                 </span>
               </>
             ) : (
@@ -165,6 +168,8 @@ export default function ProductPageClient({ product, locale }: { product: Produc
                 : (isArabic ? "أضف للسلة" : "Add to Cart")}
             </button>
           </div>
+
+          {isAvailable && <DeliveryPromiseCard locale={locale} className="mb-6" />}
 
           {!isAvailable && (
             <StockRequest item={currentVariant?.key || product.name} sku={currentVariant?.sku || product.sku} size={currentVariant?.size} isArabic={isArabic} />

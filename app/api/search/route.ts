@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { ProductService } from '@/services/ProductService';
+import { brandSlug } from '@/lib/seo';
 
 export async function GET(request: Request) {
   try {
@@ -35,20 +36,44 @@ export async function GET(request: Request) {
       return { product: p, score };
     });
 
+    // Best sellers first among equally good matches: up to +25 for the top-selling item
+    // (POS sales of the last 90 days), so a strong name match still beats a weak one.
+    if (query) {
+      for (const s of scored) {
+        if (s.score > 0) s.score += Math.min(25, ((s.product.salesScore || 0) / 1000) * 25);
+      }
+    }
+
     // Sort by score descending
     scored.sort((a, b) => b.score - a.score);
 
-    // Take top 6 results
-    const top = scored.slice(0, 6).map(s => ({
+    // Brands whose name matches what was typed (shown as "Brands" links above the products)
+    const brandHits = new Map<string, number>();
+    if (query.length >= 2) {
+      for (const p of products) {
+        const b = (p.brand || '').trim();
+        if (b && b.toLowerCase().includes(query)) brandHits.set(b, (brandHits.get(b) || 0) + 1);
+      }
+    }
+    const brands = [...brandHits.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([name, count]) => ({ name, slug: brandSlug(name), count }));
+
+    // Take top 8 results
+    const top = scored.slice(0, 8).map(s => ({
       name: s.product.name,
       brand: s.product.brand,
       image: s.product.images[0] || '/placeholder.jpg',
       slug: s.product.slug || s.product.id.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
       price: s.product.price,
       salePrice: s.product.salePrice,
-      currency: s.product.currency
+      currency: s.product.currency,
+      bestSeller: (s.product.salesScore || 0) >= 200,
     }));
 
+    // ?v=2 answers { products, brands }; the plain answer (a list) is kept for older pages.
+    if (searchParams.get('v') === '2') return NextResponse.json({ products: top, brands });
     return NextResponse.json(top);
   } catch (error) {
     console.error("Search API Error:", error);

@@ -10,7 +10,7 @@
 
 // Public web API key of the abeerx-final Firebase project (it is also in admin.html).
 const FIREBASE_WEB_API_KEY = "AIzaSyB2E8CT49KwJQxs_-Uhmb5-p9GLXURIiK4";
-const ADMIN_EMAILS = (process.env.POS_ADMIN_EMAILS || "mustafaalib2@gmail.com")
+const ADMIN_EMAILS = (process.env.POS_ADMIN_EMAILS || "mustafaalib2@gmail.com,website@abeerx.com")
   .split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
 
 export const POS_CORS_HEADERS = {
@@ -105,7 +105,7 @@ export const PERFUME_FIELDS_SPEC = `
 - "topNotes", "heartNotes", "baseNotes": comma separated notes of THIS perfume as published by the brand
 - "occasion": e.g. "Daytime, Evening" or "Evening, Fall, Winter"
 - "origin": country where the brand makes it, e.g. "France"
-- "en": English product description, 60-110 words, factual, no prices, no claims you are not sure of, ends with "100% original, at ABEERX with fast delivery across Kuwait."
+- "en": English product description, 60-110 words, factual, no prices, no claims you are not sure of, never names another house's perfume (no "inspired by", "clone", "dupe", "alternative to"), ends with "Available at ABEERX with fast delivery across Kuwait."
 - "ar": the same description in natural Modern Standard Arabic (Arabic script)
 - "category" and "subCategory": from the shop's list given below
 Only give notes, accords and family you actually know for this exact perfume; if you do not know the perfume, leave those "" rather than guess.`;
