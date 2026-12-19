@@ -18,7 +18,7 @@ export const maxDuration = 15;
  */
 
 const DB_URL = (process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL || "https://abeerx-a9260-default-rtdb.firebaseio.com").replace(/\/$/, "");
-const ADMIN_URL = process.env.ORDER_ALERT_CLICK_URL || "https://abeerx.com/admin.html";
+const ADMIN_URL = process.env.ORDER_ALERT_CLICK_URL || "https://abeerx.com/webadmin";
 const SAFE_KEY = /^[A-Za-z0-9_-]{10,40}$/;
 const MAX_AGE_MS = 15 * 60 * 1000; // only ring for orders placed in the last 15 minutes
 
@@ -70,7 +70,7 @@ async function sendPushover(title: string, message: string) {
     expire: "1800",  // for up to 30 minutes
     sound: process.env.PUSHOVER_SOUND || "persistent",
     url: ADMIN_URL,
-    url_title: "Open POS",
+    url_title: "Open web orders",
   });
   const res = await fetch("https://api.pushover.net/1/messages.json", { method: "POST", body });
   return res.ok ? "pushover" : `pushover failed ${res.status}`;
