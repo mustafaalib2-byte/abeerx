@@ -10,7 +10,7 @@
 
 // Public web API key of the abeerx-final Firebase project (it is also in admin.html).
 const FIREBASE_WEB_API_KEY = "AIzaSyB2E8CT49KwJQxs_-Uhmb5-p9GLXURIiK4";
-const ADMIN_EMAILS = (process.env.POS_ADMIN_EMAILS || "mustafaalib2@gmail.com")
+const ADMIN_EMAILS = (process.env.POS_ADMIN_EMAILS || "mustafaalib2@gmail.com,website@abeerx.com")
   .split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
 
 export const POS_CORS_HEADERS = {

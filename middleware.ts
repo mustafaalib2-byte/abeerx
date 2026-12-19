@@ -28,8 +28,9 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  // Matcher ignoring `/_next/`, `/api/`, and all files with an extension (e.g. .html, .xlsx)
+  // Matcher ignoring `/_next/`, `/api/`, `/webadmin` (the website control page, see next.config.ts)
+  // and all files with an extension (e.g. .html, .xlsx)
   matcher: [
-    '/((?!api|_next/static|_next/image|favicon.ico|.*\\.[\\w]+$).*)',
+    '/((?!api|_next/static|_next/image|favicon.ico|webadmin|.*\\.[\\w]+$).*)',
   ],
 }
