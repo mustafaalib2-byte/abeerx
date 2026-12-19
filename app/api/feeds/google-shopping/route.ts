@@ -45,6 +45,8 @@ export async function GET() {
     const items: FeedItem[] = [];
     for (const product of products as any[]) {
       if (!product.sku || !product.name || !getImageLink(product)) continue;
+      // Uses another house's designer perfume name (lib/merchantSafety.ts): never in Shopping ads.
+      if (product.keepOutOfFeeds) continue;
       const variants: any[] = Array.isArray(product.variants) ? product.variants : [];
       if (variants.length > 0) {
         variants.forEach((v, i) => {
@@ -100,7 +102,7 @@ export async function GET() {
       <channel>
         <title>ABEERX Luxury Perfumes</title>
         <link>${SITE_URL}</link>
-        <description>Authentic luxury perfumes delivered across Kuwait.</description>
+        <description>Designer and Arabic perfumes, delivered across Kuwait.</description>
         ${itemsXml}
       </channel>
     </rss>`;

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { BUSINESS } from "@/lib/business";
 
 export default function Footer() {
   const params = useParams();
@@ -21,6 +22,7 @@ export default function Footer() {
               <li><Link href={`/${locale}/shop`} className="text-muted-foreground hover:text-ring transition-colors">{isArabic ? "التسوق" : "Shop"}</Link></li>
               <li><Link href={`/${locale}/brands`} className="text-muted-foreground hover:text-ring transition-colors">{isArabic ? "الماركات" : "Brands"}</Link></li>
               <li><Link href={`/${locale}/about`} className="text-muted-foreground hover:text-ring transition-colors">{isArabic ? "من نحن" : "About Us"}</Link></li>
+              <li><Link href={`/${locale}/contact`} className="text-muted-foreground hover:text-ring transition-colors">{isArabic ? "اتصل بنا" : "Contact Us"}</Link></li>
             </ul>
           </div>
 
@@ -39,19 +41,25 @@ export default function Footer() {
 
           {/* Our Store */}
           <div>
-            <h3 className="font-serif text-xl mb-6 text-foreground">{isArabic ? "متجرنا" : "Our Store"}</h3>
+            <h3 className="font-serif text-xl mb-6 text-foreground">{isArabic ? "تواصل معنا" : "Contact"}</h3>
             <ul className="space-y-4 text-muted-foreground">
               <li className="leading-relaxed">
-                {isArabic ? "مدينة الكويت - المباركية، الغربللي، بالقرب من مركز لؤلؤة - محل رقم 7" : "KUWAIT CITY-AL-MUBARAKIYAH, GHARABALLY, NEAR LULUWA CENTER - SHOP NO. 7"}
+                {isArabic ? BUSINESS.address.ar : BUSINESS.address.en}
               </li>
               <li>
                 <span className="font-medium text-foreground">{isArabic ? "الهاتف: " : "Phone: "}</span>
-                +965 98521807
+                <span dir="ltr">{BUSINESS.phone}</span>
               </li>
               <li>
                 <span className="font-medium text-foreground">{isArabic ? "البريد الإلكتروني: " : "Email: "}</span>
-                abeerxperfumes@gmail.com
+                <a href={`mailto:${BUSINESS.email}`} className="hover:text-ring">{BUSINESS.email}</a>
               </li>
+              {BUSINESS.licenceNumber && (
+                <li>
+                  <span className="font-medium text-foreground">{isArabic ? "رقم الرخصة التجارية: " : "Commercial licence no.: "}</span>
+                  {BUSINESS.licenceNumber}
+                </li>
+              )}
             </ul>
           </div>
 

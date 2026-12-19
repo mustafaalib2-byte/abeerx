@@ -1,5 +1,8 @@
 import { Product } from "@/types/product";
 import { cleanText, displayName, resolveConcentration, resolveGender } from "@/lib/productData";
+import {
+  cleanDescription, fixNameTypos, foreignDesignerNames, isInspiredByHouse, nameWithoutDesignerNames, normalizeBrand, unifyBrandSpellings,
+} from "@/lib/merchantSafety";
 import { applyDiscounts } from "@/lib/discounts";
 import { getDiscounts, getStoreSale } from "@/services/PromoService";
 
@@ -209,6 +212,8 @@ export const ProductService = {
       // Automatic discounts and the store-wide sale (lib/discounts.ts) on today's live prices.
       applyDiscounts(priced, discounts, storeSale);
 
+      applyMerchantSafety(priced);
+
       return priced;
     } catch (e) {
       console.error("Failed to load R2 catalog, falling back to empty:", e);
@@ -266,9 +271,11 @@ export const ProductService = {
     }
   },
 
+  // A product whose address changed (see applyMerchantSafety) is still found by its old one;
+  // the product page then sends the visitor on to the new address.
   async getProductBySlug(slug: string): Promise<Product | null> {
     const products = await this.getAllProducts();
-    return products.find(p => p.slug === slug) || null;
+    return products.find(p => p.slug === slug) || products.find(p => p.legacySlug === slug) || null;
   },
 
   async getFeaturedProducts(): Promise<Product[]> {
@@ -281,6 +288,41 @@ export const ProductService = {
     return products.slice(0, 8);
   }
 };
+
+// Google Merchant Center rules (lib/merchantSafety.ts), run on the finished product list:
+// one spelling per brand, name typos fixed, no clone/dupe wording, and no designer perfume
+// names on other houses' products. Prices and stock were already looked up by the original
+// names and slugs, so changing them here can't break that.
+function applyMerchantSafety(products: Product[]) {
+  for (const p of products) p.brand = normalizeBrand(p.brand);
+  unifyBrandSpellings(products);
+
+  const taken = new Set(products.map((p) => p.slug));
+  for (const p of products) {
+    p.name = fixNameTypos(p.name);
+    p.description = cleanDescription(p.description, p.brand);
+    const foreign = foreignDesignerNames(p.name, p.brand);
+    if (foreign.length === 0) continue;
+    // Keep it off Google Shopping and the Meta catalog either way.
+    p.keepOutOfFeeds = true;
+    // An inspired-by house sells it under its own name: drop the designer's name from the
+    // title and the address. Any other house: the brand in the POS is probably wrong, so
+    // leave the name alone for the owner to fix.
+    if (!isInspiredByHouse(p.brand)) continue;
+    const name = nameWithoutDesignerNames(p.name, p.brand, foreign);
+    if (!name || name === p.name) continue;
+    p.name = name;
+    p.seoTitle = undefined;
+    p.description = '';
+    p.descriptionAr = '';
+    const brandFirst = name.toLowerCase().startsWith(p.brand.toLowerCase()) ? name : `${p.brand} ${name}`;
+    let slug = slugify(brandFirst).replace(/^-+|-+$/g, '');
+    if (taken.has(slug)) slug = `${slug}-${slugify(p.sku || p.id)}`.replace(/-+$/g, '');
+    taken.add(slug);
+    p.legacySlug = p.slug;
+    p.slug = slug;
+  }
+}
 
 // ============================================================================
 // MOCK DATA ADAPTER (Used while waiting for actual Firebase credentials/schema)

@@ -10,6 +10,7 @@ const STATIC_PAGES: { path: string; changeFrequency: 'daily' | 'weekly' | 'month
   { path: '/shop', changeFrequency: 'daily', priority: 0.9 },
   { path: '/brands', changeFrequency: 'weekly', priority: 0.7 },
   { path: '/about', changeFrequency: 'monthly', priority: 0.5 },
+  { path: '/contact', changeFrequency: 'monthly', priority: 0.5 },
   { path: '/faq', changeFrequency: 'monthly', priority: 0.4 },
   { path: '/request-fragrance', changeFrequency: 'monthly', priority: 0.4 },
   { path: '/shipping-policy', changeFrequency: 'monthly', priority: 0.3 },

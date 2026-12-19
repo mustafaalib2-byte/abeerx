@@ -195,7 +195,8 @@ export default function Header({ locale }: { locale: string }) {
             <nav className="flex space-x-12 text-sm font-medium tracking-widest uppercase animate-in fade-in duration-300">
               <Link href={`/${locale}/shop`} className="hover:text-ring transition-colors">Shop</Link>
               <Link href={`/${locale}/brands`} className="hover:text-ring transition-colors">Brands</Link>
-              <Link href={`/${locale}/about`} className="hover:text-ring transition-colors">Our Legacy</Link>
+              <Link href={`/${locale}/about`} className="hover:text-ring transition-colors">{isArabic ? "من نحن" : "About"}</Link>
+              <Link href={`/${locale}/contact`} className="hover:text-ring transition-colors">{isArabic ? "اتصل بنا" : "Contact"}</Link>
             </nav>
           )}
         </div>
@@ -276,7 +277,8 @@ export default function Header({ locale }: { locale: string }) {
           <nav className="flex flex-col p-6 space-y-6 text-base font-medium tracking-widest uppercase">
             <Link href={`/${locale}/shop`} onClick={() => setIsMobileMenuOpen(false)} className="hover:text-ring transition-colors border-b border-border pb-4">{isArabic ? "التسوق" : "Shop"}</Link>
             <Link href={`/${locale}/brands`} onClick={() => setIsMobileMenuOpen(false)} className="hover:text-ring transition-colors border-b border-border pb-4">{isArabic ? "العلامات التجارية" : "Brands"}</Link>
-            <Link href={`/${locale}/about`} onClick={() => setIsMobileMenuOpen(false)} className="hover:text-ring transition-colors border-b border-border pb-4">{isArabic ? "تراثنا" : "Our Legacy"}</Link>
+            <Link href={`/${locale}/about`} onClick={() => setIsMobileMenuOpen(false)} className="hover:text-ring transition-colors border-b border-border pb-4">{isArabic ? "من نحن" : "About Us"}</Link>
+            <Link href={`/${locale}/contact`} onClick={() => setIsMobileMenuOpen(false)} className="hover:text-ring transition-colors border-b border-border pb-4">{isArabic ? "اتصل بنا" : "Contact Us"}</Link>
           </nav>
           <div className="p-6 mt-auto">
             <Link href={otherLocaleHref} onClick={() => setIsMobileMenuOpen(false)} className="flex items-center justify-center w-full py-4 bg-secondary hover:bg-secondary/80 transition-colors font-medium text-foreground tracking-widest uppercase rounded-md border border-border">

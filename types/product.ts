@@ -44,6 +44,8 @@ export interface Product {
   concentration?: string; // EDP, EDT, EDC, Parfum, Extrait de Parfum, ... (see lib/productData.ts)
   tags: string[];
   slug: string;
+  legacySlug?: string; // the old address of a product renamed by lib/merchantSafety.ts
+  keepOutOfFeeds?: boolean; // left out of the Google Shopping / Meta feed (lib/merchantSafety.ts)
   seoTitle?: string;
   seoDescription?: string;
   isFeatured: boolean;
