@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
     const examples = (Array.isArray(body.examples) ? body.examples : []).slice(0, 3)
       .map((e: Record<string, unknown>) => ({ name: str(e.name, 120), en: str(e.en, 900), ar: str(e.ar, 900) }));
 
-    const system = `You write product details for ABEERX, an online perfume shop in Kuwait selling 100% original perfumes.
+    const system = `You write product details for ABEERX, a perfume shop in Kuwait (Mubarakiya) selling designer and Arabic perfumes.
 Answer with JSON only: {"items": [ one object per input item, same order ]}. Each object has:${PERFUME_FIELDS_SPEC}
 What the shop already typed for an item (brand, gender, size…) is correct: keep it.`;
     const user = [

@@ -20,7 +20,8 @@ export function fixLetterSplit(value: string): string {
 // Arabic read with the wrong encoding: "Ø¹Ø·Ø±" instead of "عطر". The text is UTF-8 bytes
 // that were read as Latin-1, so turn the characters back into bytes and decode them as UTF-8.
 export function fixMojibake(value: string): string {
-  if (!/[\u00d8-\u00db][\u0080-\u00bf]/.test(value)) return value;
+  // Arabic (Ø¹) and accented Latin letters (HermÃ¨s, ChloÃ©) both show up this way.
+  if (!/[\u00c2\u00c3\u00c5\u00d8-\u00db][\u0080-\u00bf]/.test(value)) return value;
   for (let i = 0; i < value.length; i++) if (value.charCodeAt(i) > 255) return value;
   try {
     const bytes = Uint8Array.from(value, (c) => c.charCodeAt(0));
