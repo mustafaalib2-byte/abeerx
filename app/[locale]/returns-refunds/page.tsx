@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { pageAlternates } from "@/lib/seo";
-import { BUSINESS, RETURNS, whatsappLink } from "@/lib/business";
+import { BUSINESS, RETURNS, arDays, whatsappLink } from "@/lib/business";
 
 // This page used to show text saved from the admin page (Firebase abeerx/content). Google
 // Merchant Center compares it with the return policy entered there, so it is now written
@@ -11,7 +11,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   return {
     title: locale === 'ar' ? "الاسترجاع والاسترداد | ABEERX" : "Returns & Refunds | ABEERX",
     description: locale === 'ar'
-      ? `إرجاع خلال ${RETURNS.returnDays} أيام، واسترداد المبلغ نقداً أو بتحويل بنكي خلال ${RETURNS.refundDays} أيام.`
+      ? `إرجاع خلال ${RETURNS.returnDays} ${arDays(RETURNS.returnDays)}، واسترداد المبلغ نقداً أو بتحويل بنكي خلال ${RETURNS.refundDays} أيام.`
       : `Return within ${RETURNS.returnDays} days of delivery. Refunds are paid in cash or by bank transfer within ${RETURNS.refundDays} days.`,
     alternates: pageAlternates(locale, '/returns-refunds'),
   };
@@ -41,7 +41,7 @@ export default async function ReturnsRefundsPage({ params }: { params: Promise<{
             <p>نريدك أن تكون راضياً تماماً عن طلبك من ABEERX. تتوافق هذه السياسة مع قانون حماية المستهلك في دولة الكويت.</p>
 
             <h2 className={h2}>1. مدة الإرجاع</h2>
-            <p>يمكنك طلب إرجاع أو استبدال المنتج خلال <strong>{returnDays} أيام</strong> من تاريخ استلامه.</p>
+            <p>يمكنك طلب إرجاع أو استبدال المنتج خلال <strong>{returnDays} {arDays(returnDays)}</strong> من تاريخ استلامه.</p>
 
             <h2 className={h2}>2. شروط الإرجاع</h2>
             <ul className="list-disc ps-6 space-y-2">
