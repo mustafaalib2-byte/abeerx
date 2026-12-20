@@ -9,7 +9,7 @@ import { firstTimeTracking, readLastOrder, type PlacedOrder } from "@/lib/orderT
      - Google Ads   (conversion with value, KWD, transaction id + enhanced-conversion email/phone)
      - Google Analytics 4 (purchase event with items)
      - Meta Pixel   (Purchase)
-     - Snap Pixel   (PURCHASE, only when NEXT_PUBLIC_SNAP_PIXEL_ID is set)
+     - Snap Pixel   (PURCHASE)
    Set in Vercel: NEXT_PUBLIC_GOOGLE_ADS_ID (AW-…) and NEXT_PUBLIC_GOOGLE_ADS_CONVERSION_LABEL.
 ------------------------------------------------------------------------------------------- */
 
@@ -78,18 +78,16 @@ function reportPurchase(o: PlacedOrder) {
     }, { eventID: o.orderNum });
   });
 
-  if (process.env.NEXT_PUBLIC_SNAP_PIXEL_ID) {
-    whenReady(() => typeof window.snaptr === "function", () => {
-      window.snaptr!("track", "PURCHASE", {
-        price: o.total,
-        currency: o.currency,
-        transaction_id: o.orderNum,
-        client_dedup_id: o.orderNum,
-        item_ids: o.items.map(i => i.sku),
-        number_items: o.items.reduce((n, i) => n + i.qty, 0),
-      });
+  whenReady(() => typeof window.snaptr === "function", () => {
+    window.snaptr!("track", "PURCHASE", {
+      price: o.total,
+      currency: o.currency,
+      transaction_id: o.orderNum,
+      client_dedup_id: o.orderNum,
+      item_ids: o.items.map(i => i.sku),
+      number_items: o.items.reduce((n, i) => n + i.qty, 0),
     });
-  }
+  });
 }
 
 export default function SuccessClient({ locale }: { locale: string }) {

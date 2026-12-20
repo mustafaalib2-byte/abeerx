@@ -7,8 +7,8 @@ export function Analytics() {
   const ADS_ID = process.env.NEXT_PUBLIC_GOOGLE_ADS_ID;
   // Meta Pixel "abeerx.com Pixel" (Business: AbeerX Perfumes Kuwait). Override with NEXT_PUBLIC_META_PIXEL_ID in Vercel.
   const META_PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID || '1635191891252770';
-  // Snap Pixel (Snapchat Ads Manager > Events Manager). Set NEXT_PUBLIC_SNAP_PIXEL_ID in Vercel; off until set.
-  const SNAP_PIXEL_ID = process.env.NEXT_PUBLIC_SNAP_PIXEL_ID;
+  // Snap Pixel (Snapchat ad account "Abeerx Perfumes Self Service"). Override with NEXT_PUBLIC_SNAP_PIXEL_ID in Vercel.
+  const SNAP_PIXEL_ID = process.env.NEXT_PUBLIC_SNAP_PIXEL_ID || '3c3143f7-e67b-4cbc-98bf-197596c254aa';
   const TAG_ID = GA_TRACKING_ID || ADS_ID;
 
   return (
