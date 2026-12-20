@@ -79,11 +79,8 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
     trackBeginCheckout(items, cartTotal);
   }, [items, cartTotal]);
 
-  // Box is ticked by default, so ask for the location as soon as checkout opens.
-  useEffect(() => {
-    if (shareLocation && !geo) requestLocation();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // The browser's location prompt is NOT shown when checkout opens (user asked, 2026-12-20).
+  // It appears only when the customer places the order (handleSubmit) or ticks the box again.
 
   const mapsUrlFor = (fix: GeoFix) => `https://www.google.com/maps?q=${fix.lat.toFixed(6)},${fix.lng.toFixed(6)}`;
 
@@ -150,7 +147,8 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
       if (shareLocation && !fix) {
         fix = await Promise.race([
           requestLocation(),
-          new Promise<null>((resolve) => setTimeout(() => resolve(null), 10000)),
+          // Longer wait: the customer may still be answering the browser's permission prompt.
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 25000)),
         ]);
       }
 
@@ -342,6 +340,7 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
               </label>
               {shareLocation && (
                 <div className="mt-2 text-xs pl-7">
+                  {geoStatus === 'idle' && <span className="text-muted-foreground">{isArabic ? "سنطلب موقعك عند تأكيد الطلب." : "We'll ask for your location when you place the order."}</span>}
                   {geoStatus === 'fetching' && <span className="text-muted-foreground">{isArabic ? "جارٍ تحديد موقعك…" : "Getting your location…"}</span>}
                   {geoStatus === 'ok' && geo && (
                     <span className={geo.accuracy > 100 ? "text-amber-700" : "text-green-700"}>
