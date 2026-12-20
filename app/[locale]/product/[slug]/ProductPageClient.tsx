@@ -39,13 +39,22 @@ export default function ProductPageClient({ product, locale }: { product: Produc
     value: Number(displaySalePrice || displayPrice) || 0,
     currency: 'KWD',
   });
+  // Snap Pixel: item_ids must match the catalog feed's g:id too (same as Meta).
+  const snapData = (qty: number) => ({
+    item_ids: [contentId],
+    item_category: product.brand || 'Perfume',
+    price: (Number(displaySalePrice || displayPrice) || 0) * qty,
+    currency: 'KWD',
+    number_items: qty,
+  });
   useEffect(() => {
     trackViewItem(product, currentVariant); // GA4
-    const w = window as unknown as { fbq?: (...args: unknown[]) => void };
-    let tries = 0;
+    const w = window as unknown as { fbq?: (...args: unknown[]) => void; snaptr?: (...args: unknown[]) => void };
+    let tries = 0, fbDone = false, snapDone = false;
     const t = setInterval(() => {
-      if (typeof w.fbq === 'function') { w.fbq('track', 'ViewContent', pixelData()); clearInterval(t); }
-      else if (++tries > 20) clearInterval(t);
+      if (!fbDone && typeof w.fbq === 'function') { w.fbq('track', 'ViewContent', pixelData()); fbDone = true; }
+      if (!snapDone && typeof w.snaptr === 'function') { w.snaptr('track', 'VIEW_CONTENT', snapData(1)); snapDone = true; }
+      if ((fbDone && snapDone) || ++tries > 20) clearInterval(t);
     }, 500);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -53,8 +62,9 @@ export default function ProductPageClient({ product, locale }: { product: Produc
 
   const handleAddToCart = () => {
     addToCart(product, currentVariant, quantity);
-    const w = window as unknown as { fbq?: (...args: unknown[]) => void };
+    const w = window as unknown as { fbq?: (...args: unknown[]) => void; snaptr?: (...args: unknown[]) => void };
     if (typeof w.fbq === 'function') w.fbq('track', 'AddToCart', { ...pixelData(), value: (Number(displaySalePrice || displayPrice) || 0) * quantity });
+    if (typeof w.snaptr === 'function') w.snaptr('track', 'ADD_CART', snapData(quantity));
   };
 
   return (
