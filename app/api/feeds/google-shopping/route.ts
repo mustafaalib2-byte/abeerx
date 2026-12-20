@@ -43,6 +43,10 @@ export async function GET() {
     // stock on the shelf. One feed item per in-stock size/tester so every price is correct.
     type FeedItem = { id: string; groupId: string; title: string; price: number; salePrice?: number; variantIndex: number; product: any };
     const items: FeedItem[] = [];
+    // item_group_id only links sizes of one perfume. Some old SKUs are names ("YSL CINEMA"), and Snapchat
+    // rejects spaces or symbols there, so keep letters, digits, dot, dash and underscore only.
+    // g:id stays the real SKU because the Meta and Snap pixels send that as content_ids / item_ids.
+    const groupIdOf = (sku: unknown) => String(sku).trim().replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 100) || String(sku);
     for (const product of products as any[]) {
       if (!product.sku || !product.name || !getImageLink(product)) continue;
       // Uses another house's designer perfume name (lib/merchantSafety.ts): never in Shopping ads.
@@ -55,7 +59,7 @@ export async function GET() {
           const label = [v.size, v.isTester ? 'Tester' : ''].filter(Boolean).join(' ');
           items.push({
             id: String(v.sku || v.key || `${product.sku}-${i}`),
-            groupId: String(product.sku),
+            groupId: groupIdOf(product.sku),
             title: label ? `${product.name} - ${label}` : product.name,
             price,
             salePrice: Number(v.salePrice) > 0 && Number(v.salePrice) < price ? Number(v.salePrice) : undefined,
@@ -64,7 +68,7 @@ export async function GET() {
           });
         });
       } else if (Number(product.price) > 0 && Number(product.totalStock) > 0) {
-        items.push({ id: String(product.sku), groupId: String(product.sku), title: product.name, price: Number(product.price),
+        items.push({ id: String(product.sku), groupId: groupIdOf(product.sku), title: product.name, price: Number(product.price),
           salePrice: Number(product.salePrice) > 0 && Number(product.salePrice) < Number(product.price) ? Number(product.salePrice) : undefined,
           variantIndex: 0, product });
       }
