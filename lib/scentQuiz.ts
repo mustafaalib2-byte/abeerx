@@ -36,6 +36,8 @@ export type Personality = {
   tagline: L;
   description: L;
   smellsLike: L;
+  /** The push to buy, above the matches: their status deserves the right perfume. */
+  signature: L;
   traits: { en: string[]; ar: string[] };
   gradient: [string, string];
   /** Artwork (public/images/quiz), shown behind the result and on the share card. */
@@ -49,9 +51,10 @@ export const PERSONALITIES: Record<Family, Personality> = {
     name: { en: "The Royal Oud", ar: "العود الملكي" },
     tagline: { en: "Bold. Magnetic. Unforgettable.", ar: "جريء. جذّاب. لا يُنسى." },
     description: {
-      en: "You don't enter a room, you arrive. People remember you long after you've left, and you like it that way. Your scent should be as confident as you are: deep, warm and impossible to ignore.",
-      ar: "أنت لا تدخل المكان، بل تصل إليه. يتذكرك الناس بعد رحيلك بوقت طويل، وهذا ما تحبه. عطرك يجب أن يكون واثقاً مثلك: عميق ودافئ ولا يمكن تجاهله.",
+      en: "You were born to be noticed. People feel your presence before you speak, and they remember you long after you leave. Few people have this kind of aura, and you know it. Your scent has to match your status: rich, deep and impossible to ignore. Anything ordinary would be beneath you.",
+      ar: "لقد خُلقت لتُلاحَظ. يشعر الناس بحضورك قبل أن تتكلم، ويتذكرونك بعد رحيلك بوقت طويل. قلة من الناس يملكون هذه الهيبة، وأنت تعرف ذلك. عطرك يجب أن يليق بمكانتك: فاخر وعميق ولا يمكن تجاهله. أي شيء عادي لا يليق بك.",
     },
+    signature: { en: "A Royal Oud never wears an ordinary scent.", ar: "العود الملكي لا يضع عطراً عادياً." },
     smellsLike: {
       en: "Like warm sand after sunset, smoky wood and a trail of amber.",
       ar: "مثل رمال دافئة بعد الغروب، وخشب مدخّن، وأثر من العنبر.",
@@ -66,9 +69,10 @@ export const PERSONALITIES: Record<Family, Personality> = {
     name: { en: "The Free Spirit", ar: "الروح الحرّة" },
     tagline: { en: "Bright. Easy. Always on the move.", ar: "مشرق. بسيط. دائماً في حركة." },
     description: {
-      en: "You're the breath of fresh air in every group. Spontaneous, optimistic and never boring, you light up a morning and make plans out of nothing. Your scent should feel like you: clean, lively and full of energy.",
-      ar: "أنت نسمة الهواء المنعشة في كل مجموعة. عفوي ومتفائل ولا تعرف الملل، تضيء الصباح وتصنع الخطط من لا شيء. عطرك يجب أن يشبهك: نظيف ونابض بالحياة.",
+      en: "You're the one everyone wants to be around. Effortlessly attractive and full of life, you make people feel lucky just to be near you. They copy your style, but they can never copy your energy. Your scent should turn heads the moment you walk past: clean, bright and confident.",
+      ar: "أنت الشخص الذي يريد الجميع أن يكون بقربه. جذاب بلا مجهود ومليء بالحياة، تجعل من حولك يشعرون بأنهم محظوظون. يقلدون أسلوبك لكنهم لا يستطيعون تقليد طاقتك. عطرك يجب أن يلفت الأنظار لحظة مرورك: نظيف ومشرق وواثق.",
     },
+    signature: { en: "A Free Spirit deserves a scent as unforgettable as their energy.", ar: "الروح الحرة تستحق عطراً لا يُنسى مثل طاقتها." },
     smellsLike: {
       en: "Like a sea breeze in Khiran, cut lemons and cool mint.",
       ar: "مثل نسمة البحر في الخيران، وليمون طازج، ونعناع بارد.",
@@ -83,9 +87,10 @@ export const PERSONALITIES: Record<Family, Personality> = {
     name: { en: "The Romantic", ar: "الرومانسي" },
     tagline: { en: "Graceful. Dreamy. Quietly stunning.", ar: "راقٍ. حالم. ساحر بهدوء." },
     description: {
-      en: "You notice the little things: the light, the music, the way someone smiles. Elegant without trying, you make people feel special. Your scent should be soft but memorable, like a compliment that stays with them all day.",
-      ar: "تلاحظ التفاصيل الصغيرة: الضوء، الموسيقى، وابتسامة من حولك. أنيق بلا تكلّف، وتجعل الناس يشعرون بأنهم مميزون. عطرك يجب أن يكون ناعماً لكن لا يُنسى، مثل مجاملة تبقى معهم طوال اليوم.",
+      en: "You have a rare kind of elegance that can't be bought or taught. People admire you quietly, and many secretly wish they had your grace. You make every moment feel special. Your scent should be as refined as you are: the kind of beauty people never forget.",
+      ar: "تملك أناقة نادرة لا تُشترى ولا تُتعلَّم. يُعجب بك الناس بصمت، وكثيرون يتمنون سراً لو كان لديهم رقيّك. تجعل كل لحظة مميزة. عطرك يجب أن يكون راقياً مثلك: جمال لا يُنسى.",
     },
+    signature: { en: "The Romantic deserves nothing less than unforgettable.", ar: "الرومانسي لا يستحق أقل من عطر لا يُنسى." },
     smellsLike: {
       en: "Like fresh roses at a candlelit dinner and a hint of soft musk.",
       ar: "مثل ورود طازجة في عشاء على ضوء الشموع، ولمسة مسك ناعم.",
@@ -100,9 +105,10 @@ export const PERSONALITIES: Record<Family, Personality> = {
     name: { en: "The Charmer", ar: "الساحر" },
     tagline: { en: "Playful. Warm. Hard to resist.", ar: "مرح. دافئ. لا يُقاوَم." },
     description: {
-      en: "You're the one everyone wants at the party. Fun, warm and a little bit addictive, people are drawn to you without knowing why. Your scent should be the same: cosy, sweet and the reason they lean in closer.",
-      ar: "أنت الشخص الذي يريده الجميع في السهرة. مرح ودافئ وفيك شيء يجذب الناس دون أن يعرفوا السبب. عطرك يجب أن يكون مثلك: دافئ وحلو ويجعلهم يقتربون أكثر.",
+      en: "You have the kind of magnetic charm that pulls everyone in. People want your attention, and when you leave the room they feel the difference. It isn't luck, it's you. Your scent should be just as irresistible: warm, addictive and the reason they lean in closer.",
+      ar: "تملك سحراً مغناطيسياً يجذب الجميع. الناس يريدون اهتمامك، وعندما تغادر يشعرون بالفرق. هذا ليس حظاً، هذا أنت. عطرك يجب أن يكون مثلك لا يُقاوَم: دافئ وآسر ويجعلهم يقتربون أكثر.",
     },
+    signature: { en: "Charm like yours deserves a scent people can't resist.", ar: "سحر مثل سحرك يستحق عطراً لا يُقاوَم." },
     smellsLike: {
       en: "Like warm vanilla, caramel and a little spice on a winter night.",
       ar: "مثل الفانيليا الدافئة والكراميل ولمسة بهارات في ليلة شتاء.",
@@ -117,9 +123,10 @@ export const PERSONALITIES: Record<Family, Personality> = {
     name: { en: "The Quiet Leader", ar: "القائد الهادئ" },
     tagline: { en: "Calm. Grounded. Effortlessly classy.", ar: "هادئ. ثابت. أنيق بلا مجهود." },
     description: {
-      en: "You don't need to be loud to be noticed. Calm, reliable and wise beyond your years, people come to you for advice and trust you instantly. Your scent should be smooth and refined, the kind that makes people say \"you smell really good\" up close.",
-      ar: "لا تحتاج إلى الصوت العالي ليلاحظك الناس. هادئ وموثوق وحكيم، يلجأ إليك الناس للنصيحة ويثقون بك فوراً. عطرك يجب أن يكون ناعماً وراقياً، من النوع الذي يجعلهم يقولون \"ريحتك حلوة\" عن قرب.",
+      en: "You are the definition of class. Calm, confident and respected, you never need to raise your voice to be the most important person in the room. People trust you instantly and look up to you. Your scent should whisper power: smooth, refined and expensive.",
+      ar: "أنت تعريف الرقي. هادئ وواثق ومحترم، لا تحتاج أن ترفع صوتك لتكون أهم شخص في المكان. الناس يثقون بك فوراً وينظرون إليك بإعجاب. عطرك يجب أن يهمس بالقوة: ناعم وراقٍ وفاخر.",
     },
+    signature: { en: "True class is noticed up close. Choose the scent that proves it.", ar: "الرقي الحقيقي يُلاحَظ عن قرب. اختر العطر الذي يثبت ذلك." },
     smellsLike: {
       en: "Like cedar wood, clean musk and a quiet cup of coffee.",
       ar: "مثل خشب الأرز، والمسك النظيف، وفنجان قهوة هادئ.",
@@ -211,7 +218,7 @@ export const QUESTIONS: Question[] = [
   {
     q: { en: "Your perfect evening?", ar: "سهرتك المثالية؟" },
     qGift: { en: "Their perfect evening?", ar: "سهرته المثالية؟" },
-    reaction: { en: "Ooh, nice choice 👀", ar: "اختيار جميل 👀" },
+    reaction: { en: "Ooh, a person of taste 👀", ar: "واضح إنك صاحب ذوق 👀" },
     answers: [
       { emoji: "🔥", label: { en: "Desert bonfire under the stars", ar: "نار في البر تحت النجوم" }, points: { oud: 3, woody: 1 }, bg: "from-amber-900 to-orange-700" },
       { emoji: "🌃", label: { en: "Rooftop lounge, city lights", ar: "سطح مطل على أضواء المدينة" }, points: { sweet: 2, oud: 1 }, bg: "from-indigo-900 to-purple-700" },
@@ -222,7 +229,7 @@ export const QUESTIONS: Question[] = [
   {
     q: { en: "Pick a colour, don't think too much", ar: "اختر لوناً، بدون تفكير" },
     qGift: { en: "Which colour feels most like them?", ar: "أي لون يشبهه أكثر؟" },
-    reaction: { en: "Interesting… that says a lot 🤔", ar: "مثير… هذا يقول الكثير 🤔" },
+    reaction: { en: "Only confident people pick that 😏", ar: "هذا اختيار الواثقين فقط 😏" },
     answers: [
       { emoji: "🖤", label: { en: "Black & gold", ar: "أسود وذهبي" }, points: { oud: 3 }, bg: "from-neutral-900 to-yellow-700" },
       { emoji: "💙", label: { en: "Ocean blue", ar: "أزرق البحر" }, points: { fresh: 3 }, bg: "from-blue-700 to-sky-400" },
@@ -234,7 +241,7 @@ export const QUESTIONS: Question[] = [
   {
     q: { en: "Your friends call you…", ar: "أصدقاؤك يسمونك…" },
     qGift: { en: "Their friends call them…", ar: "أصدقاؤه يسمونه…" },
-    reaction: { en: "Ha, we had a feeling 😄", ar: "توقعنا ذلك 😄" },
+    reaction: { en: "We could tell. You stand out ✨", ar: "واضح إنك مختلف عن الباقين ✨" },
     answers: [
       { emoji: "🦁", label: { en: "The leader", ar: "القائد" }, points: { oud: 2, woody: 1 }, bg: "from-yellow-800 to-amber-600" },
       { emoji: "🎉", label: { en: "The life of the party", ar: "روح السهرة" }, points: { sweet: 2, fresh: 1 }, bg: "from-fuchsia-700 to-orange-500" },
@@ -246,7 +253,7 @@ export const QUESTIONS: Question[] = [
   {
     q: { en: "When do you feel most like yourself?", ar: "متى تكون على طبيعتك أكثر؟" },
     qGift: { en: "When are they most themselves?", ar: "متى يكون على طبيعته أكثر؟" },
-    reaction: { en: "Halfway there! Your scent is taking shape 🧪", ar: "وصلنا للنصف! عطرك بدأ يتشكل 🧪" },
+    reaction: { en: "Halfway… your rare side is showing 🧪", ar: "وصلنا للنصف… جانبك النادر بدأ يظهر 🧪" },
     answers: [
       { emoji: "🌅", label: { en: "Sunrise", ar: "وقت الشروق" }, points: { fresh: 2, floral: 1 }, bg: "from-orange-400 to-yellow-300" },
       { emoji: "🌇", label: { en: "Golden hour", ar: "وقت الغروب" }, points: { woody: 2, floral: 1 }, bg: "from-orange-700 to-rose-500" },
@@ -256,7 +263,7 @@ export const QUESTIONS: Question[] = [
   {
     q: { en: "Pick a treat", ar: "اختر ضيافتك" },
     qGift: { en: "Their favourite treat?", ar: "ضيافته المفضلة؟" },
-    reaction: { en: "Now we're getting somewhere 😋", ar: "الآن بدأت الصورة تتضح 😋" },
+    reaction: { en: "A classy choice 😋", ar: "اختيار راقٍ 😋" },
     answers: [
       { emoji: "☕", label: { en: "Arabic coffee & dates", ar: "قهوة عربية وتمر" }, points: { oud: 2, woody: 1 }, bg: "from-yellow-900 to-amber-700" },
       { emoji: "🍋", label: { en: "Lemon mint", ar: "ليمون بالنعناع" }, points: { fresh: 3 }, bg: "from-lime-600 to-yellow-400" },
@@ -267,7 +274,7 @@ export const QUESTIONS: Question[] = [
   {
     q: { en: "Your dream escape?", ar: "رحلة أحلامك؟" },
     qGift: { en: "Their dream escape?", ar: "رحلة أحلامه؟" },
-    reaction: { en: "Almost there… ✈️", ar: "اقتربنا… ✈️" },
+    reaction: { en: "Big dreams suit you ✈️", ar: "الأحلام الكبيرة تليق بك ✈️" },
     answers: [
       { emoji: "🗼", label: { en: "Paris", ar: "باريس" }, points: { floral: 2, sweet: 1 }, bg: "from-rose-700 to-violet-500" },
       { emoji: "🏝️", label: { en: "Maldives", ar: "المالديف" }, points: { fresh: 3 }, bg: "from-teal-600 to-cyan-300" },

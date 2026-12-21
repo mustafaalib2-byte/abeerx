@@ -315,8 +315,9 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
       {/* Matches */}
       <section className="container mx-auto px-4 py-12 max-w-5xl">
         <h2 className="text-2xl md:text-3xl font-serif text-center mb-2">
-          {gift ? (ar ? "العطور التي تناسبه" : "Perfumes that match them") : (ar ? "العطور التي خُلقت لك" : "Perfumes made for you")}
+          {gift ? (ar ? "العطور التي تليق به" : "Perfumes worthy of them") : (ar ? "عطور تليق بك" : "Perfumes worthy of you")}
         </h2>
+        {!gift && <p className="text-center font-serif italic text-lg text-amber-700 mb-2">{t(persona.signature)}</p>}
         <p className="text-center text-sm text-muted-foreground mb-8">
           {ar ? "اخترناها من المتوفر لدينا الآن، حسب ملاحظات كل عطر وإجاباتك." : "Picked from what's in stock today, by each perfume's notes and your answers."}
         </p>
@@ -335,7 +336,7 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
               >
                 {i === 0 && (
                   <span className="absolute -top-3 left-1/2 -translate-x-1/2 z-10 whitespace-nowrap bg-amber-500 text-black text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full">
-                    {ar ? "⭐ أفضل تطابق لك" : "⭐ Your #1 match"}
+                    {ar ? "⭐ خُلق لك" : "⭐ Made for you"}
                   </span>
                 )}
                 <div className="relative aspect-square bg-secondary sm:mb-3 overflow-hidden row-span-5 self-start">
@@ -348,7 +349,7 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
                   {p.sales >= 300 && <span className="rounded-full bg-secondary px-2 py-0.5">{ar ? "🔥 من الأكثر مبيعاً" : "🔥 Best seller"}</span>}
                   {p.lowStock > 0 && <span className="rounded-full bg-red-100 text-red-700 px-2 py-0.5">{ar ? `بقي ${p.lowStock} فقط` : `Only ${p.lowStock} left`}</span>}
                 </div>
-                <span className="mt-3 text-center text-sm font-bold bg-foreground text-background py-2 col-start-2">{ar ? "اكتشفه" : "Discover it"}</span>
+                <span className="mt-3 text-center text-sm font-bold bg-foreground text-background py-2 col-start-2">{ar ? "احصل عليه" : "Make it yours"}</span>
               </Link>
             ))}
           </div>
