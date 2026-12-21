@@ -130,6 +130,75 @@ export const PERSONALITIES: Record<Family, Personality> = {
   },
 };
 
+// --- Blends: the main family plus the second one ------------------------------------------
+// 5 main personalities x 4 "sides" = 20 personalities. The picture, colours and main story
+// come from the main family; the name, the "side" line and one extra trait from the blend.
+
+type Blend = { name: L; side: L; trait: L };
+
+export const BLENDS: Record<Family, Partial<Record<Family, Blend>>> = {
+  oud: {
+    sweet: { name: { en: "The Night Sultan", ar: "سلطان الليل" }, side: { en: "Royal oud with a sweet, seductive side: powerful, but impossible not to like.", ar: "عود ملكي بجانب حلو وجذاب: قوي، لكن لا يمكن إلا أن تحبه." }, trait: { en: "Seductive", ar: "آسر" } },
+    fresh: { name: { en: "The Desert Wind", ar: "ريح الصحراء" }, side: { en: "Royal oud with a fresh side: bold presence, light on your feet.", ar: "عود ملكي بجانب منعش: حضور قوي وروح خفيفة." }, trait: { en: "Free", ar: "حر" } },
+    floral: { name: { en: "The Golden Rose", ar: "الوردة الذهبية" }, side: { en: "Royal oud with a romantic side: strong outside, soft heart inside.", ar: "عود ملكي بجانب رومانسي: قوي من الخارج وقلب ناعم من الداخل." }, trait: { en: "Passionate", ar: "شغوف" } },
+    woody: { name: { en: "The Majlis King", ar: "ملك المجلس" }, side: { en: "Royal oud with a calm, wise side: the one everyone listens to.", ar: "عود ملكي بجانب هادئ وحكيم: الشخص الذي يستمع إليه الجميع." }, trait: { en: "Wise", ar: "حكيم" } },
+  },
+  fresh: {
+    oud: { name: { en: "The Bold Explorer", ar: "المستكشف الجريء" }, side: { en: "Free spirit with a bold oud side: easy-going by day, unforgettable by night.", ar: "روح حرة بجانب عود جريء: بسيط في النهار ولا يُنسى في الليل." }, trait: { en: "Daring", ar: "جريء" } },
+    sweet: { name: { en: "The Sunshine", ar: "شمس الصباح" }, side: { en: "Free spirit with a sweet side: you make every day a little brighter.", ar: "روح حرة بجانب حلو: تجعل كل يوم أجمل قليلاً." }, trait: { en: "Cheerful", ar: "مبهج" } },
+    floral: { name: { en: "The Spring Breeze", ar: "نسمة الربيع" }, side: { en: "Free spirit with a romantic side: light, fresh and quietly charming.", ar: "روح حرة بجانب رومانسي: خفيف ومنعش وساحر بهدوء." }, trait: { en: "Gentle", ar: "لطيف" } },
+    woody: { name: { en: "The Mountain Air", ar: "هواء الجبل" }, side: { en: "Free spirit with a grounded side: adventurous, but always steady.", ar: "روح حرة بجانب ثابت: مغامر لكن متزن دائماً." }, trait: { en: "Steady", ar: "متزن" } },
+  },
+  floral: {
+    oud: { name: { en: "The Velvet Queen", ar: "ملكة المخمل" }, side: { en: "Romantic with a royal oud side: graceful, but you own the room.", ar: "رومانسي بجانب عود ملكي: راقٍ لكنك تملك المكان." }, trait: { en: "Regal", ar: "ملكي" } },
+    fresh: { name: { en: "The Garden Dreamer", ar: "حالم الحديقة" }, side: { en: "Romantic with a fresh side: like flowers after the rain.", ar: "رومانسي بجانب منعش: مثل الورود بعد المطر." }, trait: { en: "Pure", ar: "نقي" } },
+    sweet: { name: { en: "The Sweetheart", ar: "الحبيب" }, side: { en: "Romantic with a sweet side: warm, loving and loved by everyone.", ar: "رومانسي بجانب حلو: دافئ ومحب ومحبوب من الجميع." }, trait: { en: "Loving", ar: "محب" } },
+    woody: { name: { en: "The Poet", ar: "الشاعر" }, side: { en: "Romantic with a calm side: deep feelings, said softly.", ar: "رومانسي بجانب هادئ: مشاعر عميقة تُقال بهدوء." }, trait: { en: "Thoughtful", ar: "عميق" } },
+  },
+  sweet: {
+    oud: { name: { en: "The Midnight Charmer", ar: "ساحر منتصف الليل" }, side: { en: "Charmer with a bold oud side: sweet at first, then unforgettable.", ar: "ساحر بجانب عود جريء: حلو في البداية ثم لا يُنسى." }, trait: { en: "Intense", ar: "قوي الحضور" } },
+    fresh: { name: { en: "The Party Starter", ar: "مُشعل السهرة" }, side: { en: "Charmer with a fresh side: energy that pulls everyone in.", ar: "ساحر بجانب منعش: طاقة تجذب الجميع." }, trait: { en: "Energetic", ar: "نشيط" } },
+    floral: { name: { en: "The Candy Rose", ar: "وردة السكر" }, side: { en: "Charmer with a romantic side: playful, pretty and very hard to forget.", ar: "ساحر بجانب رومانسي: مرح وجميل ومن الصعب نسيانه." }, trait: { en: "Playful", ar: "مرح" } },
+    woody: { name: { en: "The Cozy Soul", ar: "الروح الدافئة" }, side: { en: "Charmer with a calm side: like a warm hug on a winter night.", ar: "ساحر بجانب هادئ: مثل حضن دافئ في ليلة شتاء." }, trait: { en: "Comforting", ar: "مريح" } },
+  },
+  woody: {
+    oud: { name: { en: "The Silent Power", ar: "القوة الصامتة" }, side: { en: "Quiet leader with a royal oud side: few words, huge presence.", ar: "قائد هادئ بجانب عود ملكي: كلمات قليلة وحضور كبير." }, trait: { en: "Powerful", ar: "قوي" } },
+    fresh: { name: { en: "The Gentleman", ar: "النبيل" }, side: { en: "Quiet leader with a fresh side: clean, sharp and always put together.", ar: "قائد هادئ بجانب منعش: نظيف وأنيق ومرتب دائماً." }, trait: { en: "Sharp", ar: "أنيق" } },
+    floral: { name: { en: "The Old Soul", ar: "الروح العتيقة" }, side: { en: "Quiet leader with a romantic side: calm, kind and quietly elegant.", ar: "قائد هادئ بجانب رومانسي: هادئ وطيب وأنيق بصمت." }, trait: { en: "Kind", ar: "طيب" } },
+    sweet: { name: { en: "The Warm Heart", ar: "القلب الدافئ" }, side: { en: "Quiet leader with a sweet side: strong, but everyone feels at home with you.", ar: "قائد هادئ بجانب حلو: قوي لكن الجميع يشعر معك بالراحة." }, trait: { en: "Warm", ar: "دافئ" } },
+  },
+};
+
+/** A personality as shown to the person: the main family, named by its blend when there is one. */
+export type ResultPersona = Personality & { key: string; base: Family; side?: L };
+
+/** The second family counts when it got at least a quarter of the main family's points. */
+export function personaFor(v: ScentVector): ResultPersona {
+  const base = topFamily(v);
+  const second = FAMILIES.filter((f) => f !== base).reduce((b, f) => (v[f] > v[b] ? f : b), FAMILIES.find((f) => f !== base)!);
+  const blend = v[second] > 0 && v[second] * 4 >= v[base] ? BLENDS[base][second] : undefined;
+  const p = PERSONALITIES[base];
+  if (!blend) return { ...p, key: base, base };
+  return {
+    ...p,
+    key: `${base}-${second}`,
+    base,
+    name: blend.name,
+    side: blend.side,
+    traits: { en: [...p.traits.en.slice(0, 2), blend.trait.en], ar: [...p.traits.ar.slice(0, 2), blend.trait.ar] },
+  };
+}
+
+/** The personality behind a shared link (?from=oud or ?from=oud-sweet). */
+export function personaFromKey(key: string): ResultPersona | null {
+  const [a, b] = key.split("-") as [Family, Family | undefined];
+  if (!FAMILIES.includes(a)) return null;
+  const v = emptyVector();
+  v[a] = 4;
+  if (b && FAMILIES.includes(b) && b !== a) v[b] = 2;
+  return personaFor(v);
+}
+
 export type Answer = { emoji: string; label: L; points: Partial<ScentVector>; bg: string };
 export type Question = { q: L; qGift: L; answers: Answer[]; reaction: L };
 

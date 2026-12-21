@@ -6,8 +6,8 @@ import Image from "next/image";
 import { ref, get, runTransaction } from "firebase/database";
 import { db } from "@/lib/firebaseApp";
 import {
-  addPoints, Audience, bestMatches, emptyVector, Family, FAMILIES, FAMILY_COLOR, FAMILY_LABEL, familyShares, forMen, isGift,
-  MIN_RESULTS_FOR_STATS, PERSONALITIES, QUIZ_START_IMAGE, QUESTIONS, QUIZ_COUPON, QUIZ_HOOK, QuizPerfume, saveProfile, ScentVector, topFamily,
+  addPoints, Audience, bestMatches, emptyVector, FAMILY_COLOR, FAMILY_LABEL, familyShares, forMen, isGift,
+  MIN_RESULTS_FOR_STATS, PERSONALITIES, personaFor, personaFromKey, QUIZ_START_IMAGE, QUESTIONS, QUIZ_COUPON, QUIZ_HOOK, QuizPerfume, saveProfile, ScentVector, topFamily,
 } from "@/lib/scentQuiz";
 import { RETURNS, whatsappLink } from "@/lib/business";
 import { trackEvent } from "@/lib/analytics";
@@ -31,7 +31,7 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
   const [audience, setAudience] = useState<Audience>("men");
   const [step, setStep] = useState(0);
   const [history, setHistory] = useState<ScentVector[]>([]); // score after each answer, for "Back"
-  const [friendType, setFriendType] = useState<Family | null>(null);
+  const [friend, setFriend] = useState<ReturnType<typeof personaFromKey>>(null);
   const [stats, setStats] = useState<{ total: number; mine: number } | null>(null);
   const [coupon, setCoupon] = useState<Coupon | null>(null);
   const [copied, setCopied] = useState(false);
@@ -40,14 +40,14 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
 
   const score = history[history.length - 1] || emptyVector();
   const type = topFamily(score);
-  const persona = PERSONALITIES[type];
+  const persona = personaFor(score);
   const gift = isGift(audience);
 
   // Someone opened a friend's shared link (/quiz?from=oud): greet them with the friend's result.
   useEffect(() => {
     const from = new URLSearchParams(window.location.search).get("from");
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read once after the page loads in the browser
-    if (from && (FAMILIES as readonly string[]).includes(from)) setFriendType(from as Family);
+    if (from) setFriend(personaFromKey(from));
   }, []);
 
   // The reveal moment: a short "reading your answers" screen, then the result.
@@ -62,7 +62,7 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
   useEffect(() => {
     if (stage !== "result") return;
     saveProfile({ type, v: score, audience, at: Date.now() });
-    trackEvent("quiz_complete", { personality: type, audience });
+    trackEvent("quiz_complete", { personality: persona.key, audience });
     let cancelled = false;
     (async () => {
       try {
@@ -118,7 +118,7 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
     setStep(step - 1);
   };
 
-  const shareUrl = `https://abeerx.com/${locale}/quiz?from=${type}`;
+  const shareUrl = `https://abeerx.com/${locale}/quiz?from=${persona.key}`;
   const shareText = gift
     ? (ar ? `اكتشفت الشخصية العطرية لشخص عزيز: ${persona.name.ar} ${persona.emoji}` : `I found a scent personality for someone special: ${persona.name.en} ${persona.emoji}`)
     : (ar ? `شخصيتي العطرية الخفية هي ${persona.name.ar} ${persona.emoji} وأنت؟` : `My hidden scent personality is ${persona.name.en} ${persona.emoji} What's yours?`);
@@ -162,11 +162,11 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
         <Image src={QUIZ_START_IMAGE} alt="" fill priority sizes="100vw" className="object-cover" />
         <div className="absolute inset-0 bg-gradient-to-b from-black/75 via-black/45 to-black/85" />
         <div className="relative flex flex-col items-center">
-        {friendType && (
-          <div className="mb-8 max-w-md w-full text-center bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-sm">
+        {friend && (
+          <div className="mb-8 max-w-md w-full text-center bg-black/50 border border-white/20 rounded-2xl px-4 py-3 text-sm">
             {ar
-              ? <>صديقك حصل على <b>{PERSONALITIES[friendType].name.ar} {PERSONALITIES[friendType].emoji}</b>. وأنت؟</>
-              : <>Your friend got <b>{PERSONALITIES[friendType].name.en} {PERSONALITIES[friendType].emoji}</b>. What are you?</>}
+              ? <>صديقك حصل على <b>{friend.name.ar} {friend.emoji}</b>. وأنت؟</>
+              : <>Your friend got <b>{friend.name.en} {friend.emoji}</b>. What are you?</>}
           </div>
         )}
         <div className="text-6xl mb-6 animate-bounce">🔮</div>
@@ -269,6 +269,7 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
           <div className="text-7xl my-4">{persona.emoji}</div>
           <h1 className="text-4xl md:text-5xl font-serif">{t(persona.name)}</h1>
           <p className="mt-3 text-amber-200 font-medium">{t(persona.tagline)}</p>
+          {persona.side && <p className="mt-2 text-sm text-white/90">{t(persona.side)}</p>}
           <div className="mt-4 flex flex-wrap justify-center gap-2">
             {(ar ? persona.traits.ar : persona.traits.en).map((tr) => (
               <span key={tr} className="text-xs rounded-full bg-white/15 border border-white/25 px-3 py-1">{tr}</span>
@@ -293,8 +294,8 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
           {pctOfPeople !== null && (
             <p className="mt-4 text-sm text-white/80">
               {ar
-                ? `${pctOfPeople <= 20 ? "نادرة! " : ""}${pctOfPeople}% من ${stats!.total.toLocaleString("ar")} شخص أجروا الاختبار حصلوا على هذه الشخصية`
-                : `${pctOfPeople <= 20 ? "Rare! Only " : ""}${pctOfPeople}% of the ${stats!.total.toLocaleString("en")} people who took this quiz got this personality`}
+                ? `${pctOfPeople <= 20 ? "نادرة! " : ""}${pctOfPeople}% من ${stats!.total.toLocaleString("ar")} شخص أجروا الاختبار ينتمون إلى عائلة ${PERSONALITIES[type].name.ar}`
+                : `${pctOfPeople <= 20 ? "Rare! Only " : ""}${pctOfPeople}% of the ${stats!.total.toLocaleString("en")} people who took this quiz are ${PERSONALITIES[type].name.en} types`}
             </p>
           )}
 

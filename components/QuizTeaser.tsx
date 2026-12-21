@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { bestMatches, forMen, isGift, PERSONALITIES, QUIZ_HOOK, QuizPerfume, readProfile, SavedProfile } from "@/lib/scentQuiz";
+import { bestMatches, forMen, isGift, personaFor, QUIZ_HOOK, QuizPerfume, readProfile, SavedProfile } from "@/lib/scentQuiz";
 
 export default function QuizTeaser({ locale, candidates }: { locale: string; candidates: QuizPerfume[] }) {
   const ar = locale === "ar";
@@ -18,7 +18,7 @@ export default function QuizTeaser({ locale, candidates }: { locale: string; can
   const picks = mine ? bestMatches(candidates, mine.v, forMen(mine.audience), 6, 2) : [];
 
   if (mine && picks.length > 0) {
-    const persona = PERSONALITIES[mine.type];
+    const persona = personaFor(mine.v);
     return (
       <section className="relative py-12 px-4 text-white overflow-hidden" style={{ background: `linear-gradient(160deg, ${persona.gradient[0]}, ${persona.gradient[1]})` }}>
         {persona.image && (

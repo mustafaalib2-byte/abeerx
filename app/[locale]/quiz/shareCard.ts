@@ -1,6 +1,6 @@
 // The quiz result as a 1080x1920 story image (Instagram / Snapchat / WhatsApp status).
 // Drawn in the browser, no photos (so nothing can block the canvas) and never a price.
-import { Family, FAMILY_COLOR, FAMILY_LABEL, Personality } from "@/lib/scentQuiz";
+import { Family, FAMILY_COLOR, FAMILY_LABEL, ResultPersona } from "@/lib/scentQuiz";
 
 const W = 1080;
 const H = 1920;
@@ -32,7 +32,7 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
 }
 
 export async function drawShareCard(
-  persona: Personality,
+  persona: ResultPersona,
   shares: { family: Family; pct: number }[],
   ar: boolean,
 ): Promise<Blob | null> {
@@ -103,7 +103,13 @@ export async function drawShareCard(
   }
 
   ctx.fillStyle = "#ffffff";
-  ctx.font = `bold 104px ${serif}`;
+  // Long names ("The Midnight Charmer") shrink to fit inside the frame.
+  let size = 104;
+  ctx.font = `bold ${size}px ${serif}`;
+  while (size > 60 && ctx.measureText(t(persona.name)).width > W - 200) {
+    size -= 4;
+    ctx.font = `bold ${size}px ${serif}`;
+  }
   ctx.fillText(t(persona.name), W / 2, 820 + top);
 
   ctx.fillStyle = "#f5d58a";

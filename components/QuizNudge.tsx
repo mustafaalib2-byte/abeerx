@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { Product } from "@/types/product";
-import { isGift, PERSONALITIES, productVector, QUIZ_HOOK, readProfile, SavedProfile, similarity } from "@/lib/scentQuiz";
+import { isGift, personaFor, productVector, QUIZ_HOOK, readProfile, SavedProfile, similarity } from "@/lib/scentQuiz";
 
 export default function QuizNudge({ product, locale }: { product: Product; locale: string }) {
   const ar = locale === "ar";
@@ -17,7 +17,7 @@ export default function QuizNudge({ product, locale }: { product: Product; local
   const fit = profile && !isGift(profile.audience) ? similarity(profile.v, v) : 0;
 
   if (profile && fit >= 0.75) {
-    const persona = PERSONALITIES[profile.type];
+    const persona = personaFor(profile.v);
     return (
       <div className="mb-6 flex items-center gap-3 border border-amber-400 bg-amber-50 text-amber-950 px-4 py-3 text-sm">
         <span className="text-2xl">{persona.emoji}</span>
