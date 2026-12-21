@@ -397,7 +397,7 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
                     {ar ? "خُلق لك" : "Made for you"}
                   </span>
                 )}
-                <div className="relative aspect-square bg-secondary sm:mb-3 overflow-hidden row-span-5 self-start">
+                <div className="relative aspect-square bg-secondary sm:mb-3 overflow-hidden row-span-5 self-start sm:self-stretch">
                   <Image src={p.image} alt={p.name} fill sizes="(max-width: 640px) 100vw, 33vw" className="object-cover" />
                 </div>
                 <span className="text-xs text-muted-foreground uppercase tracking-widest">{p.brand}</span>

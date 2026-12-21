@@ -26,6 +26,9 @@ export default async function ProductPage({ params }: { params: Promise<{ locale
   const { locale, slug } = await params;
   const isArabic = locale === 'ar';
   const products = await ProductService.getAllProducts();
+  // An empty list means the catalog didn't load (e.g. right after a deploy). Throw instead of
+  // answering 404: a 404 would be cached for 10 minutes, an error keeps the last good page.
+  if (products.length === 0) throw new Error("Product catalog unavailable");
   const product = products.find(p => p.slug === slug);
 
   if (!product) {
