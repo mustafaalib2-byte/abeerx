@@ -26,7 +26,7 @@ export function FloatingButtons({ locale }: { locale: string }) {
         >
           <span className="flex flex-col leading-tight text-start" dir={ar ? "rtl" : "ltr"}>
             <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">{ar ? "جديد" : "New"}</span>
-            <span className="text-xs font-semibold text-white">{ar ? "أي عطر يناسبني؟" : "Which perfume is for me?"}</span>
+            <span className="text-xs font-semibold text-white">{ar ? "تجرّأ واكتشف العطر المصنوع لك" : "Dare to find the perfume made just for you"}</span>
           </span>
           <span className="pointer-events-none absolute inset-0 rounded-full ring-2 ring-amber-300/60 animate-ping [animation-duration:2.5s]" />
         </Link>
