@@ -184,8 +184,8 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
   if (stage === "intro") {
     return (
       <div className="relative min-h-[80vh] bg-[#120c05] text-white px-4 py-12 overflow-hidden">
-        <Image src={QUIZ_START_IMAGE} alt="" fill priority sizes="100vw" className="object-cover" />
-        <div className="absolute inset-0 bg-gradient-to-b from-black/75 via-black/45 to-black/85" />
+        <Image src={QUIZ_START_IMAGE} alt="" fill priority sizes="100vw" className="object-cover scale-110 blur-md opacity-60" />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/85 via-black/65 to-black/90" />
         <div className="relative flex flex-col items-center">
         {friend && (
           <div className="mb-8 max-w-md w-full text-center bg-black/50 border border-white/20 rounded-2xl px-4 py-3 text-sm">
