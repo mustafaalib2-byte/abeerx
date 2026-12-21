@@ -6,12 +6,24 @@
 // (scent family, main accord, notes, name), and the matches are the in-stock perfumes whose
 // profile is closest to the person's answers. The match % shown is that real closeness.
 import type { Product } from "@/types/product";
+import { PROFILES, type G, type Profile } from "./scentProfiles";
+
+export type { G } from "./scentProfiles";
 
 export const FAMILIES = ["oud", "fresh", "floral", "sweet", "woody"] as const;
 export type Family = (typeof FAMILIES)[number];
 export type ScentVector = Record<Family, number>;
 
-type L = { en: string; ar: string };
+type L = G;
+
+/** The words for the reader: Arabic or English, in the woman's form when there is one. */
+export function say(l: G, ar: boolean, female = false): string {
+  return ar ? (female && l.arF) || l.ar : (female && l.enF) || l.en;
+}
+
+export function sayList(l: Profile["traits"], ar: boolean, female = false): string[] {
+  return ar ? (female && l.arF) || l.ar : l.en;
+}
 
 export const FAMILY_LABEL: Record<Family, L> = {
   oud: { en: "Oud & Amber", ar: "عود وعنبر" },
@@ -29,178 +41,42 @@ export const FAMILY_COLOR: Record<Family, string> = {
   woody: "#6b7a4b",
 };
 
-export type Personality = {
+/** A personality: its words (lib/scentProfiles.ts) plus the main family's look. */
+export type Personality = Profile & {
   id: Family;
   emoji: string;
-  name: L;
-  tagline: L;
-  description: L;
-  smellsLike: L;
-  /** The brag line on the result and the share card: something people are proud to post. */
-  boast: L;
-  /** The push to buy, above the matches: their status deserves the right perfume. */
-  signature: L;
-  traits: { en: string[]; ar: string[] };
   gradient: [string, string];
   /** Artwork (public/images/quiz), shown behind the result and on the share card. */
   image?: string;
 };
 
-export const PERSONALITIES: Record<Family, Personality> = {
-  oud: {
-    id: "oud",
-    emoji: "👑",
-    name: { en: "The Royal Oud", ar: "العود الملكي" },
-    tagline: { en: "Bold. Magnetic. Unforgettable.", ar: "جريء. جذّاب. لا يُنسى." },
-    description: {
-      en: "You were born to be noticed. People feel your presence before you speak, and they remember you long after you leave. Few people have this kind of aura, and you know it. Your scent has to match your status: rich, deep and impossible to ignore. Anything ordinary would be beneath you.",
-      ar: "لقد خُلقت لتُلاحَظ. يشعر الناس بحضورك قبل أن تتكلم، ويتذكرونك بعد رحيلك بوقت طويل. قلة من الناس يملكون هذه الهيبة، وأنت تعرف ذلك. عطرك يجب أن يليق بمكانتك: فاخر وعميق ولا يمكن تجاهله. أي شيء عادي لا يليق بك.",
-    },
-    boast: { en: "Certified: the room changes when I walk in.", ar: "مُعتمَد: المكان يتغيّر عندما أدخل." },
-    signature: { en: "A Royal Oud never wears an ordinary scent.", ar: "العود الملكي لا يضع عطراً عادياً." },
-    smellsLike: {
-      en: "Like warm sand after sunset, smoky wood and a trail of amber.",
-      ar: "مثل رمال دافئة بعد الغروب، وخشب مدخّن، وأثر من العنبر.",
-    },
-    traits: { en: ["Confident", "Mysterious", "Generous"], ar: ["واثق", "غامض", "كريم"] },
-    gradient: ["#1a1206", "#5c3d0e"],
-    image: "/images/quiz/oud.jpg",
-  },
-  fresh: {
-    id: "fresh",
-    emoji: "🌊",
-    name: { en: "The Free Spirit", ar: "الروح الحرّة" },
-    tagline: { en: "Bright. Easy. Always on the move.", ar: "مشرق. بسيط. دائماً في حركة." },
-    description: {
-      en: "You're the one everyone wants to be around. Effortlessly attractive and full of life, you make people feel lucky just to be near you. They copy your style, but they can never copy your energy. Your scent should turn heads the moment you walk past: clean, bright and confident.",
-      ar: "أنت الشخص الذي يريد الجميع أن يكون بقربه. جذاب بلا مجهود ومليء بالحياة، تجعل من حولك يشعرون بأنهم محظوظون. يقلدون أسلوبك لكنهم لا يستطيعون تقليد طاقتك. عطرك يجب أن يلفت الأنظار لحظة مرورك: نظيف ومشرق وواثق.",
-    },
-    boast: { en: "Certified: everyone's favourite person to be around.", ar: "مُعتمَد: الشخص الذي يتمنى الجميع أن يكون بقربه." },
-    signature: { en: "A Free Spirit deserves a scent as unforgettable as their energy.", ar: "الروح الحرة تستحق عطراً لا يُنسى مثل طاقتها." },
-    smellsLike: {
-      en: "Like a sea breeze in Khiran, cut lemons and cool mint.",
-      ar: "مثل نسمة البحر في الخيران، وليمون طازج، ونعناع بارد.",
-    },
-    traits: { en: ["Spontaneous", "Optimistic", "Adventurous"], ar: ["عفوي", "متفائل", "مغامر"] },
-    gradient: ["#06222e", "#1d6f8c"],
-    image: "/images/quiz/fresh.jpg",
-  },
-  floral: {
-    id: "floral",
-    emoji: "🌹",
-    name: { en: "The Romantic", ar: "الرومانسي" },
-    tagline: { en: "Graceful. Dreamy. Quietly stunning.", ar: "راقٍ. حالم. ساحر بهدوء." },
-    description: {
-      en: "You have a rare kind of elegance that can't be bought or taught. People admire you quietly, and many secretly wish they had your grace. You make every moment feel special. Your scent should be as refined as you are: the kind of beauty people never forget.",
-      ar: "تملك أناقة نادرة لا تُشترى ولا تُتعلَّم. يُعجب بك الناس بصمت، وكثيرون يتمنون سراً لو كان لديهم رقيّك. تجعل كل لحظة مميزة. عطرك يجب أن يكون راقياً مثلك: جمال لا يُنسى.",
-    },
-    boast: { en: "Certified: elegance that can't be copied.", ar: "مُعتمَد: أناقة لا يمكن تقليدها." },
-    signature: { en: "The Romantic deserves nothing less than unforgettable.", ar: "الرومانسي لا يستحق أقل من عطر لا يُنسى." },
-    smellsLike: {
-      en: "Like fresh roses at a candlelit dinner and a hint of soft musk.",
-      ar: "مثل ورود طازجة في عشاء على ضوء الشموع، ولمسة مسك ناعم.",
-    },
-    traits: { en: ["Elegant", "Caring", "Creative"], ar: ["أنيق", "حنون", "مبدع"] },
-    gradient: ["#2b0d18", "#8c3553"],
-    image: "/images/quiz/floral.jpg",
-  },
-  sweet: {
-    id: "sweet",
-    emoji: "✨",
-    name: { en: "The Charmer", ar: "الساحر" },
-    tagline: { en: "Playful. Warm. Hard to resist.", ar: "مرح. دافئ. لا يُقاوَم." },
-    description: {
-      en: "You have the kind of magnetic charm that pulls everyone in. People want your attention, and when you leave the room they feel the difference. It isn't luck, it's you. Your scent should be just as irresistible: warm, addictive and the reason they lean in closer.",
-      ar: "تملك سحراً مغناطيسياً يجذب الجميع. الناس يريدون اهتمامك، وعندما تغادر يشعرون بالفرق. هذا ليس حظاً، هذا أنت. عطرك يجب أن يكون مثلك لا يُقاوَم: دافئ وآسر ويجعلهم يقتربون أكثر.",
-    },
-    boast: { en: "Certified: impossible to forget.", ar: "مُعتمَد: من المستحيل نسياني." },
-    signature: { en: "Charm like yours deserves a scent people can't resist.", ar: "سحر مثل سحرك يستحق عطراً لا يُقاوَم." },
-    smellsLike: {
-      en: "Like warm vanilla, caramel and a little spice on a winter night.",
-      ar: "مثل الفانيليا الدافئة والكراميل ولمسة بهارات في ليلة شتاء.",
-    },
-    traits: { en: ["Fun", "Magnetic", "Warm-hearted"], ar: ["مرح", "جذّاب", "طيب القلب"] },
-    gradient: ["#2a1407", "#9a5a22"],
-    image: "/images/quiz/sweet.jpg",
-  },
-  woody: {
-    id: "woody",
-    emoji: "🌲",
-    name: { en: "The Quiet Leader", ar: "القائد الهادئ" },
-    tagline: { en: "Calm. Grounded. Effortlessly classy.", ar: "هادئ. ثابت. أنيق بلا مجهود." },
-    description: {
-      en: "You are the definition of class. Calm, confident and respected, you never need to raise your voice to be the most important person in the room. People trust you instantly and look up to you. Your scent should whisper power: smooth, refined and expensive.",
-      ar: "أنت تعريف الرقي. هادئ وواثق ومحترم، لا تحتاج أن ترفع صوتك لتكون أهم شخص في المكان. الناس يثقون بك فوراً وينظرون إليك بإعجاب. عطرك يجب أن يهمس بالقوة: ناعم وراقٍ وفاخر.",
-    },
-    boast: { en: "Certified: class that never needs to shout.", ar: "مُعتمَد: رقيّ لا يحتاج أن يرفع صوته." },
-    signature: { en: "True class is noticed up close. Choose the scent that proves it.", ar: "الرقي الحقيقي يُلاحَظ عن قرب. اختر العطر الذي يثبت ذلك." },
-    smellsLike: {
-      en: "Like cedar wood, clean musk and a quiet cup of coffee.",
-      ar: "مثل خشب الأرز، والمسك النظيف، وفنجان قهوة هادئ.",
-    },
-    traits: { en: ["Calm", "Trusted", "Refined"], ar: ["هادئ", "موثوق", "راقٍ"] },
-    gradient: ["#0f150c", "#3e4d2c"],
-    image: "/images/quiz/woody.jpg",
-  },
+const LOOK: Record<Family, { emoji: string; gradient: [string, string]; image: string }> = {
+  oud: { emoji: "👑", gradient: ["#1a1206", "#5c3d0e"], image: "/images/quiz/oud.jpg" },
+  fresh: { emoji: "🌊", gradient: ["#06222e", "#1d6f8c"], image: "/images/quiz/fresh.jpg" },
+  floral: { emoji: "🌹", gradient: ["#2b0d18", "#8c3553"], image: "/images/quiz/floral.jpg" },
+  sweet: { emoji: "✨", gradient: ["#2a1407", "#9a5a22"], image: "/images/quiz/sweet.jpg" },
+  woody: { emoji: "🌲", gradient: ["#0f150c", "#3e4d2c"], image: "/images/quiz/woody.jpg" },
 };
 
-// --- Blends: the main family plus the second one ------------------------------------------
-// 5 main personalities x 4 "sides" = 20 personalities. The picture, colours and main story
-// come from the main family; the name, the "side" line and one extra trait from the blend.
+export const PERSONALITIES = Object.fromEntries(
+  FAMILIES.map((f) => [f, { ...PROFILES[f], ...LOOK[f], id: f }]),
+) as Record<Family, Personality>;
 
-type Blend = { name: L; side: L; trait: L };
+/** A personality as shown to the person: the main family's look with its blend's own words. */
+export type ResultPersona = Personality & { key: string; base: Family };
 
-export const BLENDS: Record<Family, Partial<Record<Family, Blend>>> = {
-  oud: {
-    sweet: { name: { en: "The Night Sultan", ar: "سلطان الليل" }, side: { en: "Royal oud with a sweet, seductive side: powerful, but impossible not to like.", ar: "عود ملكي بجانب حلو وجذاب: قوي، لكن لا يمكن إلا أن تحبه." }, trait: { en: "Seductive", ar: "آسر" } },
-    fresh: { name: { en: "The Desert Wind", ar: "ريح الصحراء" }, side: { en: "Royal oud with a fresh side: bold presence, light on your feet.", ar: "عود ملكي بجانب منعش: حضور قوي وروح خفيفة." }, trait: { en: "Free", ar: "حر" } },
-    floral: { name: { en: "The Golden Rose", ar: "الوردة الذهبية" }, side: { en: "Royal oud with a romantic side: strong outside, soft heart inside.", ar: "عود ملكي بجانب رومانسي: قوي من الخارج وقلب ناعم من الداخل." }, trait: { en: "Passionate", ar: "شغوف" } },
-    woody: { name: { en: "The Majlis King", ar: "ملك المجلس" }, side: { en: "Royal oud with a calm, wise side: the one everyone listens to.", ar: "عود ملكي بجانب هادئ وحكيم: الشخص الذي يستمع إليه الجميع." }, trait: { en: "Wise", ar: "حكيم" } },
-  },
-  fresh: {
-    oud: { name: { en: "The Bold Explorer", ar: "المستكشف الجريء" }, side: { en: "Free spirit with a bold oud side: easy-going by day, unforgettable by night.", ar: "روح حرة بجانب عود جريء: بسيط في النهار ولا يُنسى في الليل." }, trait: { en: "Daring", ar: "جريء" } },
-    sweet: { name: { en: "The Sunshine", ar: "شمس الصباح" }, side: { en: "Free spirit with a sweet side: you make every day a little brighter.", ar: "روح حرة بجانب حلو: تجعل كل يوم أجمل قليلاً." }, trait: { en: "Cheerful", ar: "مبهج" } },
-    floral: { name: { en: "The Spring Breeze", ar: "نسمة الربيع" }, side: { en: "Free spirit with a romantic side: light, fresh and quietly charming.", ar: "روح حرة بجانب رومانسي: خفيف ومنعش وساحر بهدوء." }, trait: { en: "Gentle", ar: "لطيف" } },
-    woody: { name: { en: "The Mountain Air", ar: "هواء الجبل" }, side: { en: "Free spirit with a grounded side: adventurous, but always steady.", ar: "روح حرة بجانب ثابت: مغامر لكن متزن دائماً." }, trait: { en: "Steady", ar: "متزن" } },
-  },
-  floral: {
-    oud: { name: { en: "The Velvet Queen", ar: "ملكة المخمل" }, side: { en: "Romantic with a royal oud side: graceful, but you own the room.", ar: "رومانسي بجانب عود ملكي: راقٍ لكنك تملك المكان." }, trait: { en: "Regal", ar: "ملكي" } },
-    fresh: { name: { en: "The Garden Dreamer", ar: "حالم الحديقة" }, side: { en: "Romantic with a fresh side: like flowers after the rain.", ar: "رومانسي بجانب منعش: مثل الورود بعد المطر." }, trait: { en: "Pure", ar: "نقي" } },
-    sweet: { name: { en: "The Sweetheart", ar: "الحبيب" }, side: { en: "Romantic with a sweet side: warm, loving and loved by everyone.", ar: "رومانسي بجانب حلو: دافئ ومحب ومحبوب من الجميع." }, trait: { en: "Loving", ar: "محب" } },
-    woody: { name: { en: "The Poet", ar: "الشاعر" }, side: { en: "Romantic with a calm side: deep feelings, said softly.", ar: "رومانسي بجانب هادئ: مشاعر عميقة تُقال بهدوء." }, trait: { en: "Thoughtful", ar: "عميق" } },
-  },
-  sweet: {
-    oud: { name: { en: "The Midnight Charmer", ar: "ساحر منتصف الليل" }, side: { en: "Charmer with a bold oud side: sweet at first, then unforgettable.", ar: "ساحر بجانب عود جريء: حلو في البداية ثم لا يُنسى." }, trait: { en: "Intense", ar: "قوي الحضور" } },
-    fresh: { name: { en: "The Party Starter", ar: "مُشعل السهرة" }, side: { en: "Charmer with a fresh side: energy that pulls everyone in.", ar: "ساحر بجانب منعش: طاقة تجذب الجميع." }, trait: { en: "Energetic", ar: "نشيط" } },
-    floral: { name: { en: "The Candy Rose", ar: "وردة السكر" }, side: { en: "Charmer with a romantic side: playful, pretty and very hard to forget.", ar: "ساحر بجانب رومانسي: مرح وجميل ومن الصعب نسيانه." }, trait: { en: "Playful", ar: "مرح" } },
-    woody: { name: { en: "The Cozy Soul", ar: "الروح الدافئة" }, side: { en: "Charmer with a calm side: like a warm hug on a winter night.", ar: "ساحر بجانب هادئ: مثل حضن دافئ في ليلة شتاء." }, trait: { en: "Comforting", ar: "مريح" } },
-  },
-  woody: {
-    oud: { name: { en: "The Silent Power", ar: "القوة الصامتة" }, side: { en: "Quiet leader with a royal oud side: few words, huge presence.", ar: "قائد هادئ بجانب عود ملكي: كلمات قليلة وحضور كبير." }, trait: { en: "Powerful", ar: "قوي" } },
-    fresh: { name: { en: "The Gentleman", ar: "النبيل" }, side: { en: "Quiet leader with a fresh side: clean, sharp and always put together.", ar: "قائد هادئ بجانب منعش: نظيف وأنيق ومرتب دائماً." }, trait: { en: "Sharp", ar: "أنيق" } },
-    floral: { name: { en: "The Old Soul", ar: "الروح العتيقة" }, side: { en: "Quiet leader with a romantic side: calm, kind and quietly elegant.", ar: "قائد هادئ بجانب رومانسي: هادئ وطيب وأنيق بصمت." }, trait: { en: "Kind", ar: "طيب" } },
-    sweet: { name: { en: "The Warm Heart", ar: "القلب الدافئ" }, side: { en: "Quiet leader with a sweet side: strong, but everyone feels at home with you.", ar: "قائد هادئ بجانب حلو: قوي لكن الجميع يشعر معك بالراحة." }, trait: { en: "Warm", ar: "دافئ" } },
-  },
-};
-
-/** A personality as shown to the person: the main family, named by its blend when there is one. */
-export type ResultPersona = Personality & { key: string; base: Family; side?: L };
-
-/** The second family counts when it got at least a quarter of the main family's points. */
+/**
+ * The second family counts when it got at least a quarter of the main family's points; then
+ * the blend "main-second" is used if PROFILES has it (any new entry there is picked up).
+ */
 export function personaFor(v: ScentVector): ResultPersona {
   const base = topFamily(v);
   const second = FAMILIES.filter((f) => f !== base).reduce((b, f) => (v[f] > v[b] ? f : b), FAMILIES.find((f) => f !== base)!);
-  const blend = v[second] > 0 && v[second] * 4 >= v[base] ? BLENDS[base][second] : undefined;
-  const p = PERSONALITIES[base];
-  if (!blend) return { ...p, key: base, base };
-  return {
-    ...p,
-    key: `${base}-${second}`,
-    base,
-    name: blend.name,
-    side: blend.side,
-    traits: { en: [...p.traits.en.slice(0, 2), blend.trait.en], ar: [...p.traits.ar.slice(0, 2), blend.trait.ar] },
-  };
+  const blendKey = `${base}-${second}`;
+  const key = v[second] > 0 && v[second] * 4 >= v[base] && PROFILES[blendKey] ? blendKey : base;
+  const look = PERSONALITIES[base];
+  const profile = PROFILES[key];
+  return { ...look, ...profile, image: profile.image ?? look.image, key, base };
 }
 
 /** The personality behind a shared link (?from=oud or ?from=oud-sweet). */
@@ -213,7 +89,8 @@ export function personaFromKey(key: string): ResultPersona | null {
   return personaFor(v);
 }
 
-export type Answer = { emoji: string; label: L; points: Partial<ScentVector>; bg: string };
+/** insight: what the pick says about the person, quoted back on the result ("Why you're …"). */
+export type Answer = { emoji: string; label: L; points: Partial<ScentVector>; bg: string; insight: L };
 export type Question = { q: L; qGift: L; answers: Answer[]; reaction: L };
 
 /** Who the quiz is for. Gift mode asks about "them" instead of "you". */
@@ -227,10 +104,10 @@ export const QUESTIONS: Question[] = [
     qGift: { en: "Their perfect evening?", ar: "سهرته المثالية؟" },
     reaction: { en: "Ooh, a person of taste 👀", ar: "واضح إنك صاحب ذوق 👀" },
     answers: [
-      { emoji: "🔥", label: { en: "Desert bonfire under the stars", ar: "نار في البر تحت النجوم" }, points: { oud: 3, woody: 1 }, bg: "from-amber-900 to-orange-700" },
-      { emoji: "🌃", label: { en: "Rooftop lounge, city lights", ar: "سطح مطل على أضواء المدينة" }, points: { sweet: 2, oud: 1 }, bg: "from-indigo-900 to-purple-700" },
-      { emoji: "🏖️", label: { en: "Beach walk in Khiran", ar: "مشي على شاطئ الخيران" }, points: { fresh: 3 }, bg: "from-sky-700 to-cyan-500" },
-      { emoji: "🕯️", label: { en: "Garden dinner, candles & flowers", ar: "عشاء في حديقة مع شموع وورود" }, points: { floral: 3 }, bg: "from-rose-800 to-pink-500" },
+      { emoji: "🔥", label: { en: "Desert bonfire under the stars", ar: "نار في البر تحت النجوم" }, points: { oud: 3, woody: 1 }, bg: "from-amber-900 to-orange-700", insight: { en: "You'd pick a desert fire under the stars over any fancy restaurant. You want nights that feel legendary.", ar: "اخترت نار البر تحت النجوم على أي مطعم فاخر. أنت تريد ليالي أسطورية.", arF: "اخترتِ نار البر تحت النجوم على أي مطعم فاخر. أنتِ تريدين ليالي أسطورية." } },
+      { emoji: "🌃", label: { en: "Rooftop lounge, city lights", ar: "سطح مطل على أضواء المدينة" }, points: { sweet: 2, oud: 1 }, bg: "from-indigo-900 to-purple-700", insight: { en: "You chose the rooftop above the city lights: you like to see everything, and to be seen.", ar: "اخترت السطح فوق أضواء المدينة: تحب أن ترى كل شيء، وأن تُرى.", arF: "اخترتِ السطح فوق أضواء المدينة: تحبين أن تري كل شيء، وأن تُرَي." } },
+      { emoji: "🏖️", label: { en: "Beach walk in Khiran", ar: "مشي على شاطئ الخيران" }, points: { fresh: 3 }, bg: "from-sky-700 to-cyan-500", insight: { en: "A walk on the beach in Khiran says you don't need noise to feel alive. Your peace is your luxury.", ar: "مشية على شاطئ الخيران تقول إنك لا تحتاج للضجيج لتشعر بالحياة. راحتك هي رفاهيتك.", arF: "مشية على شاطئ الخيران تقول إنكِ لا تحتاجين للضجيج لتشعري بالحياة. راحتكِ هي رفاهيتكِ." } },
+      { emoji: "🕯️", label: { en: "Garden dinner, candles & flowers", ar: "عشاء في حديقة مع شموع وورود" }, points: { floral: 3 }, bg: "from-rose-800 to-pink-500", insight: { en: "Candles and flowers: you notice the details others miss, and you create moments people never forget.", ar: "شموع وورود: تلاحظ التفاصيل التي يفوّتها الآخرون، وتصنع لحظات لا تُنسى.", arF: "شموع وورود: تلاحظين التفاصيل التي يفوّتها الآخرون، وتصنعين لحظات لا تُنسى." } },
     ],
   },
   {
@@ -238,11 +115,11 @@ export const QUESTIONS: Question[] = [
     qGift: { en: "Which colour feels most like them?", ar: "أي لون يشبهه أكثر؟" },
     reaction: { en: "Only confident people pick that 😏", ar: "هذا اختيار الواثقين فقط 😏" },
     answers: [
-      { emoji: "🖤", label: { en: "Black & gold", ar: "أسود وذهبي" }, points: { oud: 3 }, bg: "from-neutral-900 to-yellow-700" },
-      { emoji: "💙", label: { en: "Ocean blue", ar: "أزرق البحر" }, points: { fresh: 3 }, bg: "from-blue-700 to-sky-400" },
-      { emoji: "🩷", label: { en: "Blush pink", ar: "وردي ناعم" }, points: { floral: 3 }, bg: "from-pink-400 to-rose-300" },
-      { emoji: "🤎", label: { en: "Caramel", ar: "كراميل" }, points: { sweet: 3 }, bg: "from-amber-700 to-yellow-500" },
-      { emoji: "💚", label: { en: "Olive green", ar: "أخضر زيتوني" }, points: { woody: 3 }, bg: "from-green-900 to-lime-700" },
+      { emoji: "🖤", label: { en: "Black & gold", ar: "أسود وذهبي" }, points: { oud: 3 }, bg: "from-neutral-900 to-yellow-700", insight: { en: "Black and gold, without a second thought. You have expensive taste, and you never apologise for it.", ar: "أسود وذهبي بدون تردد. ذوقك غالٍ، ولا تعتذر عنه أبداً.", arF: "أسود وذهبي بدون تردد. ذوقكِ غالٍ، ولا تعتذرين عنه أبداً." } },
+      { emoji: "💙", label: { en: "Ocean blue", ar: "أزرق البحر" }, points: { fresh: 3 }, bg: "from-blue-700 to-sky-400", insight: { en: "Ocean blue: your mind is clear, and people breathe easier around you.", ar: "أزرق البحر: ذهنك صافٍ، والناس يرتاحون بقربك.", arF: "أزرق البحر: ذهنكِ صافٍ، والناس يرتاحون بقربكِ." } },
+      { emoji: "🩷", label: { en: "Blush pink", ar: "وردي ناعم" }, points: { floral: 3 }, bg: "from-pink-400 to-rose-300", insight: { en: "Blush pink takes confidence. You're soft, but nobody ever mistakes it for weak.", ar: "الوردي يحتاج إلى ثقة. أنت ناعم، لكن لا أحد يظن ذلك ضعفاً.", arF: "الوردي يحتاج إلى ثقة. أنتِ ناعمة، لكن لا أحد يظن ذلك ضعفاً." } },
+      { emoji: "🤎", label: { en: "Caramel", ar: "كراميل" }, points: { sweet: 3 }, bg: "from-amber-700 to-yellow-500", insight: { en: "Caramel: warm, rich and hard to walk away from. Just like you.", ar: "كراميل: دافئ وغني ويصعب الابتعاد عنه. تماماً مثلك.", arF: "كراميل: دافئ وغني ويصعب الابتعاد عنه. تماماً مثلكِ." } },
+      { emoji: "💚", label: { en: "Olive green", ar: "أخضر زيتوني" }, points: { woody: 3 }, bg: "from-green-900 to-lime-700", insight: { en: "Olive green: grounded and real. You don't chase trends, you outlast them.", ar: "أخضر زيتوني: ثابت وحقيقي. لا تلحق الموضة، بل تبقى بعدها.", arF: "أخضر زيتوني: ثابتة وحقيقية. لا تلحقين الموضة، بل تبقين بعدها." } },
     ],
   },
   {
@@ -250,11 +127,11 @@ export const QUESTIONS: Question[] = [
     qGift: { en: "Their friends call them…", ar: "أصدقاؤه يسمونه…" },
     reaction: { en: "We could tell. You stand out ✨", ar: "واضح إنك مختلف عن الباقين ✨" },
     answers: [
-      { emoji: "🦁", label: { en: "The leader", ar: "القائد" }, points: { oud: 2, woody: 1 }, bg: "from-yellow-800 to-amber-600" },
-      { emoji: "🎉", label: { en: "The life of the party", ar: "روح السهرة" }, points: { sweet: 2, fresh: 1 }, bg: "from-fuchsia-700 to-orange-500" },
-      { emoji: "🧘", label: { en: "The calm one", ar: "الهادئ" }, points: { woody: 2, floral: 1 }, bg: "from-emerald-800 to-teal-600" },
-      { emoji: "💭", label: { en: "The dreamer", ar: "الحالم" }, points: { floral: 2, sweet: 1 }, bg: "from-violet-700 to-pink-400" },
-      { emoji: "🧭", label: { en: "The adventurer", ar: "المغامر" }, points: { fresh: 2, woody: 1 }, bg: "from-cyan-800 to-emerald-500" },
+      { emoji: "🦁", label: { en: "The leader", ar: "القائد" }, points: { oud: 2, woody: 1 }, bg: "from-yellow-800 to-amber-600", insight: { en: "Your friends call you the leader, and they're right: when you decide, people follow.", ar: "أصدقاؤك يسمونك القائد، وهم محقون: عندما تقرر، يتبعك الناس.", arF: "صديقاتكِ يسمينكِ القائدة، وهنّ محقات: عندما تقررين، يتبعكِ الناس." } },
+      { emoji: "🎉", label: { en: "The life of the party", ar: "روح السهرة" }, points: { sweet: 2, fresh: 1 }, bg: "from-fuchsia-700 to-orange-500", insight: { en: "You're the life of the party. The night only really starts when you arrive.", ar: "أنت روح السهرة. السهرة لا تبدأ فعلاً إلا عندما تصل.", arF: "أنتِ روح السهرة. السهرة لا تبدأ فعلاً إلا عندما تصلين." } },
+      { emoji: "🧘", label: { en: "The calm one", ar: "الهادئ" }, points: { woody: 2, floral: 1 }, bg: "from-emerald-800 to-teal-600", insight: { en: "The calm one: when things get loud, everyone turns to you.", ar: "الهادئ: عندما تشتد الأمور، يلتفت الجميع إليك.", arF: "الهادئة: عندما تشتد الأمور، يلتفت الجميع إليكِ." } },
+      { emoji: "💭", label: { en: "The dreamer", ar: "الحالم" }, points: { floral: 2, sweet: 1 }, bg: "from-violet-700 to-pink-400", insight: { en: "The dreamer: you see beauty where others see nothing, and then you make it real.", ar: "الحالم: ترى الجمال حيث لا يرى الآخرون شيئاً، ثم تجعله حقيقة.", arF: "الحالمة: ترين الجمال حيث لا يرى الآخرون شيئاً، ثم تجعلينه حقيقة." } },
+      { emoji: "🧭", label: { en: "The adventurer", ar: "المغامر" }, points: { fresh: 2, woody: 1 }, bg: "from-cyan-800 to-emerald-500", insight: { en: "The adventurer: you'd rather have a story to tell than a routine to follow.", ar: "المغامر: تفضّل قصة تُروى على روتين ممل.", arF: "المغامرة: تفضّلين قصة تُروى على روتين ممل." } },
     ],
   },
   {
@@ -262,9 +139,9 @@ export const QUESTIONS: Question[] = [
     qGift: { en: "When are they most themselves?", ar: "متى يكون على طبيعته أكثر؟" },
     reaction: { en: "Halfway… your rare side is showing 🧪", ar: "وصلنا للنصف… جانبك النادر بدأ يظهر 🧪" },
     answers: [
-      { emoji: "🌅", label: { en: "Sunrise", ar: "وقت الشروق" }, points: { fresh: 2, floral: 1 }, bg: "from-orange-400 to-yellow-300" },
-      { emoji: "🌇", label: { en: "Golden hour", ar: "وقت الغروب" }, points: { woody: 2, floral: 1 }, bg: "from-orange-700 to-rose-500" },
-      { emoji: "🌙", label: { en: "After midnight", ar: "بعد منتصف الليل" }, points: { oud: 2, sweet: 1 }, bg: "from-slate-900 to-indigo-800" },
+      { emoji: "🌅", label: { en: "Sunrise", ar: "وقت الشروق" }, points: { fresh: 2, floral: 1 }, bg: "from-orange-400 to-yellow-300", insight: { en: "You come alive at sunrise while the world is still asleep. That's how you stay ahead.", ar: "تبدأ يومك مع الشروق بينما العالم نائم. هكذا تبقى في المقدمة.", arF: "تبدئين يومكِ مع الشروق بينما العالم نائم. هكذا تبقين في المقدمة." } },
+      { emoji: "🌇", label: { en: "Golden hour", ar: "وقت الغروب" }, points: { woody: 2, floral: 1 }, bg: "from-orange-700 to-rose-500", insight: { en: "Golden hour is your time: warm light, slow moments, the best version of you.", ar: "الغروب وقتك: ضوء دافئ ولحظات هادئة وأجمل نسخة منك.", arF: "الغروب وقتكِ: ضوء دافئ ولحظات هادئة وأجمل نسخة منكِ." } },
+      { emoji: "🌙", label: { en: "After midnight", ar: "بعد منتصف الليل" }, points: { oud: 2, sweet: 1 }, bg: "from-slate-900 to-indigo-800", insight: { en: "After midnight is when you're truly yourself. Your best stories happen while others sleep.", ar: "بعد منتصف الليل تكون على طبيعتك. أجمل قصصك تحدث بينما ينام الآخرون.", arF: "بعد منتصف الليل تكونين على طبيعتكِ. أجمل قصصكِ تحدث بينما ينام الآخرون." } },
     ],
   },
   {
@@ -272,10 +149,10 @@ export const QUESTIONS: Question[] = [
     qGift: { en: "Their favourite treat?", ar: "ضيافته المفضلة؟" },
     reaction: { en: "A classy choice 😋", ar: "اختيار راقٍ 😋" },
     answers: [
-      { emoji: "☕", label: { en: "Arabic coffee & dates", ar: "قهوة عربية وتمر" }, points: { oud: 2, woody: 1 }, bg: "from-yellow-900 to-amber-700" },
-      { emoji: "🍋", label: { en: "Lemon mint", ar: "ليمون بالنعناع" }, points: { fresh: 3 }, bg: "from-lime-600 to-yellow-400" },
-      { emoji: "🍮", label: { en: "Kunafa or salted caramel", ar: "كنافة أو كراميل مملح" }, points: { sweet: 3 }, bg: "from-amber-600 to-orange-400" },
-      { emoji: "🌸", label: { en: "Rose milk", ar: "حليب بماء الورد" }, points: { floral: 3 }, bg: "from-pink-500 to-rose-300" },
+      { emoji: "☕", label: { en: "Arabic coffee & dates", ar: "قهوة عربية وتمر" }, points: { oud: 2, woody: 1 }, bg: "from-yellow-900 to-amber-700", insight: { en: "Arabic coffee and dates: you respect tradition, and it shows in everything you do.", ar: "قهوة عربية وتمر: تحترم الأصول، ويظهر ذلك في كل ما تفعله.", arF: "قهوة عربية وتمر: تحترمين الأصول، ويظهر ذلك في كل ما تفعلينه." } },
+      { emoji: "🍋", label: { en: "Lemon mint", ar: "ليمون بالنعناع" }, points: { fresh: 3 }, bg: "from-lime-600 to-yellow-400", insight: { en: "Lemon mint: crisp, honest, no fuss. You say what you mean.", ar: "ليمون بالنعناع: منعش وصادق وبلا تعقيد. تقول ما تعنيه.", arF: "ليمون بالنعناع: منعش وصادق وبلا تعقيد. تقولين ما تعنينه." } },
+      { emoji: "🍮", label: { en: "Kunafa or salted caramel", ar: "كنافة أو كراميل مملح" }, points: { sweet: 3 }, bg: "from-amber-600 to-orange-400", insight: { en: "Kunafa or salted caramel: you never deny yourself the good things, and you shouldn't.", ar: "كنافة أو كراميل مملح: لا تحرم نفسك من الأشياء الجميلة، وهذا حقك.", arF: "كنافة أو كراميل مملح: لا تحرمين نفسكِ من الأشياء الجميلة، وهذا حقكِ." } },
+      { emoji: "🌸", label: { en: "Rose milk", ar: "حليب بماء الورد" }, points: { floral: 3 }, bg: "from-pink-500 to-rose-300", insight: { en: "Rose milk: gentle, a little nostalgic, and full of heart. People feel at home with you.", ar: "حليب بماء الورد: لطيف وفيه حنين وقلب كبير. الناس يشعرون معك بالأمان.", arF: "حليب بماء الورد: لطيف وفيه حنين وقلب كبير. الناس يشعرون معكِ بالأمان." } },
     ],
   },
   {
@@ -283,10 +160,10 @@ export const QUESTIONS: Question[] = [
     qGift: { en: "Their dream escape?", ar: "رحلة أحلامه؟" },
     reaction: { en: "Big dreams suit you ✈️", ar: "الأحلام الكبيرة تليق بك ✈️" },
     answers: [
-      { emoji: "🗼", label: { en: "Paris", ar: "باريس" }, points: { floral: 2, sweet: 1 }, bg: "from-rose-700 to-violet-500" },
-      { emoji: "🏝️", label: { en: "Maldives", ar: "المالديف" }, points: { fresh: 3 }, bg: "from-teal-600 to-cyan-300" },
-      { emoji: "🕌", label: { en: "An old souq in Marrakech", ar: "سوق قديم في مراكش" }, points: { oud: 2, sweet: 1 }, bg: "from-red-900 to-amber-600" },
-      { emoji: "🏔️", label: { en: "Cabin in the Swiss mountains", ar: "كوخ في جبال سويسرا" }, points: { woody: 3 }, bg: "from-stone-800 to-emerald-700" },
+      { emoji: "🗼", label: { en: "Paris", ar: "باريس" }, points: { floral: 2, sweet: 1 }, bg: "from-rose-700 to-violet-500", insight: { en: "Paris: you were made for beautiful things, slow mornings and first class everything.", ar: "باريس: خُلقت للأشياء الجميلة والصباحات الهادئة والدرجة الأولى في كل شيء.", arF: "باريس: خُلقتِ للأشياء الجميلة والصباحات الهادئة والدرجة الأولى في كل شيء." } },
+      { emoji: "🏝️", label: { en: "Maldives", ar: "المالديف" }, points: { fresh: 3 }, bg: "from-teal-600 to-cyan-300", insight: { en: "The Maldives: for you, luxury means freedom, sun and nobody asking where you are.", ar: "المالديف: الرفاهية عندك هي الحرية والشمس ولا أحد يسأل أين أنت.", arF: "المالديف: الرفاهية عندكِ هي الحرية والشمس ولا أحد يسأل أين أنتِ." } },
+      { emoji: "🕌", label: { en: "An old souq in Marrakech", ar: "سوق قديم في مراكش" }, points: { oud: 2, sweet: 1 }, bg: "from-red-900 to-amber-600", insight: { en: "An old souq in Marrakech: you love things with history, mystery and soul.", ar: "سوق قديم في مراكش: تحب الأشياء التي فيها تاريخ وغموض وروح.", arF: "سوق قديم في مراكش: تحبين الأشياء التي فيها تاريخ وغموض وروح." } },
+      { emoji: "🏔️", label: { en: "Cabin in the Swiss mountains", ar: "كوخ في جبال سويسرا" }, points: { woody: 3 }, bg: "from-stone-800 to-emerald-700", insight: { en: "A cabin in the Swiss mountains: you don't need a crowd. Quiet is the real luxury, and you know it.", ar: "كوخ في جبال سويسرا: لا تحتاج للزحام. الهدوء هو الرفاهية الحقيقية، وأنت تعرف ذلك.", arF: "كوخ في جبال سويسرا: لا تحتاجين للزحام. الهدوء هو الرفاهية الحقيقية، وأنتِ تعرفين ذلك." } },
     ],
   },
   {
@@ -294,11 +171,11 @@ export const QUESTIONS: Question[] = [
     qGift: { en: "When they walk in, people should feel…", ar: "عندما يدخل، يجب أن يشعر الناس بـ…" },
     reaction: { en: "Revealing your hidden scent personality… 🔮", ar: "نكشف شخصيتك العطرية الخفية… 🔮" },
     answers: [
-      { emoji: "👑", label: { en: "Respect", ar: "الاحترام" }, points: { oud: 3 }, bg: "from-yellow-900 to-yellow-600" },
-      { emoji: "⚡", label: { en: "Energy", ar: "الطاقة" }, points: { fresh: 3 }, bg: "from-sky-600 to-lime-400" },
-      { emoji: "💫", label: { en: "Admiration", ar: "الإعجاب" }, points: { floral: 3 }, bg: "from-pink-600 to-fuchsia-400" },
-      { emoji: "😍", label: { en: "Attraction", ar: "الانجذاب" }, points: { sweet: 3 }, bg: "from-red-700 to-orange-500" },
-      { emoji: "🤝", label: { en: "Trust", ar: "الثقة" }, points: { woody: 3 }, bg: "from-green-900 to-stone-600" },
+      { emoji: "👑", label: { en: "Respect", ar: "الاحترام" }, points: { oud: 3 }, bg: "from-yellow-900 to-yellow-600", insight: { en: "When you walk in, you want respect. Not attention, respect. That's what sets you apart.", ar: "عندما تدخل، تريد الاحترام. ليس الانتباه، بل الاحترام. وهذا ما يميزك.", arF: "عندما تدخلين، تريدين الاحترام. ليس الانتباه، بل الاحترام. وهذا ما يميزكِ." } },
+      { emoji: "⚡", label: { en: "Energy", ar: "الطاقة" }, points: { fresh: 3 }, bg: "from-sky-600 to-lime-400", insight: { en: "You want the room to feel your energy. You don't just enter a place, you wake it up.", ar: "تريد أن يشعر المكان بطاقتك. أنت لا تدخل المكان فقط، بل توقظه.", arF: "تريدين أن يشعر المكان بطاقتكِ. أنتِ لا تدخلين المكان فقط، بل توقظينه." } },
+      { emoji: "💫", label: { en: "Admiration", ar: "الإعجاب" }, points: { floral: 3 }, bg: "from-pink-600 to-fuchsia-400", insight: { en: "You want admiration, and honestly, you've earned it.", ar: "تريد الإعجاب، وبصراحة أنت تستحقه.", arF: "تريدين الإعجاب، وبصراحة أنتِ تستحقينه." } },
+      { emoji: "😍", label: { en: "Attraction", ar: "الانجذاب" }, points: { sweet: 3 }, bg: "from-red-700 to-orange-500", insight: { en: "You want people drawn to you without knowing why. That's real power.", ar: "تريد أن ينجذب الناس إليك دون أن يعرفوا السبب. هذه هي القوة الحقيقية.", arF: "تريدين أن ينجذب الناس إليكِ دون أن يعرفوا السبب. هذه هي القوة الحقيقية." } },
+      { emoji: "🤝", label: { en: "Trust", ar: "الثقة" }, points: { woody: 3 }, bg: "from-green-900 to-stone-600", insight: { en: "You want trust. People tell you things they tell no one else.", ar: "تريد الثقة. الناس يخبرونك بأشياء لا يخبرون بها أحداً غيرك.", arF: "تريدين الثقة. الناس يخبرونكِ بأشياء لا يخبرون بها أحداً غيركِ." } },
     ],
   },
 ];

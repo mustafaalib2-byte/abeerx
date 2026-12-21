@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import type { Product } from "@/types/product";
-import { isGift, personaFor, productVector, QUIZ_HOOK, QUIZ_START_IMAGE, readProfile, SavedProfile, similarity } from "@/lib/scentQuiz";
+import { isGift, personaFor, productVector, QUIZ_HOOK, QUIZ_START_IMAGE, readProfile, SavedProfile, say, similarity } from "@/lib/scentQuiz";
 
 export default function QuizNudge({ product, locale }: { product: Product; locale: string }) {
   const ar = locale === "ar";
@@ -26,7 +26,7 @@ export default function QuizNudge({ product, locale }: { product: Product; local
         ) : <span className="text-2xl">{persona.emoji}</span>}
         <span>
           <b>{Math.round(fit * 100)}% {ar ? "تطابق" : "match"}</b>{" "}
-          {ar ? `مع شخصيتك العطرية: ${persona.name.ar}` : `for your scent personality: ${persona.name.en}`}
+          {ar ? `مع شخصيتك العطرية: ${say(persona.name, true, profile?.audience === "women")}` : `for your scent personality: ${say(persona.name, false, profile?.audience === "women")}`}
         </span>
       </div>
     );

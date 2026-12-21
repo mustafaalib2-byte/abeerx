@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { bestMatches, forMen, isGift, personaFor, QUIZ_HOOK, QUIZ_START_IMAGE, QuizPerfume, readProfile, SavedProfile } from "@/lib/scentQuiz";
+import { bestMatches, forMen, isGift, personaFor, QUIZ_HOOK, QUIZ_START_IMAGE, QuizPerfume, readProfile, SavedProfile, say } from "@/lib/scentQuiz";
 
 export default function QuizTeaser({ locale, candidates }: { locale: string; candidates: QuizPerfume[] }) {
   const ar = locale === "ar";
@@ -30,7 +30,7 @@ export default function QuizTeaser({ locale, candidates }: { locale: string; can
         <div className="relative container mx-auto">
           <div className="flex items-baseline justify-between mb-6 gap-4">
             <h2 className="text-2xl md:text-3xl font-serif">
-              {ar ? `مختارة لـ ${persona.name.ar}` : `Picked for ${persona.name.en}`}
+              {ar ? `مختارة لـ ${say(persona.name, true, mine.audience === "women")}` : `Picked for ${say(persona.name, false, mine.audience === "women")}`}
             </h2>
             <Link href={`/${locale}/quiz`} className="text-sm text-amber-200 hover:underline whitespace-nowrap">
               {ar ? "أعد الاختبار" : "Retake quiz"}

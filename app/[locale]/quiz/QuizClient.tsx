@@ -7,7 +7,8 @@ import { ref, get, runTransaction } from "firebase/database";
 import { db } from "@/lib/firebaseApp";
 import {
   addPoints, answerImage, Audience, bestMatches, emptyVector, forMen, isGift,
-  personaFor, personaFromKey, QUIZ_START_IMAGE, QUESTIONS, QUIZ_COUPON, QUIZ_HOOK, QuizPerfume, saveProfile, ScentVector, topFamily,
+  personaFor, personaFromKey, QUIZ_START_IMAGE, QUESTIONS, QUIZ_COUPON, QUIZ_HOOK, QuizPerfume, saveProfile, say, sayList, ScentVector, topFamily,
+  type G,
 } from "@/lib/scentQuiz";
 import { RETURNS, whatsappLink } from "@/lib/business";
 import { trackEvent } from "@/lib/analytics";
@@ -25,12 +26,11 @@ const AUDIENCES: { id: Audience; img: string; en: string; ar: string }[] = [
 
 export default function QuizClient({ locale, candidates }: { locale: string; candidates: QuizPerfume[] }) {
   const ar = locale === "ar";
-  const t = (l: { en: string; ar: string }) => (ar ? l.ar : l.en);
-
   const [stage, setStage] = useState<Stage>("intro");
   const [audience, setAudience] = useState<Audience>("men");
   const [step, setStep] = useState(0);
   const [history, setHistory] = useState<ScentVector[]>([]); // score after each answer, for "Back"
+  const [picks, setPicks] = useState<number[]>([]); // the answer picked in each question
   const [friend, setFriend] = useState<ReturnType<typeof personaFromKey>>(null);
   const [coupon, setCoupon] = useState<Coupon | null>(null);
   const [copied, setCopied] = useState(false);
@@ -41,6 +41,11 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
   const type = topFamily(score);
   const persona = personaFor(score);
   const gift = isGift(audience);
+  // Arabic (and a few English names) speak to a woman in the feminine.
+  const female = audience === "women" || audience === "giftHer";
+  const t = (l: G) => say(l, ar, female);
+  // "Why you're …": what three of their own answers say about them (the last question first).
+  const insights = gift ? [] : [6, 0, 2].map((q) => QUESTIONS[q].answers[picks[q]]?.insight).filter((x): x is G => !!x);
 
   // Someone opened a friend's shared link (/quiz?from=oud): greet them with the friend's result.
   useEffect(() => {
@@ -92,15 +97,17 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
   const start = (a: Audience) => {
     setAudience(a);
     setHistory([]);
+    setPicks([]);
     setStep(0);
     counted.current = false;
     setStage("questions");
     trackEvent("quiz_start", { audience: a });
   };
 
-  const answer = (points: Partial<ScentVector>) => {
-    const next = addPoints(score, points);
+  const answer = (i: number) => {
+    const next = addPoints(score, QUESTIONS[step].answers[i].points);
     setHistory((h) => [...h, next]);
+    setPicks((p) => [...p, i]);
     if (step + 1 >= QUESTIONS.length) setStage("reveal");
     else setStep(step + 1);
   };
@@ -108,19 +115,20 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
   const back = () => {
     if (step === 0) { setStage("intro"); return; }
     setHistory((h) => h.slice(0, -1));
+    setPicks((p) => p.slice(0, -1));
     setStep(step - 1);
   };
 
   const shareUrl = `https://abeerx.com/${locale}/quiz?from=${persona.key}`;
   const shareText = gift
     ? (ar ? `اكتشفت الشخصية العطرية لشخص عزيز: ${persona.name.ar} ${persona.emoji}` : `I found a scent personality for someone special: ${persona.name.en} ${persona.emoji}`)
-    : (ar ? `طلعت شخصيتي العطرية ${persona.name.ar}. ${persona.boast.ar} تظن أنك أندر مني؟` : `I got ${persona.name.en}. ${persona.boast.en} Think you're rarer than me?`);
+    : (ar ? `طلعت شخصيتي العطرية ${t(persona.name)}. ${t(persona.boast)} تظن أنك أندر مني؟` : `I got ${t(persona.name)}. ${t(persona.boast)} Think you're rarer than me?`);
 
   const shareCard = async () => {
     setSharing(true);
     trackEvent("quiz_share", { personality: type });
     try {
-      const blob = await drawShareCard(persona, ar);
+      const blob = await drawShareCard(persona, ar, female);
       const file = blob ? new File([blob], `abeerx-${type}.png`, { type: "image/png" }) : null;
       const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
       if (file && nav.canShare?.({ files: [file] })) {
@@ -210,7 +218,7 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
               <button
                 key={`${step}-${i}`}
                 type="button"
-                onClick={() => answer(a.points)}
+                onClick={() => answer(i)}
                 className={`group relative overflow-hidden rounded-2xl bg-gradient-to-br ${a.bg} shadow-lg border border-white/10 hover:border-amber-300 active:scale-95 transition-all ${wide(i) ? "col-span-2 aspect-[3/1]" : q.answers.length === 3 ? "aspect-[3/4]" : "aspect-square"}`}
               >
                 <Image src={answerImage(step, i)} alt="" fill sizes="(max-width: 640px) 50vw, 300px" className="object-cover group-hover:scale-110 transition-transform duration-500" />
@@ -262,14 +270,30 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
           {persona.image ? <div className="h-6" /> : <div className="text-7xl my-4">{persona.emoji}</div>}
           <h1 className="text-4xl md:text-5xl font-serif">{t(persona.name)}</h1>
           <p className="mt-3 text-amber-200 font-medium">{t(persona.tagline)}</p>
-          {persona.side && <p className="mt-2 text-sm text-white/90">{t(persona.side)}</p>}
           <div className="mt-4 flex flex-wrap justify-center gap-2">
-            {(ar ? persona.traits.ar : persona.traits.en).map((tr) => (
+            {sayList(persona.traits, ar, female).map((tr) => (
               <span key={tr} className="text-xs rounded-full bg-white/15 border border-white/25 px-3 py-1">{tr}</span>
             ))}
           </div>
-          <p className="mt-6 text-white/85 leading-relaxed">{t(persona.description)}</p>
-          <p className="mt-4 italic text-white/90">“{t(persona.smellsLike)}”</p>
+          <p className="mt-6 text-white/90 text-lg leading-relaxed">{t(persona.story)}</p>
+
+          {/* Their own answers, read back to them: this is what makes it feel personal */}
+          {insights.length > 0 && (
+            <div className="mt-8 text-start bg-black/40 border border-amber-300/30 rounded-2xl p-5">
+              <p className="text-xs uppercase tracking-[0.25em] text-amber-300 mb-3">
+                {ar ? (female ? `لماذا أنتِ ${t(persona.name)}` : `لماذا أنت ${t(persona.name)}`) : `Why you're ${t(persona.name)}`}
+              </p>
+              <ul className="space-y-3">
+                {insights.map((x, i) => (
+                  <li key={i} className="flex gap-3 text-sm text-white/90 leading-relaxed">
+                    <span className="text-amber-300">✦</span>
+                    <span>{t(x)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <p className="mt-6 italic text-white/90">“{t(persona.smellsLike)}”</p>
 
           {/* The brag line: what they'll be proud to post */}
           <p className="mt-8 font-serif text-2xl text-amber-200">{t(persona.boast)}</p>
@@ -353,7 +377,7 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
 
         <div className="mt-8 flex flex-wrap justify-center gap-3 text-sm">
           <a
-            href={whatsappLink(ar ? `مرحباً، شخصيتي العطرية هي ${persona.name.ar}. أرسلوا لي ملفي العطري الكامل واقتراحاتكم.` : `Hi! My scent personality is ${persona.name.en}. Please send me my full scent profile and your suggestions.`)}
+            href={whatsappLink(ar ? `مرحباً، شخصيتي العطرية هي ${t(persona.name)}. أرسلوا لي ملفي العطري الكامل واقتراحاتكم.` : `Hi! My scent personality is ${t(persona.name)}. Please send me my full scent profile and your suggestions.`)}
             target="_blank"
             rel="noopener noreferrer"
             className="rounded-full bg-green-600 text-white px-5 py-2 font-semibold hover:bg-green-700"

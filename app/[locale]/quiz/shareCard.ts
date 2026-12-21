@@ -2,7 +2,7 @@
 // Built on the owner's gold palace frame (public/images/quiz/share-frame.webp, made in ChatGPT):
 // the personality's picture shows through the arch, the words sit below it. No prices and
 // no percentages (owner: people post it to feel proud, so it brags and dares friends instead).
-import type { ResultPersona } from "@/lib/scentQuiz";
+import { say, sayList, type G, type ResultPersona } from "@/lib/scentQuiz";
 
 const W = 1080;
 const H = 1920;
@@ -50,13 +50,14 @@ function fit(ctx: CanvasRenderingContext2D, text: string, font: (size: number) =
 export async function drawShareCard(
   persona: ResultPersona,
   ar: boolean,
+  female = false,
 ): Promise<Blob | null> {
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
-  const t = (l: { en: string; ar: string }) => (ar ? l.ar : l.en);
+  const t = (l: G) => say(l, ar, female);
   // The site's own fonts (next/font gives them generated names, kept in CSS variables).
   const css = getComputedStyle(document.body);
   const arabic = css.getPropertyValue("--font-arabic").trim() || "sans-serif";
@@ -82,7 +83,7 @@ export async function drawShareCard(
     ctx.clip();
     ctx.drawImage(art, ARCH.x + (ARCH.w - w) / 2, ARCH.y + (ARCH.h - h) / 2, w, h);
     // darken the bottom of the arch for the label
-    const shade = ctx.createLinearGradient(0, ARCH.y + ARCH.h - 260, 0, ARCH.y + ARCH.h);
+    const shade = ctx.createLinearGradient(0, ARCH.y + ARCH.h - 340, 0, ARCH.y + ARCH.h);
     shade.addColorStop(0, "rgba(0,0,0,0)");
     shade.addColorStop(1, "rgba(0,0,0,0.85)");
     ctx.fillStyle = shade;
@@ -104,40 +105,59 @@ export async function drawShareCard(
     ctx.shadowBlur = on ? 18 : 0;
   };
 
-  // 3. Inside the arch, at the bottom: the "my hidden personality" label
+  // 3. Inside the arch, at the bottom: the label and the "Certified: …" brag line
   shadow(true);
+  ctx.font = `italic bold 42px ${serif}`;
+  const boast = wrap(ctx, t(persona.boast), ARCH.w - 90).slice(0, 2);
+  let y = ARCH.y + ARCH.h - 40 - (boast.length - 1) * 54;
+  ctx.fillStyle = "rgba(245,213,138,0.8)";
+  ctx.font = `600 26px ${sans}`;
+  ctx.fillText(ar ? "شخصيتي العطرية الخفية" : "MY HIDDEN SCENT PERSONALITY", W / 2, y - 62);
   ctx.fillStyle = GOLD;
-  ctx.font = `600 34px ${sans}`;
-  ctx.fillText(ar ? "شخصيتي العطرية الخفية" : "MY HIDDEN SCENT PERSONALITY", W / 2, ARCH.y + ARCH.h - 40);
-
-  // 4. Below the divider: name, tagline, the flattering line, scent mix
-  ctx.fillStyle = "#ffffff";
-  const name = t(persona.name);
-  fit(ctx, name, (s) => `bold ${s}px ${serif}`, 100, 56, W - 220);
-  ctx.fillText(name, W / 2, 1290);
-
-  ctx.fillStyle = GOLD;
-  fit(ctx, t(persona.tagline), (s) => `${s}px ${sans}`, 44, 30, W - 240);
-  ctx.fillText(t(persona.tagline), W / 2, 1365);
-  shadow(false);
-
-  // The brag line, then their traits: something they're proud to post
-  ctx.fillStyle = "#ffffff";
-  ctx.font = `italic 40px ${serif}`;
-  let y = 1450;
-  for (const line of wrap(ctx, t(persona.boast), W - 260).slice(0, 2)) {
+  ctx.font = `italic bold 42px ${serif}`;
+  for (const line of boast) {
     ctx.fillText(line, W / 2, y);
     y += 54;
   }
-  const traits = (ar ? persona.traits.ar : persona.traits.en).join("  ✦  ");
-  ctx.fillStyle = "rgba(245,213,138,0.85)";
-  fit(ctx, traits, (s) => `600 ${s}px ${sans}`, 30, 22, W - 260);
-  ctx.fillText(traits, W / 2, y + 30);
+
+  // 4. Below the divider: name, tagline, traits, then their personal story in full
+  ctx.fillStyle = "#ffffff";
+  const name = t(persona.name);
+  fit(ctx, name, (s) => `bold ${s}px ${serif}`, 92, 54, W - 220);
+  ctx.fillText(name, W / 2, 1222);
+
+  ctx.fillStyle = GOLD;
+  fit(ctx, t(persona.tagline), (s) => `${s}px ${sans}`, 38, 26, W - 240);
+  ctx.fillText(t(persona.tagline), W / 2, 1282);
+  shadow(false);
+
+  const traits = sayList(persona.traits, ar, female).join("  ✦  ");
+  ctx.fillStyle = "rgba(245,213,138,0.8)";
+  fit(ctx, traits, (s) => `600 ${s}px ${sans}`, 26, 20, W - 260);
+  ctx.fillText(traits, W / 2, 1330);
+
+  // The story: as big as fits between the traits and the dare
+  const top = 1392;
+  const bottom = 1632;
+  let size = 34;
+  let lines: string[] = [];
+  for (; size >= 24; size -= 1) {
+    ctx.font = `${size}px ${sans}`;
+    lines = wrap(ctx, t(persona.story), W - 250);
+    if (lines.length * size * 1.4 <= bottom - top + size) break;
+  }
+  ctx.fillStyle = "rgba(255,255,255,0.92)";
+  y = top;
+  for (const line of lines) {
+    if (y > bottom) break;
+    ctx.fillText(line, W / 2, y);
+    y += size * 1.4;
+  }
 
   // The dare that makes their friends take it too
   ctx.fillStyle = GOLD;
-  ctx.font = `bold 40px ${sans}`;
-  ctx.fillText(ar ? "تظن أنك أندر مني؟ اكتشف 👇" : "Think you're rarer than me? 👇", W / 2, 1690);
+  ctx.font = `bold 38px ${sans}`;
+  ctx.fillText(ar ? "تظن أنك أندر مني؟ اكتشف 👇" : "Think you're rarer than me? 👇", W / 2, 1700);
 
   // 5. Website on the gold banner, dark letters
   ctx.fillStyle = "#2a1a05";
