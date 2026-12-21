@@ -2964,7 +2964,7 @@ var qrcode = function() {
   /* Website control page (owner, 19 Dec 2026): abeerx.com/webadmin shows only the website side,
      with its own login. The POS (admin.html) no longer shows web orders or website settings. */
   html:not(.bx-web) .bx-web-only { display: none !important; }
-  html.bx-web .nav-menu > .nav-btn:not(.web-nav), html.bx-web .nav-menu > .nav-subgroup:not(.web-nav) { display: none !important; }
+  /* 21 Dec 2026 (owner): the website login has full POS control too, so every menu shows on /webadmin. */
   html.bx-web #nav-website-group { display: block !important; }
   html.bx-web #nav-website-caret { display: none; }
   html.bx-web .bx-pos-only { display: none !important; }
@@ -6977,7 +6977,7 @@ function ptCalcText(cost, cfg) {
 
 // ---- Item Catalog card: edit the table ----
 function ptCardHtml() {
-  if (!isAdmin || BX_WEB_MODE) return '';
+  if (!isAdmin) return '';
   const d = ptDraft || (ptDraft = JSON.parse(JSON.stringify(ptCfg())));
   const saved = JSON.stringify(ptCfg()) === JSON.stringify(ptClean(d));
   const q = v => escH(String(v)).replace(/'/g, '&#39;');
@@ -7465,7 +7465,6 @@ const ADMIN_EMAIL = "mustafaalib2@gmail.com";
 const WEB_ADMIN_EMAIL = "website@abeerx.com";
 const BX_WEB_MODE = /^\/webadmin\/?$/i.test(location.pathname);
 if (BX_WEB_MODE) { document.documentElement.classList.add('bx-web'); document.title = 'ABEERX · Website Control'; }
-const BX_WEB_TABS = new Set(['weborders', 'sale', 'imagemgr', 'webeditor', 'coupons', 'analyzer', 'websettings', 'staff', 'catalog']);
 const BX_POS_NO_TABS = new Set(['weborders', 'imagemgr', 'webeditor', 'coupons', 'analyzer', 'websettings']);
 function bxIsWebAdminEmail(e) { return !!e && String(e).toLowerCase() === WEB_ADMIN_EMAIL; }
 function bxWebMoveCards() {
@@ -9413,7 +9412,7 @@ function wrapTablesForMobileScroll() {
 document.addEventListener('DOMContentLoaded', wrapTablesForMobileScroll);
 
 function showTab(name, btn, bypass = false) {
-  if (BX_WEB_MODE ? !BX_WEB_TABS.has(name) : BX_POS_NO_TABS.has(name)) return; // website page vs POS (owner, 19 Dec)
+  if (!BX_WEB_MODE && BX_POS_NO_TABS.has(name)) return; // website tabs only on /webadmin (owner, 19 Dec); /webadmin has everything (21 Dec)
   if(name !== 'sale' && name !== 'quote' && name !== 'weborders' && !(isStaff && ['staff', 'purchase', 'expense', 'parties', 'locstock'].includes(name)) && !isAdmin && !bypass) { if (isStaff) return; pendingTab = name; pendingBtn = btn; openPinModal(); return; }
   toggleMobileSidebar(true);
   document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
@@ -23397,7 +23396,7 @@ function editCatalogItem(name) {
 function catRuleHint(name) {
     const el = document.getElementById('cat-rule-hint'); if (!el) return;
     el.innerHTML = '';
-    if (!name || !isAdmin || BX_WEB_MODE || !purchasesLoaded) return;
+    if (!name || !isAdmin || !purchasesLoaded) return;
     const c = getItemCostKD(name), p = ptPrice(c); if (!p) return;
     el.innerHTML = `💲 Rule: ${escH(ptCalcText(c))} <button type="button" class="sb-link" onclick="catSetVal('price','${p.toFixed(3)}'); catKdTyped();">use</button>`;
 }
