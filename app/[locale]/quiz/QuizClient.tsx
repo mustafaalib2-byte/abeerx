@@ -7,7 +7,7 @@ import { ref, get, runTransaction } from "firebase/database";
 import { db } from "@/lib/firebaseApp";
 import {
   addPoints, Audience, bestMatches, emptyVector, Family, FAMILIES, FAMILY_COLOR, FAMILY_LABEL, familyShares, forMen, isGift,
-  MIN_RESULTS_FOR_STATS, PERSONALITIES, QUESTIONS, QUIZ_COUPON, QUIZ_HOOK, QuizPerfume, saveProfile, ScentVector, topFamily,
+  MIN_RESULTS_FOR_STATS, PERSONALITIES, QUIZ_START_IMAGE, QUESTIONS, QUIZ_COUPON, QUIZ_HOOK, QuizPerfume, saveProfile, ScentVector, topFamily,
 } from "@/lib/scentQuiz";
 import { RETURNS, whatsappLink } from "@/lib/business";
 import { trackEvent } from "@/lib/analytics";
@@ -158,7 +158,10 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
 
   if (stage === "intro") {
     return (
-      <div className="min-h-[80vh] bg-gradient-to-b from-[#120c05] via-[#2a1a08] to-[#120c05] text-white px-4 py-12 flex flex-col items-center">
+      <div className="relative min-h-[80vh] bg-[#120c05] text-white px-4 py-12 overflow-hidden">
+        <Image src={QUIZ_START_IMAGE} alt="" fill priority sizes="100vw" className="object-cover" />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/75 via-black/45 to-black/85" />
+        <div className="relative flex flex-col items-center">
         {friendType && (
           <div className="mb-8 max-w-md w-full text-center bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-sm">
             {ar
@@ -182,12 +185,13 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
               key={a.id}
               type="button"
               onClick={() => start(a.id)}
-              className="rounded-2xl bg-white/10 hover:bg-amber-400/20 border border-white/20 hover:border-amber-300 py-6 px-3 flex flex-col items-center gap-2 transition-all active:scale-95"
+              className="rounded-2xl bg-black/50 backdrop-blur-sm hover:bg-amber-400/20 border border-white/20 hover:border-amber-300 py-6 px-3 flex flex-col items-center gap-2 transition-all active:scale-95"
             >
               <span className="text-4xl">{a.emoji}</span>
               <span className="text-sm font-medium">{ar ? a.ar : a.en}</span>
             </button>
           ))}
+        </div>
         </div>
       </div>
     );
@@ -255,7 +259,7 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
         {persona.image && (
           <>
             <Image src={persona.image} alt="" fill priority sizes="100vw" className="object-cover animate-in fade-in duration-1000" />
-            <div className="absolute inset-0 bg-gradient-to-b from-black/70 via-black/40 to-black/80" />
+            <div className="absolute inset-0 bg-gradient-to-b from-black/75 via-black/60 to-black/85" />
           </>
         )}
         <div className="relative max-w-xl mx-auto text-center animate-in fade-in zoom-in-95 duration-700">

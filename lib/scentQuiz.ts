@@ -75,6 +75,7 @@ export const PERSONALITIES: Record<Family, Personality> = {
     },
     traits: { en: ["Spontaneous", "Optimistic", "Adventurous"], ar: ["عفوي", "متفائل", "مغامر"] },
     gradient: ["#06222e", "#1d6f8c"],
+    image: "/images/quiz/fresh.jpg",
   },
   floral: {
     id: "floral",
@@ -91,6 +92,7 @@ export const PERSONALITIES: Record<Family, Personality> = {
     },
     traits: { en: ["Elegant", "Caring", "Creative"], ar: ["أنيق", "حنون", "مبدع"] },
     gradient: ["#2b0d18", "#8c3553"],
+    image: "/images/quiz/floral.jpg",
   },
   sweet: {
     id: "sweet",
@@ -107,6 +109,7 @@ export const PERSONALITIES: Record<Family, Personality> = {
     },
     traits: { en: ["Fun", "Magnetic", "Warm-hearted"], ar: ["مرح", "جذّاب", "طيب القلب"] },
     gradient: ["#2a1407", "#9a5a22"],
+    image: "/images/quiz/sweet.jpg",
   },
   woody: {
     id: "woody",
@@ -123,6 +126,7 @@ export const PERSONALITIES: Record<Family, Personality> = {
     },
     traits: { en: ["Calm", "Trusted", "Refined"], ar: ["هادئ", "موثوق", "راقٍ"] },
     gradient: ["#0f150c", "#3e4d2c"],
+    image: "/images/quiz/woody.jpg",
   },
 };
 
@@ -404,6 +408,9 @@ export function saveProfile(p: SavedProfile) {
     /* private mode: the result just isn't remembered */
   }
 }
+
+/** Artwork behind the quiz's start screen. */
+export const QUIZ_START_IMAGE = "/images/quiz/start.jpg";
 
 /** The hook used on the buttons that open the quiz (owner's wording, 21 Dec 2026). */
 export const QUIZ_HOOK: L = {
