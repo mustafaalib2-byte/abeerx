@@ -1,6 +1,7 @@
 "use client";
 
 import QuizNudge from "@/components/QuizNudge";
+import { TrustCompact } from "@/components/TrustStrip";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { Product } from "@/types/product";
@@ -181,6 +182,7 @@ export default function ProductPageClient({ product, locale }: { product: Produc
           </div>
 
           {isAvailable && <DeliveryPromiseCard locale={locale} className="mb-6" />}
+          <TrustCompact locale={locale} />
 
           {!isAvailable && (
             <StockRequest item={currentVariant?.key || product.name} sku={currentVariant?.sku || product.sku} size={currentVariant?.size} isArabic={isArabic} />

@@ -1,5 +1,6 @@
 "use client";
 
+import { RETURNS } from "@/lib/business";
 import { useCart } from "./CartContext";
 import Link from "next/link";
 import Image from "next/image";
@@ -172,6 +173,9 @@ export function CartDrawer({ locale }: { locale: string }) {
             >
               {isArabic ? "إتمام الطلب" : "Secure Checkout"}
             </Link>
+            <p className="mt-3 text-center text-xs text-muted-foreground">
+              {isArabic ? `عطور أصلية 100% · الدفع عند الاستلام · إرجاع خلال ${RETURNS.returnDays} يوماً` : `100% original · Pay on delivery · ${RETURNS.returnDays}-day returns`}
+            </p>
           </div>
         )}
       </div>

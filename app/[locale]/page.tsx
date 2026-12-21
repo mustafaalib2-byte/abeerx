@@ -219,11 +219,11 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
       <section className="py-20 border-t border-border px-4 bg-background">
         <div className="container mx-auto grid grid-cols-1 md:grid-cols-4 gap-8 text-center text-foreground">
           <div>
-            <h3 className="font-serif text-lg mb-2">{isArabic ? "عطور عالمية وعربية" : "Designer & Arabic Perfumes"}</h3>
+            <h3 className="font-serif text-lg mb-2">{isArabic ? "عطور أصلية 100%" : "100% Original Perfumes"}</h3>
             <p className="text-sm text-muted-foreground">
               {isArabic
-                ? "كل عطر يُباع باسم الدار المصنعة له."
-                : "Every perfume is sold under its own maker's name."}
+                ? "كل عبوة أصلية، من الماركة المكتوبة عليها."
+                : "Every bottle is genuine, from the brand on the label."}
             </p>
           </div>
           <div>
