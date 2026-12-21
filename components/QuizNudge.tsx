@@ -4,8 +4,9 @@
 // to take the quiz.
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import type { Product } from "@/types/product";
-import { isGift, personaFor, productVector, QUIZ_HOOK, readProfile, SavedProfile, similarity } from "@/lib/scentQuiz";
+import { isGift, personaFor, productVector, QUIZ_HOOK, QUIZ_START_IMAGE, readProfile, SavedProfile, similarity } from "@/lib/scentQuiz";
 
 export default function QuizNudge({ product, locale }: { product: Product; locale: string }) {
   const ar = locale === "ar";
@@ -20,7 +21,9 @@ export default function QuizNudge({ product, locale }: { product: Product; local
     const persona = personaFor(profile.v);
     return (
       <div className="mb-6 flex items-center gap-3 border border-amber-400 bg-amber-50 text-amber-950 px-4 py-3 text-sm">
-        <span className="text-2xl">{persona.emoji}</span>
+        {persona.image ? (
+          <span className="relative w-10 h-10 shrink-0 rounded-full overflow-hidden"><Image src={persona.image} alt="" fill sizes="40px" className="object-cover" /></span>
+        ) : <span className="text-2xl">{persona.emoji}</span>}
         <span>
           <b>{Math.round(fit * 100)}% {ar ? "تطابق" : "match"}</b>{" "}
           {ar ? `مع شخصيتك العطرية: ${persona.name.ar}` : `for your scent personality: ${persona.name.en}`}
@@ -31,7 +34,7 @@ export default function QuizNudge({ product, locale }: { product: Product; local
 
   return (
     <Link href={`/${locale}/quiz`} className="mb-6 flex items-center gap-3 bg-gradient-to-r from-[#1a1206] to-[#5c3d0e] text-white px-4 py-3 text-sm hover:opacity-90">
-      <span className="text-2xl">🔮</span>
+      <span className="relative w-10 h-10 shrink-0 rounded-full overflow-hidden ring-1 ring-amber-400/70"><Image src={QUIZ_START_IMAGE} alt="" fill sizes="40px" className="object-cover scale-150" /></span>
       <span className="flex-1">
         <b className="block">{ar ? QUIZ_HOOK.ar : QUIZ_HOOK.en}</b>
         <span className="text-white/75 text-xs">

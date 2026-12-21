@@ -289,6 +289,17 @@ export const QUESTIONS: Question[] = [
   },
 ];
 
+/**
+ * Picture for an answer: public/images/quiz/tiles/NN.jpg, numbered through all answers in
+ * question order (cut from the owner's ChatGPT icon sheet, /mnt/project-files/scent-quiz/art).
+ * Answers 30-33 are the start screen's "who is it for" buttons.
+ */
+export function answerImage(question: number, answer: number): string {
+  let n = answer;
+  for (let i = 0; i < question; i++) n += QUESTIONS[i].answers.length;
+  return `/images/quiz/tiles/${String(n).padStart(2, "0")}.jpg`;
+}
+
 export const emptyVector = (): ScentVector => ({ oud: 0, fresh: 0, floral: 0, sweet: 0, woody: 0 });
 
 export function addPoints(v: ScentVector, p: Partial<ScentVector>): ScentVector {

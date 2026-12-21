@@ -6,7 +6,7 @@ import Image from "next/image";
 import { ref, get, runTransaction } from "firebase/database";
 import { db } from "@/lib/firebaseApp";
 import {
-  addPoints, Audience, bestMatches, emptyVector, FAMILY_COLOR, FAMILY_LABEL, familyShares, forMen, isGift,
+  addPoints, answerImage, Audience, bestMatches, emptyVector, FAMILY_COLOR, FAMILY_LABEL, familyShares, forMen, isGift,
   MIN_RESULTS_FOR_STATS, PERSONALITIES, personaFor, personaFromKey, QUIZ_START_IMAGE, QUESTIONS, QUIZ_COUPON, QUIZ_HOOK, QuizPerfume, saveProfile, ScentVector, topFamily,
 } from "@/lib/scentQuiz";
 import { RETURNS, whatsappLink } from "@/lib/business";
@@ -16,11 +16,11 @@ import { drawShareCard } from "./shareCard";
 type Stage = "intro" | "questions" | "reveal" | "result";
 type Coupon = { type: string; value: number; min_order_value?: number; active?: boolean };
 
-const AUDIENCES: { id: Audience; emoji: string; en: string; ar: string }[] = [
-  { id: "men", emoji: "🧔", en: "Me (he)", ar: "أنا (رجل)" },
-  { id: "women", emoji: "👩", en: "Me (she)", ar: "أنا (امرأة)" },
-  { id: "giftHim", emoji: "🎁", en: "A gift for him", ar: "هدية له" },
-  { id: "giftHer", emoji: "💝", en: "A gift for her", ar: "هدية لها" },
+const AUDIENCES: { id: Audience; img: string; en: string; ar: string }[] = [
+  { id: "men", img: "/images/quiz/tiles/30.jpg", en: "Me (he)", ar: "أنا (رجل)" },
+  { id: "women", img: "/images/quiz/tiles/31.jpg", en: "Me (she)", ar: "أنا (امرأة)" },
+  { id: "giftHim", img: "/images/quiz/tiles/32.jpg", en: "A gift for him", ar: "هدية له" },
+  { id: "giftHer", img: "/images/quiz/tiles/33.jpg", en: "A gift for her", ar: "هدية لها" },
 ];
 
 export default function QuizClient({ locale, candidates }: { locale: string; candidates: QuizPerfume[] }) {
@@ -169,7 +169,6 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
               : <>Your friend got <b>{friend.name.en} {friend.emoji}</b>. What are you?</>}
           </div>
         )}
-        <div className="text-6xl mb-6 animate-bounce">🔮</div>
         <h1 className="text-3xl md:text-5xl font-serif text-center max-w-2xl leading-tight">{t(QUIZ_HOOK)}</h1>
         <p className="mt-4 text-white/70 text-center max-w-md">
           {ar
@@ -185,10 +184,10 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
               key={a.id}
               type="button"
               onClick={() => start(a.id)}
-              className="rounded-2xl bg-black/50 backdrop-blur-sm hover:bg-amber-400/20 border border-white/20 hover:border-amber-300 py-6 px-3 flex flex-col items-center gap-2 transition-all active:scale-95"
+              className="group relative aspect-square overflow-hidden rounded-2xl bg-black/50 border border-white/20 hover:border-amber-300 transition-all active:scale-95"
             >
-              <span className="text-4xl">{a.emoji}</span>
-              <span className="text-sm font-medium">{ar ? a.ar : a.en}</span>
+              <Image src={a.img} alt="" fill sizes="(max-width: 640px) 50vw, 220px" className="object-cover group-hover:scale-110 transition-transform duration-500" />
+              <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent pt-8 pb-3 text-sm font-medium">{ar ? a.ar : a.en}</span>
             </button>
           ))}
         </div>
@@ -199,6 +198,7 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
 
   if (stage === "questions") {
     const q = QUESTIONS[step];
+    const wide = (i: number) => q.answers.length === 5 && i === 4;
     const prev = step > 0 ? QUESTIONS[step - 1].reaction : null;
     return (
       <div className="min-h-[80vh] bg-gradient-to-b from-[#120c05] via-[#2a1a08] to-[#120c05] text-white px-4 py-8 flex flex-col items-center">
@@ -212,16 +212,16 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
           </div>
           {prev && <p key={`r${step}`} className="mt-6 text-center text-amber-300 text-sm animate-in fade-in slide-in-from-bottom-2 duration-500">{t(prev)}</p>}
           <h2 key={`q${step}`} className="mt-4 mb-6 text-2xl md:text-3xl font-serif text-center animate-in fade-in duration-500">{t(gift ? q.qGift : q.q)}</h2>
-          <div className={`grid gap-3 ${q.answers.length === 3 ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2"}`}>
+          <div className={`grid gap-3 ${q.answers.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
             {q.answers.map((a, i) => (
               <button
                 key={`${step}-${i}`}
                 type="button"
                 onClick={() => answer(a.points)}
-                className={`group relative rounded-2xl bg-gradient-to-br ${a.bg} p-4 min-h-32 flex flex-col items-center justify-center gap-2 text-center shadow-lg border border-white/10 hover:border-white/60 hover:scale-[1.03] active:scale-95 transition-all ${q.answers.length === 5 && i === 4 ? "col-span-2" : ""}`}
+                className={`group relative overflow-hidden rounded-2xl bg-gradient-to-br ${a.bg} shadow-lg border border-white/10 hover:border-amber-300 active:scale-95 transition-all ${wide(i) ? "col-span-2 aspect-[3/1]" : q.answers.length === 3 ? "aspect-[3/4]" : "aspect-square"}`}
               >
-                <span className="text-4xl drop-shadow group-hover:scale-110 transition-transform">{a.emoji}</span>
-                <span className="text-sm font-semibold drop-shadow">{t(a.label)}</span>
+                <Image src={answerImage(step, i)} alt="" fill sizes="(max-width: 640px) 50vw, 300px" className="object-cover group-hover:scale-110 transition-transform duration-500" />
+                <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/60 to-transparent px-2 pt-8 pb-3 text-sm font-semibold text-center">{t(a.label)}</span>
               </button>
             ))}
           </div>
@@ -233,7 +233,9 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
   if (stage === "reveal") {
     return (
       <div className="min-h-[80vh] bg-[#120c05] text-white flex flex-col items-center justify-center px-4 text-center">
-        <div className="text-7xl animate-spin [animation-duration:2s]">🔮</div>
+        <div className="relative w-40 h-40 rounded-full overflow-hidden ring-2 ring-amber-400/70 animate-pulse shadow-[0_0_60px_rgba(251,191,36,0.45)]">
+          <Image src={QUIZ_START_IMAGE} alt="" fill sizes="160px" className="object-cover scale-150" />
+        </div>
         <p className="mt-6 text-xl font-serif">{ar ? "نقرأ إجاباتك…" : "Reading your answers…"}</p>
         <p className="mt-2 text-white/60 text-sm">{ar ? "نكشف شخصيتك العطرية الخفية" : "Revealing your hidden scent personality"}</p>
       </div>
@@ -266,7 +268,7 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
           <p className="text-xs uppercase tracking-[0.3em] text-white/70">
             {gift ? (ar ? "شخصيته العطرية الخفية" : "Their hidden scent personality") : (ar ? "شخصيتك العطرية الخفية" : "Your hidden scent personality")}
           </p>
-          <div className="text-7xl my-4">{persona.emoji}</div>
+          {persona.image ? <div className="h-6" /> : <div className="text-7xl my-4">{persona.emoji}</div>}
           <h1 className="text-4xl md:text-5xl font-serif">{t(persona.name)}</h1>
           <p className="mt-3 text-amber-200 font-medium">{t(persona.tagline)}</p>
           {persona.side && <p className="mt-2 text-sm text-white/90">{t(persona.side)}</p>}

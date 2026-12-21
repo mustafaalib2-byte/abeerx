@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { bestMatches, forMen, isGift, personaFor, QUIZ_HOOK, QuizPerfume, readProfile, SavedProfile } from "@/lib/scentQuiz";
+import { bestMatches, forMen, isGift, personaFor, QUIZ_HOOK, QUIZ_START_IMAGE, QuizPerfume, readProfile, SavedProfile } from "@/lib/scentQuiz";
 
 export default function QuizTeaser({ locale, candidates }: { locale: string; candidates: QuizPerfume[] }) {
   const ar = locale === "ar";
@@ -30,7 +30,7 @@ export default function QuizTeaser({ locale, candidates }: { locale: string; can
         <div className="relative container mx-auto">
           <div className="flex items-baseline justify-between mb-6 gap-4">
             <h2 className="text-2xl md:text-3xl font-serif">
-              {persona.emoji} {ar ? `مختارة لـ ${persona.name.ar}` : `Picked for ${persona.name.en}`}
+              {ar ? `مختارة لـ ${persona.name.ar}` : `Picked for ${persona.name.en}`}
             </h2>
             <Link href={`/${locale}/quiz`} className="text-sm text-amber-200 hover:underline whitespace-nowrap">
               {ar ? "أعد الاختبار" : "Retake quiz"}
@@ -55,7 +55,9 @@ export default function QuizTeaser({ locale, candidates }: { locale: string; can
   return (
     <section className="px-4 py-10 bg-gradient-to-r from-[#120c05] via-[#3a2509] to-[#120c05] text-white">
       <Link href={`/${locale}/quiz`} className="group container mx-auto flex flex-col md:flex-row items-center justify-center gap-4 md:gap-8 text-center md:text-start">
-        <span className="text-5xl group-hover:scale-110 transition-transform">🔮</span>
+        <span className="relative w-20 h-20 shrink-0 rounded-full overflow-hidden ring-2 ring-amber-400/70 group-hover:scale-110 transition-transform">
+          <Image src={QUIZ_START_IMAGE} alt="" fill sizes="80px" className="object-cover scale-150" />
+        </span>
         <span>
           <span className="block text-2xl md:text-3xl font-serif">{ar ? QUIZ_HOOK.ar : QUIZ_HOOK.en}</span>
           <span className="block text-sm text-white/70 mt-1">
