@@ -38,6 +38,8 @@ export type Personality = {
   smellsLike: L;
   traits: { en: string[]; ar: string[] };
   gradient: [string, string];
+  /** Artwork (public/images/quiz), shown behind the result and on the share card. */
+  image?: string;
 };
 
 export const PERSONALITIES: Record<Family, Personality> = {
@@ -56,6 +58,7 @@ export const PERSONALITIES: Record<Family, Personality> = {
     },
     traits: { en: ["Confident", "Mysterious", "Generous"], ar: ["واثق", "غامض", "كريم"] },
     gradient: ["#1a1206", "#5c3d0e"],
+    image: "/images/quiz/oud.jpg",
   },
   fresh: {
     id: "fresh",

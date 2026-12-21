@@ -22,6 +22,15 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): st
   return lines;
 }
 
+function loadImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new window.Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
 export async function drawShareCard(
   persona: Personality,
   shares: { family: Family; pct: number }[],
@@ -55,6 +64,24 @@ export async function drawShareCard(
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, W, H);
 
+  // Artwork (our own file, so the canvas can still be saved), shaded so the words read well.
+  // With artwork, the picture fills the upper half on its own and the words sit below it.
+  const img = persona.image ? await loadImage(persona.image) : null;
+  if (img) {
+    const scale = Math.max(W / img.width, H / img.height);
+    const w = img.width * scale;
+    const h = img.height * scale;
+    ctx.drawImage(img, (W - w) / 2, (H - h) / 2 - 300, w, h);
+    const shade = ctx.createLinearGradient(0, 0, 0, H);
+    shade.addColorStop(0, "rgba(0,0,0,0.6)");
+    shade.addColorStop(0.18, "rgba(0,0,0,0.1)");
+    shade.addColorStop(0.45, "rgba(0,0,0,0.15)");
+    shade.addColorStop(0.6, "rgba(0,0,0,0.85)");
+    shade.addColorStop(1, "rgba(0,0,0,0.95)");
+    ctx.fillStyle = shade;
+      ctx.fillRect(0, 0, W, H);
+  }
+
   // Frame
   ctx.strokeStyle = "rgba(255,215,140,0.6)";
   ctx.lineWidth = 4;
@@ -66,36 +93,40 @@ export async function drawShareCard(
 
   ctx.fillStyle = "rgba(255,255,255,0.8)";
   ctx.font = `36px ${sans}`;
-  ctx.fillText(ar ? "شخصيتي العطرية الخفية" : "MY HIDDEN SCENT PERSONALITY", W / 2, 330);
+  ctx.fillText(ar ? "شخصيتي العطرية الخفية" : "MY HIDDEN SCENT PERSONALITY", W / 2, img ? 260 : 330);
 
-  ctx.font = `220px ${sans}`;
-  ctx.fillText(persona.emoji, W / 2, 640);
+  // Without artwork the emoji is the picture; with it, everything moves down under the art.
+  const top = img ? 310 : 0;
+  if (!img) {
+    ctx.font = `220px ${sans}`;
+    ctx.fillText(persona.emoji, W / 2, 640);
+  }
 
   ctx.fillStyle = "#ffffff";
   ctx.font = `bold 104px ${serif}`;
-  ctx.fillText(t(persona.name), W / 2, 820);
+  ctx.fillText(t(persona.name), W / 2, 820 + top);
 
   ctx.fillStyle = "#f5d58a";
   ctx.font = `44px ${sans}`;
-  ctx.fillText(t(persona.tagline), W / 2, 910);
+  ctx.fillText(t(persona.tagline), W / 2, 900 + top);
 
   ctx.fillStyle = "rgba(255,255,255,0.9)";
   ctx.font = `italic 40px ${serif}`;
-  let y = 1020;
+  let y = 990 + top;
   for (const line of wrap(ctx, `“${t(persona.smellsLike)}”`, W - 240)) {
     ctx.fillText(line, W / 2, y);
     y += 56;
   }
 
   // Scent DNA bars
-  y += 50;
+  y += img ? 30 : 50;
   ctx.font = `bold 34px ${sans}`;
   ctx.fillStyle = "rgba(255,255,255,0.75)";
   ctx.fillText(ar ? "الحمض النووي العطري" : "MY SCENT DNA", W / 2, y);
   y += 50;
   const left = 160;
   const barW = W - 320;
-  for (const s of shares.filter((r) => r.pct > 0).slice(0, 4)) {
+  for (const s of shares.filter((r) => r.pct > 0).slice(0, img ? 2 : 4)) {
     ctx.font = `34px ${sans}`;
     ctx.fillStyle = "#ffffff";
     ctx.textAlign = ar ? "right" : "left";
@@ -107,17 +138,17 @@ export async function drawShareCard(
     ctx.fillStyle = FAMILY_COLOR[s.family];
     const w = (barW * s.pct) / 100;
     ctx.fillRect(ar ? left + barW - w : left, y + 50, w, 18);
-    y += 105;
+    y += img ? 88 : 105;
   }
   ctx.textAlign = "center";
 
   // Call to action
   ctx.fillStyle = "#f5d58a";
   ctx.font = `bold 46px ${sans}`;
-  ctx.fillText(ar ? "اكتشف شخصيتك أنت 👇" : "What's yours? Take the quiz 👇", W / 2, H - 230);
+  ctx.fillText(ar ? "اكتشف شخصيتك أنت 👇" : "What's yours? Take the quiz 👇", W / 2, H - (img ? 170 : 230));
   ctx.fillStyle = "#ffffff";
   ctx.font = `bold 58px ${sans}`;
-  ctx.fillText("abeerx.com/quiz", W / 2, H - 150);
+  ctx.fillText("abeerx.com/quiz", W / 2, H - (img ? 95 : 150));
 
   return new Promise((resolve) => canvas.toBlob((b) => resolve(b), "image/png"));
 }

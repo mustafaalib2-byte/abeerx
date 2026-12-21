@@ -248,8 +248,17 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
   return (
     <div className="bg-background">
       {/* The personality card (also what the share image shows) */}
-      <section className="text-white px-4 py-12" style={{ background: `linear-gradient(160deg, ${persona.gradient[0]}, ${persona.gradient[1]})` }}>
-        <div className="max-w-xl mx-auto text-center animate-in fade-in zoom-in-95 duration-700">
+      <section
+        className="relative text-white px-4 py-12 overflow-hidden"
+        style={{ background: `linear-gradient(160deg, ${persona.gradient[0]}, ${persona.gradient[1]})` }}
+      >
+        {persona.image && (
+          <>
+            <Image src={persona.image} alt="" fill priority sizes="100vw" className="object-cover animate-in fade-in duration-1000" />
+            <div className="absolute inset-0 bg-gradient-to-b from-black/70 via-black/40 to-black/80" />
+          </>
+        )}
+        <div className="relative max-w-xl mx-auto text-center animate-in fade-in zoom-in-95 duration-700">
           <p className="text-xs uppercase tracking-[0.3em] text-white/70">
             {gift ? (ar ? "شخصيته العطرية الخفية" : "Their hidden scent personality") : (ar ? "شخصيتك العطرية الخفية" : "Your hidden scent personality")}
           </p>

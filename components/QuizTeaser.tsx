@@ -20,8 +20,14 @@ export default function QuizTeaser({ locale, candidates }: { locale: string; can
   if (mine && picks.length > 0) {
     const persona = PERSONALITIES[mine.type];
     return (
-      <section className="py-12 px-4 text-white" style={{ background: `linear-gradient(160deg, ${persona.gradient[0]}, ${persona.gradient[1]})` }}>
-        <div className="container mx-auto">
+      <section className="relative py-12 px-4 text-white overflow-hidden" style={{ background: `linear-gradient(160deg, ${persona.gradient[0]}, ${persona.gradient[1]})` }}>
+        {persona.image && (
+          <>
+            <Image src={persona.image} alt="" fill sizes="100vw" className="object-cover" />
+            <div className="absolute inset-0 bg-black/60" />
+          </>
+        )}
+        <div className="relative container mx-auto">
           <div className="flex items-baseline justify-between mb-6 gap-4">
             <h2 className="text-2xl md:text-3xl font-serif">
               {persona.emoji} {ar ? `مختارة لـ ${persona.name.ar}` : `Picked for ${persona.name.en}`}
