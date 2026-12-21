@@ -4369,6 +4369,7 @@ var qrcode = function() {
 
     <!-- SETTINGS PANEL -->
     <div id="panel-catalog" class="panel">
+      <div id="pt-card"></div>
       <div class="card" style="border-left: 5px solid var(--brand-pink);">
         <div class="card-title">➕ Add or Edit a Perfume <span style="float:right; display:flex; gap:6px;"><button type="button" class="btn btn-outline sb-small" style="color:#1d6b4f; border-color:#1d6b4f;" onclick="bpOpen()" title="Product photos + one barcode photo: the photos go to the item with that barcode (also from staff phones)">📷 Photos by barcode</button><button type="button" class="btn btn-outline sb-small" style="color:var(--brand-pink); border-color:var(--brand-pink);" onclick="piOpen()" title="Many new perfumes? Photograph the boxes and let ChatGPT name them">📸 New items from photos</button></span></div>
         <p style="font-size:0.9rem; color:var(--muted); margin-bottom:15px; line-height:1.5;">
@@ -4403,7 +4404,7 @@ var qrcode = function() {
           <label class="sb-f"><span>Category * <i id="cat-cat-by"></i></span><select id="cat-new-category" onchange="catCategoryChanged()"></select></label>
           <label class="sb-f"><span>Sub category *</span><select id="cat-new-sub" onchange="catMarkEdited('subCategory')"></select></label>
           <label class="sb-f"><span>Sale price DH <i title="Type the price in DH: it is changed to KD at the rate below and rounded to 0.025 KD">→ KD</i></span><input type="number" id="cat-new-priceDh" min="0" step="0.01" placeholder="type DH" oninput="catDhChanged()"></label>
-          <label class="sb-f"><span>Sale price KD *</span><input type="number" id="cat-new-price" min="0" step="0.001" placeholder="0.000" oninput="catKdTyped()"><em class="dh-calc" id="cat-dh-calc"></em></label>
+          <label class="sb-f"><span>Sale price KD *</span><input type="number" id="cat-new-price" min="0" step="0.001" placeholder="0.000" oninput="catKdTyped()"><em class="dh-calc" id="cat-dh-calc"></em><em class="dh-calc" id="cat-rule-hint" style="color:#1d6b4f;"></em></label>
           <label class="sb-f"><span>SKU (auto)</span><input type="text" id="cat-new-sku" readonly style="background:#f4f2ef; color:var(--muted); font-weight:bold;"></label>
           <div class="dh-rate-line" style="grid-column:1 / -1;">DH price rate: 1 KD = <input type="number" id="cat-dh-rate" min="0" step="0.0001" oninput="catDhRateChanged()"> DH <span id="cat-dh-rate-btns"></span> <span>(KD price rounded to the nearest 0.025)</span></div>
           <label class="sb-f"><span>Brand</span><input type="text" id="cat-new-brand" list="pf-list-brand" placeholder="e.g. CHRISTIAN DIOR" oninput="catMarkEdited('brand')"></label>
@@ -5357,6 +5358,7 @@ var qrcode = function() {
         <select id="sb-bulk-sub" style="width:auto; max-width:230px; padding:4px 6px; font-size:0.8rem;" title="Sub category for the ticked new items"></select>
         <button type="button" class="btn btn-outline sb-small" onclick="sbApplyBulk()">Apply</button>
         <span class="dh-rate-line" title="Sale prices typed in DH are changed to KD at this rate and rounded to 0.025 KD">DH price rate: 1 KD = <input type="number" id="sb-dh-rate" min="0" step="0.0001" oninput="sbDhRateChanged()"> DH <span id="sb-dh-rate-btns"></span></span>
+        <button type="button" class="btn btn-outline sb-small admin-only" onclick="sbRuleAll()" title="Sale price of each new item = its cost on this bill × your sale price rule (Item Catalog → 💲 Sale price rule)">💲 Prices from cost</button>
         <span style="flex:1"></span>
         <label class="sb-tick" title="Write new item names in CAPITALS, like your item list"><input type="checkbox" checked onchange="sbSetUpper(this.checked)"> CAPITALS</label>
         <button type="button" id="sb-desc-btn" class="btn btn-sage sb-small" onclick="sbWriteDescriptions(false)" title="ChatGPT writes English and Arabic descriptions and fills empty scent family, accords and notes of each new item">✨ Write descriptions</button>
@@ -6908,7 +6910,7 @@ function sbDhInit() {
 function sbDhRateNow() { return parseFloat((document.getElementById('sb-dh-rate') || {}).value); }
 function sbDhSet(i, v) {
   const l = sbLines[i]; if (!l || !l.nw) return;
-  l.nw.priceDh = v;
+  l.nw.priceDh = v; l.nw.priceBy = '';
   const rate = sbDhRateNow(), kdEl = document.getElementById('sb-kd-' + i), calc = document.getElementById('sb-dhcalc-' + i);
   if (!(parseFloat(v) > 0)) { if (calc) calc.textContent = ''; return; }
   if (!(rate > 0)) { if (calc) calc.textContent = '⚠️ type the DH price rate at the top'; return; }
@@ -6918,12 +6920,242 @@ function sbDhSet(i, v) {
 }
 function sbKdSet(i, v) {
   const l = sbLines[i]; if (!l || !l.nw) return;
-  l.nw.price = v;
+  l.nw.price = v; l.nw.priceBy = '';
   if (l.nw.priceDh) { l.nw.priceDh = ''; const d = document.getElementById('sb-dh-' + i), c = document.getElementById('sb-dhcalc-' + i); if (d) d.value = ''; if (c) c.textContent = ''; }
 }
 function sbDhRateChanged() {
   dhSaleRateSave(sbDhRateNow());
   sbLines.forEach((l, i) => { if (l.nw && parseFloat(l.nw.priceDh) > 0) sbDhSet(i, l.nw.priceDh); });
+}
+// ==========================================================================
+// SALE PRICE RULE (added 2026-12-21): the owner's Google Sheet worked out the sale price from the
+// cost (KD) with a table of multipliers, rounded to 0.25 KD:
+//   MROUND(cost × (≤3: 4, ≤8: 3.5, ≤10: 3, ≤15: 2.5, ≤20: 2, ≤25: 1.9, ≤30: 1.8, ≤35: 1.75, ≤40: 1.7, ≤45: 1.6, above: 1.5), 0.25)
+// The same table now lives in the POS (Item Catalog → 💲 Sale price rule) and the owner can change it.
+// Saved in branchPrivate/priceTiers (admin only, like the minimum price %), never on a staff device.
+// It fills the sale price of new items on a supplier bill, and "Check prices" compares every item's
+// price with the rule and changes the ticked ones (a backup of the old prices is downloaded first).
+// ==========================================================================
+const PT_DEFAULT = { step: 0.25, above: 1.5, tiers: [[3, 4], [8, 3.5], [10, 3], [15, 2.5], [20, 2], [25, 1.9], [30, 1.8], [35, 1.75], [40, 1.7], [45, 1.6]] };
+let ptDraft = null; // the table being edited (not saved yet)
+let ptOpen = false; // the card is folded until the owner opens it
+function ptClean(c) {
+  c = c || {};
+  let tiers = Array.isArray(c.tiers) ? c.tiers : (c.tiers ? Object.values(c.tiers) : []);
+  tiers = tiers.map(t => Array.isArray(t) ? [Number(t[0]), Number(t[1])] : [Number(t && t.upTo), Number(t && t.x)])
+    .filter(t => t[0] > 0 && t[1] > 0).sort((a, b) => a[0] - b[0]);
+  const step = Number(c.step) > 0 ? Number(c.step) : 0;
+  const above = Number(c.above) > 0 ? Number(c.above) : 0;
+  return { tiers, step, above };
+}
+function ptCfg() {
+  const p = (bxPrivRaw && bxPrivRaw.priceTiers) || null;
+  if (!p) return ptClean(PT_DEFAULT);
+  const c = ptClean(p);
+  if (!c.step) c.step = PT_DEFAULT.step;
+  if (!c.above && !c.tiers.length) return ptClean(PT_DEFAULT);
+  return c;
+}
+function ptMult(cost, cfg) {
+  cfg = cfg || ptCfg(); cost = Number(cost) || 0;
+  for (const t of cfg.tiers) if (cost <= t[0] + 1e-9) return t[1];
+  return cfg.above || (cfg.tiers.length ? cfg.tiers[cfg.tiers.length - 1][1] : 1);
+}
+// Sale price (KD) for a cost (KD): cost × multiplier, rounded to the nearest step like MROUND
+// (halves go up). Never below one step for a cost above 0. 0 when there is no cost.
+function ptPrice(cost, cfg) {
+  cfg = cfg || ptCfg(); cost = Number(cost) || 0;
+  if (!(cost > 0)) return 0;
+  const raw = cost * ptMult(cost, cfg), step = cfg.step || 0.001;
+  const q = Math.floor(Math.round(raw / step * 1e6) / 1e6 + 0.5);
+  return r3(Math.max(1, q) * step);
+}
+function ptCalcText(cost, cfg) {
+  cfg = cfg || ptCfg(); const p = ptPrice(cost, cfg); if (!p) return '';
+  return `cost KD ${fmt(cost)} × ${ptMult(cost, cfg)} = ${fmt(cost * ptMult(cost, cfg))} → KD ${fmt(p)}`;
+}
+
+// ---- Item Catalog card: edit the table ----
+function ptCardHtml() {
+  if (!isAdmin || BX_WEB_MODE) return '';
+  const d = ptDraft || (ptDraft = JSON.parse(JSON.stringify(ptCfg())));
+  const saved = JSON.stringify(ptCfg()) === JSON.stringify(ptClean(d));
+  const q = v => escH(String(v)).replace(/'/g, '&#39;');
+  const prev = i => i > 0 ? d.tiers[i - 1][0] : 0;
+  const exCost = i => { const lo = prev(i), hi = d.tiers[i][0]; return hi > 0 ? hi : lo; };
+  const rows = d.tiers.map((t, i) => `<tr>
+      <td style="color:var(--muted); white-space:nowrap;">${i ? `above ${fmt(prev(i))} up to` : 'up to'}</td>
+      <td><input type="number" step="0.5" min="0" value="${q(t[0])}" style="width:90px; padding:4px 6px;" oninput="ptEdit(${i},0,this.value)" onchange="ptDraw()"></td>
+      <td>× <input type="number" step="0.05" min="0" value="${q(t[1])}" style="width:80px; padding:4px 6px;" oninput="ptEdit(${i},1,this.value)" onchange="ptDraw()"></td>
+      <td style="color:var(--muted); font-size:0.8rem;">e.g. cost ${fmt(exCost(i))} → <b style="color:var(--text);">KD ${fmt(ptPrice(exCost(i), ptClean(Object.assign({}, d, { step: Number(d.step) || PT_DEFAULT.step }))))}</b></td>
+      <td><button type="button" class="sb-link" onclick="ptDelRow(${i})" title="Remove this line">✕</button></td></tr>`).join('');
+  const last = d.tiers.length ? d.tiers[d.tiers.length - 1][0] : 0;
+  const cur = ptCfg(), short = cur.tiers.map(t => `≤${t[0]} ×${t[1]}`).concat(`above ×${cur.above}`).join(' · ');
+  return `<div class="card" style="border-left:5px solid #1d6b4f;">
+    <div class="card-title" style="color:#1d6b4f; margin-bottom:${ptOpen ? '10px' : '0'};"><span style="cursor:pointer;" onclick="ptOpen=!ptOpen; ptDraw();">${ptOpen ? '▾' : '▸'} 💲 Sale price rule (from cost)</span> <span style="float:right; display:flex; gap:6px;"><button type="button" class="btn btn-outline sb-small" onclick="ptOpen=!ptOpen; ptDraw();">${ptOpen ? 'Close' : '✏️ Change rule'}</button><button type="button" class="btn btn-outline sb-small" onclick="ptCheckOpen()" title="Compare every item's sale price with this rule and change the ones you tick">📈 Check item prices</button></span>
+      ${ptOpen ? '' : `<div style="font-size:0.78rem; color:var(--muted); font-weight:400; font-family:inherit; margin-top:4px;">Cost KD: ${escH(short)} · round to ${fmt(cur.step)}</div>`}</div>
+    ${ptOpen ? `
+    <p style="font-size:0.85rem; color:var(--muted); margin:0 0 10px; line-height:1.5;">Sale price = cost (KD, average landed cost) × the number for its cost band, rounded to the nearest step, like your Google Sheet. New items on a supplier bill get this price filled in (you can still change it). Only you see this: staff never see cost or this table.</p>
+    <div class="table-scroll"><table class="desktop-table" style="font-size:0.88rem; width:auto;"><thead><tr><th colspan="2">Cost KD</th><th>Multiply by</th><th>Example</th><th></th></tr></thead><tbody>${rows}
+      <tr><td style="color:var(--muted);">above ${fmt(last)}</td><td></td><td>× <input type="number" step="0.05" min="0" value="${q(d.above)}" style="width:80px; padding:4px 6px;" oninput="ptDraft.above=this.value" onchange="ptDraw()"></td><td></td><td></td></tr></tbody></table></div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:10px;">
+      <button type="button" class="btn btn-outline sb-small" onclick="ptAddRow()">➕ Add a cost band</button>
+      <label style="font-size:0.85rem;">Round to nearest KD <input type="number" step="0.025" min="0.005" value="${q(d.step)}" style="width:80px; padding:4px 6px; display:inline-block;" oninput="ptDraft.step=this.value" onchange="ptDraw()"></label>
+      <label style="font-size:0.85rem;">Try a cost: KD <input type="number" id="pt-try" step="0.001" min="0" style="width:90px; padding:4px 6px; display:inline-block;" oninput="ptTry()"></label> <b id="pt-try-out" style="font-size:0.85rem;"></b>
+      <span style="flex:1"></span>
+      <button type="button" class="btn btn-outline sb-small" onclick="ptReset()">↺ Your old sheet formula</button>
+      <button type="button" class="btn btn-brown" style="width:auto;" onclick="ptSave()">💾 Save rule</button>
+    </div>
+    <div style="font-size:0.8rem; margin-top:6px; color:${saved ? 'var(--muted)' : '#b45309'};">${saved ? '✓ Saved.' : '⚠️ Changed, not saved yet.'}</div>` : ''}
+  </div>`;
+}
+function ptDraw() { const box = document.getElementById('pt-card'); if (!box) return; const t = (document.getElementById('pt-try') || {}).value; box.innerHTML = ptCardHtml(); if (t && document.getElementById('pt-try')) { document.getElementById('pt-try').value = t; ptTry(); } }
+function ptEdit(i, j, v) { if (ptDraft && ptDraft.tiers[i]) ptDraft.tiers[i][j] = v; }
+function ptAddRow() { const t = ptDraft.tiers, last = t.length ? Number(t[t.length - 1][0]) || 0 : 0, x = t.length ? Number(t[t.length - 1][1]) || 1.5 : 2; t.push([last + 5, x]); ptDraw(); }
+function ptDelRow(i) { ptDraft.tiers.splice(i, 1); ptDraw(); }
+function ptReset() { ptDraft = JSON.parse(JSON.stringify(ptClean(PT_DEFAULT))); ptDraw(); toast('↺ The table is back to your old sheet formula. Press Save rule to keep it.'); }
+function ptTry() {
+  const c = parseFloat(document.getElementById('pt-try').value), out = document.getElementById('pt-try-out'); if (!out) return;
+  const cfg = ptClean(ptDraft); if (!cfg.step) cfg.step = PT_DEFAULT.step;
+  out.textContent = c > 0 ? ptCalcText(c, cfg) : '';
+}
+function ptSave() {
+  if (!isAdmin) return toast('❌ Admin only.');
+  const c = ptClean(ptDraft);
+  if (!c.tiers.length && !c.above) return toast('⚠️ Add at least one cost band.');
+  if (!(c.step > 0)) return toast('⚠️ Type the rounding step (for example 0.25).');
+  if (!c.above) c.above = c.tiers[c.tiers.length - 1][1];
+  const keys = c.tiers.map(t => t[0]);
+  if (new Set(keys).size !== keys.length) return toast('⚠️ Two cost bands have the same "up to" cost.');
+  const val = { step: c.step, above: c.above, tiers: c.tiers.map(t => ({ upTo: t[0], x: t[1] })), savedAt: Date.now() };
+  dbRef.update({ 'branchPrivate/priceTiers': val }).then(() => {
+    bxPrivRaw = Object.assign({}, bxPrivRaw || {}, { priceTiers: val }); ptDraft = JSON.parse(JSON.stringify(ptCfg())); ptDraw();
+    toast('✅ Sale price rule saved. Use 📈 Check item prices to change existing items.');
+  }).catch(e => toast('❌ Could not save: ' + (e && e.message)));
+}
+
+// ---- Check item prices against the rule ----
+let ptChk = { basis: 'avg', show: 'lower', q: '', stockOnly: true, tick: new Set(), rows: [] };
+function ptLastCostMap() {
+  const ex = parseFloat(document.getElementById('ex-rate')?.value) || 12.0, m = {};
+  purchases.forEach(p => { // newest first: the first row met is the last price paid
+    if (p.opening || p.isRepack || p.shopUse || p.mix) return;
+    const rate = p.exRate || ex;
+    (p.rows || []).forEach(r => { const k = normKey(r.item); if (m[k] !== undefined || !(Number(r.qty) > 0)) return; const amt = r.landedAmount !== undefined ? r.landedAmount : r.amount; m[k] = (Number(amt) || 0) / r.qty / rate; });
+  });
+  return m;
+}
+function ptCheckOpen() {
+  if (!isAdmin) return toast('❌ Admin only.');
+  if (!purchasesLoaded) return toast('⏳ Purchases are still loading. Try again in a moment.');
+  const cfg = ptCfg(), last = ptLastCostMap();
+  ptChk.rows = [];
+  items.forEach(name => {
+    const avg = getItemCostKD(name); if (!(avg > 0)) return;
+    const lastC = packMember(name) ? avg : (last[normKey(name)] || avg);
+    ptChk.rows.push({ name, sku: (itemDetails[name] && itemDetails[name].sku) || '', stock: getStock(name), avg, last: lastC, price: Number(itemRates[name]) || 0 });
+  });
+  ptChk.tick = new Set();
+  let m = document.getElementById('pt-chk-modal');
+  if (!m) { m = document.createElement('div'); m.className = 'modal-bg'; m.id = 'pt-chk-modal'; m.onclick = e => { if (e.target === m) m.classList.remove('open'); }; m.innerHTML = '<div class="modal" style="max-width:1000px; width:96vw; max-height:92vh; overflow:auto;"><div id="pt-chk-body"></div></div>'; document.body.appendChild(m); }
+  ptCheckDraw(); m.classList.add('open');
+}
+function ptCheckList() {
+  const cfg = ptCfg(), q = ptChk.q.trim().toLowerCase();
+  return ptChk.rows.map(r => { const cost = ptChk.basis === 'last' ? r.last : r.avg; const rule = ptPrice(cost, cfg); return Object.assign({}, r, { cost, rule, diff: r3(rule - r.price) }); })
+    .filter(r => r.rule > 0 && Math.abs(r.diff) >= 0.0005)
+    .filter(r => ptChk.show === 'all' || (ptChk.show === 'lower' ? r.diff < 0 : ptChk.show === 'higher' ? r.diff > 0 : r.price <= 0))
+    .filter(r => !ptChk.stockOnly || r.stock > 0)
+    .filter(r => !q || r.name.toLowerCase().includes(q) || String(r.sku).toLowerCase().includes(q))
+    .sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
+}
+function ptCheckDraw() {
+  const L = ptCheckList(), shown = L.slice(0, 400), cfg = ptCfg();
+  ptChk.shown = shown.map(r => r.name);
+  const q = v => escH(String(v)).replace(/'/g, '&#39;');
+  const opt = (v, t) => `<option value="${v}" ${ptChk.show === v ? 'selected' : ''}>${t}</option>`;
+  const ticked = L.filter(r => ptChk.tick.has(r.name)).length;
+  document.getElementById('pt-chk-body').innerHTML = `<h3 style="margin:0 0 4px;">📈 Check item prices against your rule</h3>
+    <div style="font-size:0.85rem; color:var(--muted); margin-bottom:8px;">Rule price = cost × your number, rounded to KD ${fmt(cfg.step)}. Tick the items to change, then press Change. Nothing changes until you do.</div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:8px;">
+      <select style="width:auto;" onchange="ptChk.show=this.value; ptChk.tick.clear(); ptCheckDraw()">${opt('lower', 'Rule price is LOWER than now')}${opt('higher', 'Rule price is HIGHER than now')}${opt('all', 'All different prices')}${opt('noprice', 'Items with no sale price')}</select>
+      <select style="width:auto;" onchange="ptChk.basis=this.value; ptChk.tick.clear(); ptCheckDraw()"><option value="avg" ${ptChk.basis === 'avg' ? 'selected' : ''}>Cost = average landed cost</option><option value="last" ${ptChk.basis === 'last' ? 'selected' : ''}>Cost = last price paid</option></select>
+      <label style="font-size:0.85rem; cursor:pointer;"><input type="checkbox" style="width:auto;" ${ptChk.stockOnly ? 'checked' : ''} onchange="ptChk.stockOnly=this.checked; ptCheckDraw()"> In stock only</label>
+      <input type="text" placeholder="Search name or SKU" value="${q(ptChk.q)}" style="width:200px;" oninput="ptChk.q=this.value; clearTimeout(window._ptQ); window._ptQ=setTimeout(()=>{ptCheckDraw(); const s=document.getElementById('pt-chk-q'); if(s){s.focus(); s.setSelectionRange(s.value.length,s.value.length);}},300)" id="pt-chk-q">
+    </div>
+    <div class="table-scroll" style="max-height:55vh; overflow:auto;"><table class="desktop-table" style="font-size:0.82rem;"><thead><tr>
+      <th><input type="checkbox" style="width:auto;" title="Tick all shown" ${shown.length && shown.every(r => ptChk.tick.has(r.name)) ? 'checked' : ''} onchange="ptTickAll(this.checked)"></th>
+      <th>Item</th><th>SKU</th><th style="text-align:right;">Stock</th><th style="text-align:right;">Cost KD</th><th style="text-align:right;">Now KD</th><th style="text-align:right;">Now ×</th><th style="text-align:right;">Rule KD</th><th style="text-align:right;">Change</th></tr></thead><tbody>
+      ${shown.map((r, i) => `<tr><td><input type="checkbox" style="width:auto;" ${ptChk.tick.has(r.name) ? 'checked' : ''} onchange="ptTick(${i}, this.checked)"></td>
+        <td>${escH(r.name)}</td><td>${escH(r.sku || '—')}</td><td style="text-align:right;">${fmtQty(r.stock)}</td>
+        <td style="text-align:right; font-family:'DM Mono',monospace;" title="Average ${fmt(r.avg)} · last ${fmt(r.last)}">${fmt(r.cost)}</td>
+        <td style="text-align:right; font-family:'DM Mono',monospace;">${r.price > 0 ? fmt(r.price) : '—'}</td>
+        <td style="text-align:right; color:var(--muted);">${r.price > 0 ? (Math.round(r.price / r.cost * 100) / 100) : '—'}</td>
+        <td style="text-align:right; font-family:'DM Mono',monospace; font-weight:700;" title="${q(ptCalcText(r.cost, cfg))}">${fmt(r.rule)}</td>
+        <td style="text-align:right; font-weight:700; color:${r.diff < 0 ? '#b91c1c' : '#1d6b4f'};">${r.diff > 0 ? '+' : ''}${fmt(r.diff)}</td></tr>`).join('') || '<tr><td colspan="9" class="empty-msg">No items here.</td></tr>'}
+    </tbody></table></div>
+    <div style="margin:6px 0; font-size:0.85rem;">${L.length} item${L.length === 1 ? '' : 's'}${L.length > shown.length ? ` (first ${shown.length} shown, biggest change first; search to find others)` : ''} · <b>${ticked} ticked</b></div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:8px;">
+      <button class="btn btn-brown" style="width:auto;" onclick="ptApply()" ${ticked ? '' : 'disabled'}>✅ Change ${ticked} price${ticked === 1 ? '' : 's'} to the rule price</button>
+      <button class="btn btn-outline" style="width:auto;" onclick="document.getElementById('pt-chk-modal').classList.remove('open')">Close</button>
+    </div>`;
+}
+function ptTick(i, on) { const name = (ptChk.shown || [])[i]; if (!name) return; if (on) ptChk.tick.add(name); else ptChk.tick.delete(name); ptCheckDraw(); }
+function ptTickAll(on) { ptCheckList().slice(0, 400).forEach(r => { if (on) ptChk.tick.add(r.name); else ptChk.tick.delete(r.name); }); ptCheckDraw(); }
+async function ptApply() {
+  if (!isAdmin) return toast('❌ Admin only.');
+  const L = ptCheckList().filter(r => ptChk.tick.has(r.name));
+  if (!L.length) return toast('⚠️ Tick the items to change first.');
+  const down = L.filter(r => r.diff < 0).length, up = L.length - down;
+  if (!confirm(`Change the sale price of ${L.length} item${L.length === 1 ? '' : 's'} to the rule price?\n\n${down} go down, ${up} go up.\nA backup of the old prices is downloaded first. The website shows the new prices after its next update (or press 🌐 Push to website).`)) return;
+  try {
+    const old = {}; L.forEach(r => { old[r.name] = itemRates[r.name]; });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ savedAt: new Date().toISOString(), oldPrices: old }, null, 1)], { type: 'application/json' }));
+    a.download = `Prices_backup_before_rule_${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+  } catch (e) { if (!confirm('The backup file could not be saved. Continue WITHOUT a backup?')) return; }
+  const u = {};
+  L.forEach(r => { u[`itemRates/${r.name}`] = r.rule; if (itemDetails[r.name]) u[`itemDetails/${r.name}/price`] = r.rule; });
+  try {
+    await dbRef.update(u);
+    L.forEach(r => { itemRates[r.name] = r.rule; if (itemDetails[r.name]) itemDetails[r.name].price = r.rule; const x = ptChk.rows.find(y => y.name === r.name); if (x) x.price = r.rule; });
+    ptChk.tick.clear(); ptCheckDraw();
+    try { if (currentTab === 'catalog') renderCatalogTable(); } catch (e) {}
+    try { if (typeof auditLog === 'function') auditLog('Sale prices changed to the price rule', `${L.length} items`); } catch (e) {}
+    toast(`✅ ${L.length} sale price${L.length === 1 ? '' : 's'} changed.`);
+  } catch (e) { toast('❌ Could not save: ' + (e && e.message)); }
+}
+
+// ---- Supplier bill → new items: sale price from the bill cost ----
+// Cost of one piece in KD from the bill line (rate + tax, at the purchase bill's exchange rate).
+// Delivery/logistics is not known yet here, so it is left out.
+function sbLineCostKD(l) {
+  const rate = Number(l && l.rate) || 0; if (!(rate > 0)) return 0;
+  const cur = curIso(getPurCurrency());
+  const ex = cur === 'KWD' ? 1 : parseFloat((document.getElementById('pur-ex-rate') || {}).value);
+  if (!(ex > 0)) return 0;
+  return rate * (1 + (Number(l.tax) || 0) / 100) / ex;
+}
+function sbRuleFill(l, force) {
+  if (!isAdmin || !l || !l.nw) return false;
+  const n = l.nw; if (!force && String(n.price || '').trim() && n.priceBy !== 'rule') return false;
+  const p = ptPrice(sbLineCostKD(l)); if (!p) return false;
+  n.price = p.toFixed(3); n.priceDh = ''; n.priceBy = 'rule'; return true;
+}
+function sbRuleHint(l) {
+  if (!isAdmin) return '';
+  const c = sbLineCostKD(l); if (!(c > 0)) return '';
+  return `💲 ${ptCalcText(c)}`;
+}
+function sbRuleAll() {
+  const list = sbLines.filter(l => !l.skip && l.choice && l.choice.isNew && l.nw);
+  if (!list.length) return toast('⚠️ No new items.');
+  if (!sbLines.some(l => sbLineCostKD(l) > 0)) return toast(curIso(getPurCurrency()) === 'KWD' ? '⚠️ The bill lines have no price.' : '⚠️ Type the exchange rate on the purchase bill first.');
+  const typed = list.filter(l => String(l.nw.price || '').trim() && l.nw.priceBy !== 'rule').length;
+  const force = typed ? confirm(`${typed} new item${typed === 1 ? ' has a' : 's have'} a price you typed. Change ${typed === 1 ? 'it' : 'them'} to the rule price too?\n\nOK = change all. Cancel = only fill the empty ones.`) : false;
+  let n = 0; list.forEach(l => { if (sbRuleFill(l, force)) n++; });
+  sbRender(); toast(`💲 ${n} sale price${n === 1 ? '' : 's'} filled from cost.`);
 }
 // ==========================================================================
 // KUWAIT TIME — every date and time in this app is Kuwait time, always.
@@ -9205,7 +9437,7 @@ function showTab(name, btn, bypass = false) {
   if(name === 'weborders') renderWebOrders();
   if(name === 'barcode') { loadSheetLayoutInputs(document.getElementById('barcode-template').value); updateBarcodePreview(); renderStickerPositionGrid(false); }
   if(name === 'staff') renderStaffTasks();
-  if(name === 'catalog') { renderCatalogTable(); populateCatalogCategoryList(); prefillCatalogSku(); catDhInit(); pfFillLists(); }
+  if(name === 'catalog') { ptDraw(); renderCatalogTable(); populateCatalogCategoryList(); prefillCatalogSku(); catDhInit(); pfFillLists(); }
   if(name === 'po') { renderReorderSuggestions(); renderPOList(); }
   if(name === 'review') { reviewPendingAlertIds = new Set(); renderReviewAlertPill(); renderReviewPanel(); }
   if(name === 'locstock') { bxRenderPanel(); bxMoveDraw(); }
@@ -21500,6 +21732,7 @@ function sbMakeNew(line) {
   const ac = sbAutoCat(raw);
   if (ac) { nw.category = ac.cat; nw.subCategory = ac.sub; nw.catBy = '🤖 ' + ac.by; }
   line.nw = nw;
+  sbRuleFill(line); // sale price from the bill cost and the owner's price rule (21 Dec 2026)
   return nw;
 }
 function sbSuggestLoose(name) {
@@ -21768,7 +22001,7 @@ function sbRender() {
           <div class="sb-grid">
             <label class="sb-f sb-wide"><span>Item name *</span><input value="${q(n.name)}" oninput="sbSet(${i},'name',this.value)"><em class="sb-warn" id="sb-namewarn-${i}"></em></label>
             <label class="sb-f"><span>Sale price DH <i title="Type the price in DH: it is changed to KD at the DH price rate at the top, rounded to 0.025 KD">→ KD</i></span><input type="number" id="sb-dh-${i}" min="0" step="0.01" placeholder="type DH" value="${q(n.priceDh || '')}" oninput="sbDhSet(${i},this.value)"></label>
-            <label class="sb-f"><span>Sale price KD *</span><input type="number" id="sb-kd-${i}" min="0" step="0.001" value="${q(n.price)}" oninput="sbKdSet(${i},this.value)"><em class="dh-calc" id="sb-dhcalc-${i}">${n.priceDh && sbDhRateNow() > 0 ? escH(dhCalcText(n.priceDh, sbDhRateNow())) : ''}</em></label>
+            <label class="sb-f"><span>Sale price KD *</span><input type="number" id="sb-kd-${i}" min="0" step="0.001" value="${q(n.price)}" oninput="sbKdSet(${i},this.value)"><em class="dh-calc" id="sb-dhcalc-${i}">${n.priceDh && sbDhRateNow() > 0 ? escH(dhCalcText(n.priceDh, sbDhRateNow())) : ''}</em>${sbRuleHint(l) ? `<em class="dh-calc" style="color:#1d6b4f;">${escH(sbRuleHint(l))}${n.priceBy === 'rule' ? ' (filled)' : ` <button type="button" class="sb-link" onclick="sbRuleFill(sbLines[${i}],true); sbRender();">use</button>`}</em>` : ''}</label>
             <label class="sb-f"><span>Category *${n.catBy ? ` <i title="${q(n.catBy)}">${escH(n.catBy.length > 34 ? n.catBy.slice(0, 32) + '…' : n.catBy)}</i>` : ''}</span><select onchange="sbSet(${i},'category',this.value)">${sbCatOptions(n.category)}</select></label>
             <label class="sb-f"><span>Sub category *</span><select onchange="sbSet(${i},'subCategory',this.value)" ${n.category ? '' : 'disabled'}>${sbSubOptions(n.category, n.subCategory)}</select></label>
             ${inp('brand', 'Brand', 'list="pf-list-brand"')}
@@ -23160,11 +23393,20 @@ function editCatalogItem(name) {
     const card = document.getElementById('cat-new-name');
     if (card) { card.closest('.card').scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => card.focus(), 400); }
 }
+// Existing item: what the sale price rule says for its average cost (admin only).
+function catRuleHint(name) {
+    const el = document.getElementById('cat-rule-hint'); if (!el) return;
+    el.innerHTML = '';
+    if (!name || !isAdmin || BX_WEB_MODE || !purchasesLoaded) return;
+    const c = getItemCostKD(name), p = ptPrice(c); if (!p) return;
+    el.innerHTML = `💲 Rule: ${escH(ptCalcText(c))} <button type="button" class="sb-link" onclick="catSetVal('price','${p.toFixed(3)}'); catKdTyped();">use</button>`;
+}
 function catEditMode(on) {
     const box = document.getElementById('cat-edit-box'), sku = document.getElementById('cat-new-sku'), lbl = document.getElementById('cat-sku-override-label');
     if (!box || !sku) return;
     box.style.display = on ? '' : 'none';
     if (lbl) lbl.style.display = on ? 'none' : 'flex';
+    catRuleHint(on ? catSelectedExistingItem : '');
     const lab = sku.closest('label') && sku.closest('label').querySelector('span');
     if (on) setTimeout(() => catLoadPhotos(false), 0);
     else { catPhotos = []; catPhotosFor = ''; const pl = document.getElementById('cat-photo-list'); if (pl) pl.innerHTML = ''; }
@@ -29540,7 +29782,7 @@ function bxAttach() {
   on('stockMoves', v => { stockMoves = Object.values(v || {}).filter(Boolean).sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.id - a.id); stockMovesLoaded = true; _bxLocCache = null; processDataUpdate(); bxRedraw(); },
      e => { stockMovesLoaded = true; console.warn('stockMoves not readable yet (publish the 9 Dec 2026 rules):', e && e.message); });
   try { bxDayAttach(); } catch (e) { console.warn('day close', e); }
-  if (isAdmin) on('branchPrivate', v => { bxPrivRaw = v || null; _bxInfoCache = null; processDataUpdate(); bxRedraw(); }, e => console.warn('branchPrivate', e && e.message));
+  if (isAdmin) on('branchPrivate', v => { bxPrivRaw = v || null; _bxInfoCache = null; if (!ptOpen) ptDraft = null; ptDraw(); processDataUpdate(); bxRedraw(); }, e => console.warn('branchPrivate', e && e.message));
   if (isStaff && !isAdmin) {
     // Customer Khata on the staff till: payments and expense categories (rules of 9 Dec 2026).
     try {
@@ -29914,7 +30156,8 @@ function bxSaveSettings() {
   if (legacyChanged && !confirm(`Move every old record (before branches) to ${names[legacy]}? Stock counts in each place change to match.`)) return;
   dbRef.update({
     'settings/branches': { names, legacyLoc: legacy, salespeople: sp, restockMin: { B1: Math.max(0, Math.round(Number(document.getElementById('bx-set-rs-B1').value) || 0)), B2: Math.max(0, Math.round(Number(document.getElementById('bx-set-rs-B2').value) || 0)) }, staffSeesBuyPrice: document.getElementById('bx-set-buyprice').value === '1' },
-    'branchPrivate': { markupPct: markup, webMustafaPct: web, shopMustafaPct: shop, commission }
+    // one key at a time, so branchPrivate/priceTiers (the sale price rule) is kept
+    'branchPrivate/markupPct': markup, 'branchPrivate/webMustafaPct': web, 'branchPrivate/shopMustafaPct': shop, 'branchPrivate/commission': commission
   }).then(() => toast('✅ Branch settings saved.')).catch(e => toast('❌ Could not save (publish the 9 Dec 2026 database rules first): ' + (e && e.message)));
 }
 
