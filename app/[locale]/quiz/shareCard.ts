@@ -1,7 +1,8 @@
 // The quiz result as a 1080x1920 story image (Instagram / Snapchat / WhatsApp status).
 // Built on the owner's gold palace frame (public/images/quiz/share-frame.webp, made in ChatGPT):
-// the personality's picture shows through the arch, the words sit below it. Never a price.
-import { Family, FAMILY_LABEL, ResultPersona } from "@/lib/scentQuiz";
+// the personality's picture shows through the arch, the words sit below it. No prices and
+// no percentages (owner: people post it to feel proud, so it brags and dares friends instead).
+import type { ResultPersona } from "@/lib/scentQuiz";
 
 const W = 1080;
 const H = 1920;
@@ -48,7 +49,6 @@ function fit(ctx: CanvasRenderingContext2D, text: string, font: (size: number) =
 
 export async function drawShareCard(
   persona: ResultPersona,
-  shares: { family: Family; pct: number }[],
   ar: boolean,
 ): Promise<Blob | null> {
   const canvas = document.createElement("canvas");
@@ -121,27 +121,23 @@ export async function drawShareCard(
   ctx.fillText(t(persona.tagline), W / 2, 1365);
   shadow(false);
 
-  ctx.fillStyle = "rgba(255,255,255,0.88)";
-  ctx.font = `italic 36px ${serif}`;
+  // The brag line, then their traits: something they're proud to post
+  ctx.fillStyle = "#ffffff";
+  ctx.font = `italic 40px ${serif}`;
   let y = 1450;
-  for (const line of wrap(ctx, `“${t(persona.signature)}”`, W - 280).slice(0, 2)) {
+  for (const line of wrap(ctx, t(persona.boast), W - 260).slice(0, 2)) {
     ctx.fillText(line, W / 2, y);
-    y += 52;
+    y += 54;
   }
+  const traits = (ar ? persona.traits.ar : persona.traits.en).join("  ✦  ");
+  ctx.fillStyle = "rgba(245,213,138,0.85)";
+  fit(ctx, traits, (s) => `600 ${s}px ${sans}`, 30, 22, W - 260);
+  ctx.fillText(traits, W / 2, y + 30);
 
-  // Scent mix in one line: "59% Oud & Amber · 23% Woody & Musky"
-  const mix = shares
-    .filter((s) => s.pct > 0)
-    .slice(0, 2)
-    .map((s) => (ar ? `${t(FAMILY_LABEL[s.family])} ‎${s.pct}%‎` : `${s.pct}% ${t(FAMILY_LABEL[s.family])}`))
-    .join("  ·  ");
-  ctx.fillStyle = "rgba(255,255,255,0.7)";
-  fit(ctx, mix, (s) => `${s}px ${sans}`, 32, 24, W - 260);
-  ctx.fillText(mix, W / 2, y + 40);
-
+  // The dare that makes their friends take it too
   ctx.fillStyle = GOLD;
   ctx.font = `bold 40px ${sans}`;
-  ctx.fillText(ar ? "اكتشف من أنت حقاً 👇" : "Who are you really? 👇", W / 2, 1690);
+  ctx.fillText(ar ? "تظن أنك أندر مني؟ اكتشف 👇" : "Think you're rarer than me? 👇", W / 2, 1690);
 
   // 5. Website on the gold banner, dark letters
   ctx.fillStyle = "#2a1a05";

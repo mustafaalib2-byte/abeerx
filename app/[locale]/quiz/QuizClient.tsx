@@ -6,8 +6,8 @@ import Image from "next/image";
 import { ref, get, runTransaction } from "firebase/database";
 import { db } from "@/lib/firebaseApp";
 import {
-  addPoints, answerImage, Audience, bestMatches, emptyVector, FAMILY_COLOR, FAMILY_LABEL, familyShares, forMen, isGift,
-  MIN_RESULTS_FOR_STATS, PERSONALITIES, personaFor, personaFromKey, QUIZ_START_IMAGE, QUESTIONS, QUIZ_COUPON, QUIZ_HOOK, QuizPerfume, saveProfile, ScentVector, topFamily,
+  addPoints, answerImage, Audience, bestMatches, emptyVector, forMen, isGift,
+  personaFor, personaFromKey, QUIZ_START_IMAGE, QUESTIONS, QUIZ_COUPON, QUIZ_HOOK, QuizPerfume, saveProfile, ScentVector, topFamily,
 } from "@/lib/scentQuiz";
 import { RETURNS, whatsappLink } from "@/lib/business";
 import { trackEvent } from "@/lib/analytics";
@@ -32,7 +32,6 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
   const [step, setStep] = useState(0);
   const [history, setHistory] = useState<ScentVector[]>([]); // score after each answer, for "Back"
   const [friend, setFriend] = useState<ReturnType<typeof personaFromKey>>(null);
-  const [stats, setStats] = useState<{ total: number; mine: number } | null>(null);
   const [coupon, setCoupon] = useState<Coupon | null>(null);
   const [copied, setCopied] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -57,8 +56,8 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
     return () => clearTimeout(timer);
   }, [stage]);
 
-  // On the result: remember it in this browser, count it (real quiz stats), read the stats
-  // back and check whether the owner has switched the quiz reward coupon on.
+  // On the result: remember it in this browser, count it (quiz stats for the owner, in
+  // Firebase abeerx/quizStats; not shown to customers) and check whether the owner has switched the quiz reward coupon on.
   useEffect(() => {
     if (stage !== "result") return;
     saveProfile({ type, v: score, audience, at: Date.now() });
@@ -77,11 +76,6 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
         /* stats are a nice-to-have; the rules may not be published yet */
       }
       try {
-        const snap = await get(ref(db, "abeerx/quizStats"));
-        const s = (snap.val() || {}) as Record<string, number>;
-        if (!cancelled) setStats({ total: Number(s.total) || 0, mine: Number(s[type]) || 0 });
-      } catch { /* no stats shown */ }
-      try {
         const c = (await get(ref(db, `abeerx/coupons/${QUIZ_COUPON}`))).val() as Coupon | null;
         if (!cancelled && c && c.active && Number(c.value) > 0) setCoupon(c);
       } catch { /* no reward shown */ }
@@ -99,7 +93,6 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
     setAudience(a);
     setHistory([]);
     setStep(0);
-    setStats(null);
     counted.current = false;
     setStage("questions");
     trackEvent("quiz_start", { audience: a });
@@ -121,13 +114,13 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
   const shareUrl = `https://abeerx.com/${locale}/quiz?from=${persona.key}`;
   const shareText = gift
     ? (ar ? `اكتشفت الشخصية العطرية لشخص عزيز: ${persona.name.ar} ${persona.emoji}` : `I found a scent personality for someone special: ${persona.name.en} ${persona.emoji}`)
-    : (ar ? `شخصيتي العطرية الخفية هي ${persona.name.ar} ${persona.emoji} وأنت؟` : `My hidden scent personality is ${persona.name.en} ${persona.emoji} What's yours?`);
+    : (ar ? `طلعت شخصيتي العطرية ${persona.name.ar}. ${persona.boast.ar} تظن أنك أندر مني؟` : `I got ${persona.name.en}. ${persona.boast.en} Think you're rarer than me?`);
 
   const shareCard = async () => {
     setSharing(true);
     trackEvent("quiz_share", { personality: type });
     try {
-      const blob = await drawShareCard(persona, familyShares(score), ar);
+      const blob = await drawShareCard(persona, ar);
       const file = blob ? new File([blob], `abeerx-${type}.png`, { type: "image/png" }) : null;
       const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
       if (file && nav.canShare?.({ files: [file] })) {
@@ -243,8 +236,6 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
   }
 
   // ---- Result ----
-  const shares = familyShares(score);
-  const pctOfPeople = stats && stats.total >= MIN_RESULTS_FOR_STATS ? Math.round((stats.mine / stats.total) * 100) : null;
   const couponText = coupon
     ? coupon.type === "percentage"
       ? (ar ? `خصم ${coupon.value}%` : `${coupon.value}% off`)
@@ -280,26 +271,8 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
           <p className="mt-6 text-white/85 leading-relaxed">{t(persona.description)}</p>
           <p className="mt-4 italic text-white/90">“{t(persona.smellsLike)}”</p>
 
-          {/* Scent DNA: straight from the answers */}
-          <div className="mt-8 text-start bg-black/25 rounded-2xl p-4">
-            <p className="text-xs uppercase tracking-widest text-white/70 mb-3">{ar ? "الحمض النووي العطري" : "Your scent DNA"}</p>
-            {shares.filter((s) => s.pct > 0).map((s) => (
-              <div key={s.family} className="mb-2">
-                <div className="flex justify-between text-sm"><span>{t(FAMILY_LABEL[s.family])}</span><span>{s.pct}%</span></div>
-                <div className="h-2 bg-white/10 rounded-full overflow-hidden">
-                  <div className="h-full rounded-full" style={{ width: `${s.pct}%`, background: FAMILY_COLOR[s.family] }} />
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {pctOfPeople !== null && (
-            <p className="mt-4 text-sm text-white/80">
-              {ar
-                ? `${pctOfPeople <= 20 ? "نادرة! " : ""}${pctOfPeople}% من ${stats!.total.toLocaleString("ar")} شخص أجروا الاختبار ينتمون إلى عائلة ${PERSONALITIES[type].name.ar}`
-                : `${pctOfPeople <= 20 ? "Rare! Only " : ""}${pctOfPeople}% of the ${stats!.total.toLocaleString("en")} people who took this quiz are ${PERSONALITIES[type].name.en} types`}
-            </p>
-          )}
+          {/* The brag line: what they'll be proud to post */}
+          <p className="mt-8 font-serif text-2xl text-amber-200">{t(persona.boast)}</p>
 
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <button type="button" onClick={shareCard} disabled={sharing} className="rounded-full bg-white text-black px-6 py-3 text-sm font-bold hover:bg-amber-100 disabled:opacity-60">

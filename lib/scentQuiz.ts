@@ -36,6 +36,8 @@ export type Personality = {
   tagline: L;
   description: L;
   smellsLike: L;
+  /** The brag line on the result and the share card: something people are proud to post. */
+  boast: L;
   /** The push to buy, above the matches: their status deserves the right perfume. */
   signature: L;
   traits: { en: string[]; ar: string[] };
@@ -54,6 +56,7 @@ export const PERSONALITIES: Record<Family, Personality> = {
       en: "You were born to be noticed. People feel your presence before you speak, and they remember you long after you leave. Few people have this kind of aura, and you know it. Your scent has to match your status: rich, deep and impossible to ignore. Anything ordinary would be beneath you.",
       ar: "لقد خُلقت لتُلاحَظ. يشعر الناس بحضورك قبل أن تتكلم، ويتذكرونك بعد رحيلك بوقت طويل. قلة من الناس يملكون هذه الهيبة، وأنت تعرف ذلك. عطرك يجب أن يليق بمكانتك: فاخر وعميق ولا يمكن تجاهله. أي شيء عادي لا يليق بك.",
     },
+    boast: { en: "Certified: the room changes when I walk in.", ar: "مُعتمَد: المكان يتغيّر عندما أدخل." },
     signature: { en: "A Royal Oud never wears an ordinary scent.", ar: "العود الملكي لا يضع عطراً عادياً." },
     smellsLike: {
       en: "Like warm sand after sunset, smoky wood and a trail of amber.",
@@ -72,6 +75,7 @@ export const PERSONALITIES: Record<Family, Personality> = {
       en: "You're the one everyone wants to be around. Effortlessly attractive and full of life, you make people feel lucky just to be near you. They copy your style, but they can never copy your energy. Your scent should turn heads the moment you walk past: clean, bright and confident.",
       ar: "أنت الشخص الذي يريد الجميع أن يكون بقربه. جذاب بلا مجهود ومليء بالحياة، تجعل من حولك يشعرون بأنهم محظوظون. يقلدون أسلوبك لكنهم لا يستطيعون تقليد طاقتك. عطرك يجب أن يلفت الأنظار لحظة مرورك: نظيف ومشرق وواثق.",
     },
+    boast: { en: "Certified: everyone's favourite person to be around.", ar: "مُعتمَد: الشخص الذي يتمنى الجميع أن يكون بقربه." },
     signature: { en: "A Free Spirit deserves a scent as unforgettable as their energy.", ar: "الروح الحرة تستحق عطراً لا يُنسى مثل طاقتها." },
     smellsLike: {
       en: "Like a sea breeze in Khiran, cut lemons and cool mint.",
@@ -90,6 +94,7 @@ export const PERSONALITIES: Record<Family, Personality> = {
       en: "You have a rare kind of elegance that can't be bought or taught. People admire you quietly, and many secretly wish they had your grace. You make every moment feel special. Your scent should be as refined as you are: the kind of beauty people never forget.",
       ar: "تملك أناقة نادرة لا تُشترى ولا تُتعلَّم. يُعجب بك الناس بصمت، وكثيرون يتمنون سراً لو كان لديهم رقيّك. تجعل كل لحظة مميزة. عطرك يجب أن يكون راقياً مثلك: جمال لا يُنسى.",
     },
+    boast: { en: "Certified: elegance that can't be copied.", ar: "مُعتمَد: أناقة لا يمكن تقليدها." },
     signature: { en: "The Romantic deserves nothing less than unforgettable.", ar: "الرومانسي لا يستحق أقل من عطر لا يُنسى." },
     smellsLike: {
       en: "Like fresh roses at a candlelit dinner and a hint of soft musk.",
@@ -108,6 +113,7 @@ export const PERSONALITIES: Record<Family, Personality> = {
       en: "You have the kind of magnetic charm that pulls everyone in. People want your attention, and when you leave the room they feel the difference. It isn't luck, it's you. Your scent should be just as irresistible: warm, addictive and the reason they lean in closer.",
       ar: "تملك سحراً مغناطيسياً يجذب الجميع. الناس يريدون اهتمامك، وعندما تغادر يشعرون بالفرق. هذا ليس حظاً، هذا أنت. عطرك يجب أن يكون مثلك لا يُقاوَم: دافئ وآسر ويجعلهم يقتربون أكثر.",
     },
+    boast: { en: "Certified: impossible to forget.", ar: "مُعتمَد: من المستحيل نسياني." },
     signature: { en: "Charm like yours deserves a scent people can't resist.", ar: "سحر مثل سحرك يستحق عطراً لا يُقاوَم." },
     smellsLike: {
       en: "Like warm vanilla, caramel and a little spice on a winter night.",
@@ -126,6 +132,7 @@ export const PERSONALITIES: Record<Family, Personality> = {
       en: "You are the definition of class. Calm, confident and respected, you never need to raise your voice to be the most important person in the room. People trust you instantly and look up to you. Your scent should whisper power: smooth, refined and expensive.",
       ar: "أنت تعريف الرقي. هادئ وواثق ومحترم، لا تحتاج أن ترفع صوتك لتكون أهم شخص في المكان. الناس يثقون بك فوراً وينظرون إليك بإعجاب. عطرك يجب أن يهمس بالقوة: ناعم وراقٍ وفاخر.",
     },
+    boast: { en: "Certified: class that never needs to shout.", ar: "مُعتمَد: رقيّ لا يحتاج أن يرفع صوته." },
     signature: { en: "True class is noticed up close. Choose the scent that proves it.", ar: "الرقي الحقيقي يُلاحَظ عن قرب. اختر العطر الذي يثبت ذلك." },
     smellsLike: {
       en: "Like cedar wood, clean musk and a quiet cup of coffee.",
