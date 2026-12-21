@@ -14,6 +14,8 @@ import { RETURNS, whatsappLink } from "@/lib/business";
 import { trackEvent } from "@/lib/analytics";
 import { drawShareCard } from "./shareCard";
 
+const NAME_KEY = "abeerx-quiz-name";
+
 type Stage = "intro" | "questions" | "reveal" | "result";
 type Coupon = { type: string; value: number; min_order_value?: number; active?: boolean };
 
@@ -39,6 +41,8 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
   const [coupon, setCoupon] = useState<Coupon | null>(null);
   const [copied, setCopied] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [askName, setAskName] = useState(false); // the "your name on the card" box before sharing
+  const [person, setPerson] = useState("");
   const counted = useRef(false);
 
   const score = history[history.length - 1] || emptyVector();
@@ -136,11 +140,19 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
     ? (ar ? `اكتشفت الشخصية العطرية لشخص عزيز: ${persona.name.ar}` : `I found a scent personality for someone special: ${persona.name.en}`)
     : (ar ? `طلعت شخصيتي العطرية ${t(persona.name)}. ${t(persona.boast)} تظن أنك أندر مني؟` : `I got ${t(persona.name)}. ${t(persona.boast)} Think you're rarer than me?`);
 
-  const shareCard = async () => {
+  const openShare = () => {
+    try { if (!gift) setPerson(window.localStorage.getItem(NAME_KEY) || ""); } catch { /* ignore */ }
+    setAskName(true);
+  };
+
+  const shareCard = async (name: string = person) => {
+    setAskName(false);
     setSharing(true);
-    trackEvent("quiz_share", { personality: type });
+    const who = name.trim().slice(0, 24);
+    try { if (who && !gift) window.localStorage.setItem(NAME_KEY, who); } catch { /* ignore */ }
+    trackEvent("quiz_share", { personality: type, with_name: who ? 1 : 0 });
     try {
-      const blob = await drawShareCard(persona, ar, female);
+      const blob = await drawShareCard(persona, ar, female, who);
       const file = blob ? new File([blob], `abeerx-${type}.png`, { type: "image/png" }) : null;
       const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
       if (file && nav.canShare?.({ files: [file] })) {
@@ -270,6 +282,37 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
 
   return (
     <div className="bg-background">
+      {/* Before sharing: ask for the name to print on the certificate */}
+      {askName && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 px-4 animate-in fade-in duration-200" onClick={() => setAskName(false)}>
+          <form
+            className="w-full max-w-sm rounded-2xl border border-amber-400/60 bg-[#120c05] p-6 text-center text-white shadow-2xl animate-in zoom-in-95 duration-300"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => { e.preventDefault(); shareCard(); }}
+          >
+            <p className="font-serif text-2xl text-amber-200">
+              {gift ? (ar ? "اسم من ستهديه؟" : "Whose name goes on the card?") : (ar ? "اسمك على الشهادة" : "Your name on the certificate")}
+            </p>
+            <p className="mt-1 text-sm text-white/60">
+              {gift ? (ar ? "سيظهر اسمه على البطاقة" : "It will be printed on the card") : (ar ? "ليعرف الجميع أنها شخصيتك أنت" : "So everyone knows it's you")}
+            </p>
+            <input
+              autoFocus
+              value={person}
+              onChange={(e) => setPerson(e.target.value)}
+              maxLength={24}
+              placeholder={ar ? "اكتب الاسم" : "Type a name"}
+              className="mt-5 w-full rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-center text-lg outline-none focus:border-amber-300"
+            />
+            <button type="submit" className="mt-4 w-full rounded-full bg-amber-400 py-3 font-bold text-black hover:bg-amber-300">
+              {ar ? "اصنع بطاقتي" : "Create my card"}
+            </button>
+            <button type="button" onClick={() => shareCard("")} className="mt-3 text-xs text-white/50 hover:text-white">
+              {ar ? "شارك بدون اسم" : "Share without a name"}
+            </button>
+          </form>
+        </div>
+      )}
       {/* The personality card (also what the share image shows) */}
       <section
         className="relative text-white px-4 py-12 overflow-hidden"
@@ -317,7 +360,7 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
           <p className="mt-8 font-serif text-2xl text-amber-200">{t(persona.boast)}</p>
 
           <div className="mt-6 flex flex-wrap justify-center gap-3">
-            <button type="button" onClick={shareCard} disabled={sharing} className="rounded-full bg-white text-black px-6 py-3 text-sm font-bold hover:bg-amber-100 disabled:opacity-60">
+            <button type="button" onClick={openShare} disabled={sharing} className="rounded-full bg-white text-black px-6 py-3 text-sm font-bold hover:bg-amber-100 disabled:opacity-60">
               {sharing ? "…" : ar ? "شارك بطاقتك في الستوري" : "Share my card to stories"}
             </button>
             <a href={`https://wa.me/?text=${encodeURIComponent(`${shareText} ${shareUrl}`)}`} target="_blank" rel="noopener noreferrer" onClick={() => trackEvent("quiz_share_whatsapp", { personality: type })} className="rounded-full border border-white/60 px-6 py-3 text-sm font-bold hover:bg-white/10">

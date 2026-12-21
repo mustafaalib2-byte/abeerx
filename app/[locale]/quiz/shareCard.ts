@@ -51,6 +51,8 @@ export async function drawShareCard(
   persona: ResultPersona,
   ar: boolean,
   female = false,
+  /** Printed big in the arch: people love seeing their own name on the certificate. */
+  person = "",
 ): Promise<Blob | null> {
   const canvas = document.createElement("canvas");
   canvas.width = W;
@@ -83,7 +85,7 @@ export async function drawShareCard(
     ctx.clip();
     ctx.drawImage(art, ARCH.x + (ARCH.w - w) / 2, ARCH.y + (ARCH.h - h) / 2, w, h);
     // darken the bottom of the arch for the label
-    const shade = ctx.createLinearGradient(0, ARCH.y + ARCH.h - 340, 0, ARCH.y + ARCH.h);
+    const shade = ctx.createLinearGradient(0, ARCH.y + ARCH.h - (person.trim() ? 420 : 340), 0, ARCH.y + ARCH.h);
     shade.addColorStop(0, "rgba(0,0,0,0)");
     shade.addColorStop(1, "rgba(0,0,0,0.85)");
     ctx.fillStyle = shade;
@@ -110,9 +112,18 @@ export async function drawShareCard(
   ctx.font = `italic bold 42px ${serif}`;
   const boast = wrap(ctx, t(persona.boast), ARCH.w - 90).slice(0, 2);
   let y = ARCH.y + ARCH.h - 40 - (boast.length - 1) * 54;
+  const who = person.trim();
   ctx.fillStyle = "rgba(245,213,138,0.8)";
   ctx.font = `600 26px ${sans}`;
-  ctx.fillText(ar ? "شخصيتي العطرية الخفية" : "MY HIDDEN SCENT PERSONALITY", W / 2, y - 62);
+  if (who) {
+    ctx.fillText(ar ? "الشخصية العطرية الخفية لـ" : "THE HIDDEN SCENT PERSONALITY OF", W / 2, y - 138);
+    ctx.fillStyle = "#ffffff";
+    const whoFont = /[\u0600-\u06FF]/.test(who) ? arabic : heading;
+    fit(ctx, who, (s) => `bold ${s}px ${whoFont}`, 72, 40, ARCH.w - 100);
+    ctx.fillText(who, W / 2, y - 66);
+  } else {
+    ctx.fillText(ar ? "شخصيتي العطرية الخفية" : "MY HIDDEN SCENT PERSONALITY", W / 2, y - 62);
+  }
   ctx.fillStyle = GOLD;
   ctx.font = `italic bold 42px ${serif}`;
   for (const line of boast) {
