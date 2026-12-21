@@ -32,6 +32,7 @@ import { getFestiveSettings, getStoreSale } from "@/services/PromoService";
 import { saleWindowDays } from "@/lib/discounts";
 import { FestiveProvider } from "@/lib/festiveContext";
 import { FestiveBar } from "@/components/Festive";
+import { FloatingButtons } from "@/components/FloatingButtons";
 
 export default async function RootLayout({
   children,
@@ -60,6 +61,7 @@ export default async function RootLayout({
             {children}
           </main>
           <Footer />
+          <FloatingButtons locale={locale} />
         </CartProvider>
         </FestiveProvider>
         </DeliveryProvider>
