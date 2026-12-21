@@ -384,33 +384,71 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
             <Link href={`/${locale}/shop`} className="underline text-ring">{ar ? "تصفح كل العطور" : "Browse all perfumes"}</Link>
           </p>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 pt-2">
-            {matches.map(({ p, score: sim }, i) => (
-              <Link
-                key={p.slug}
-                href={`/${locale}/product/${p.slug}`}
-                onClick={() => trackEvent("quiz_match_click", { personality: type, rank: i + 1, item_id: p.slug })}
-                className={`relative grid grid-cols-[96px_1fr] sm:flex sm:flex-col gap-x-3 bg-card border ${i === 0 ? "border-amber-500 ring-2 ring-amber-400 sm:scale-105 shadow-xl" : "border-border"} p-3 hover:shadow-lg transition-shadow`}
-              >
-                {i === 0 && (
-                  <span className="absolute -top-3 left-1/2 -translate-x-1/2 z-10 whitespace-nowrap bg-amber-500 text-black text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full">
-                    {ar ? "خُلق لك" : "Made for you"}
-                  </span>
-                )}
-                <div className="relative aspect-square bg-secondary sm:mb-3 overflow-hidden row-span-5 self-start sm:self-stretch">
-                  <Image src={p.image} alt={p.name} fill sizes="(max-width: 640px) 100vw, 33vw" className="object-cover" />
+          <>
+            {/* The perfect match first, on its own, dressed up: no confusion about which one is "theirs" */}
+            {(() => {
+              const { p, score: sim } = matches[0];
+              return (
+                <Link
+                  href={`/${locale}/product/${p.slug}`}
+                  onClick={() => trackEvent("quiz_match_click", { personality: type, rank: 1, item_id: p.slug })}
+                  className="group relative mx-auto block max-w-3xl overflow-hidden rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-[#120c05] via-[#2a1a08] to-[#120c05] p-5 sm:p-8 text-white shadow-[0_0_40px_rgba(251,191,36,0.35)] animate-in fade-in zoom-in-95 duration-700"
+                >
+                  <p className="text-center text-xs font-bold uppercase tracking-[0.35em] text-amber-300">
+                    {gift ? (ar ? "عطره المثالي" : "Their perfect match") : (ar ? (female ? "عطركِ المثالي" : "عطرك المثالي") : "Your perfect match")}
+                  </p>
+                  <p className="mt-1 mb-5 text-center font-serif text-sm italic text-white/70">
+                    {ar ? `اخترناه خصيصاً لشخصية ${t(persona.name)}` : `Chosen only for ${t(persona.name)}`}
+                  </p>
+                  <div className="grid items-center gap-6 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+                    <div className="relative mx-auto aspect-square w-full max-w-xs overflow-hidden rounded-xl bg-white ring-2 ring-amber-300/70">
+                      <Image src={p.image} alt={p.name} fill sizes="(max-width: 640px) 80vw, 320px" className="object-cover transition-transform duration-700 group-hover:scale-105" />
+                    </div>
+                    <div className="text-center sm:text-start">
+                      <span className="text-xs uppercase tracking-widest text-amber-200/80">{p.brand}</span>
+                      <h3 className="mt-1 font-serif text-2xl md:text-3xl leading-snug">{p.name}</h3>
+                      <p className="mt-3 font-serif text-4xl text-amber-300">{Math.round(sim * 100)}% <span className="text-base text-amber-200/80">{ar ? "تطابق مع شخصيتك" : "match with you"}</span></p>
+                      <div className="mt-3 flex flex-wrap justify-center sm:justify-start gap-2 text-xs">
+                        {p.sales >= 300 && <span className="rounded-full border border-amber-300/50 px-3 py-1">{ar ? "من الأكثر مبيعاً" : "Best seller"}</span>}
+                        {p.lowStock > 0 && <span className="rounded-full bg-red-600/90 px-3 py-1 font-semibold">{ar ? `بقي ${p.lowStock} فقط` : `Only ${p.lowStock} left`}</span>}
+                      </div>
+                      <span className="mt-5 inline-block w-full sm:w-auto rounded-full bg-gradient-to-r from-amber-500 to-yellow-300 px-10 py-3 text-center font-bold text-black group-hover:from-amber-400">
+                        {ar ? "اجعله لك" : "Make it yours"}
+                      </span>
+                    </div>
+                  </div>
+                </Link>
+              );
+            })()}
+
+            {matches.length > 1 && (
+              <>
+                <h3 className="mt-12 mb-5 text-center font-serif text-xl text-muted-foreground">
+                  {ar ? "وإن أردت خياراً آخر" : "If you'd like another option"}
+                </h3>
+                <div className="mx-auto grid max-w-3xl grid-cols-2 gap-4">
+                  {matches.slice(1).map(({ p, score: sim }, i) => (
+                    <Link
+                      key={p.slug}
+                      href={`/${locale}/product/${p.slug}`}
+                      onClick={() => trackEvent("quiz_match_click", { personality: type, rank: i + 2, item_id: p.slug })}
+                      className="flex flex-col border border-border bg-card p-3 hover:shadow-lg transition-shadow"
+                    >
+                      <div className="relative mb-3 aspect-square w-full overflow-hidden bg-secondary">
+                        <Image src={p.image} alt={p.name} fill sizes="(max-width: 640px) 50vw, 360px" className="object-cover" />
+                      </div>
+                      <span className="text-[11px] uppercase tracking-widest text-muted-foreground">{p.brand}</span>
+                      <span className="font-serif text-base line-clamp-2">{p.name}</span>
+                      <div className="mt-2 flex flex-wrap gap-2 text-[11px]">
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">{Math.round(sim * 100)}% {ar ? "تطابق" : "match"}</span>
+                        {p.lowStock > 0 && <span className="rounded-full bg-red-100 px-2 py-0.5 text-red-700">{ar ? `بقي ${p.lowStock} فقط` : `Only ${p.lowStock} left`}</span>}
+                      </div>
+                    </Link>
+                  ))}
                 </div>
-                <span className="text-xs text-muted-foreground uppercase tracking-widest">{p.brand}</span>
-                <span className="font-serif text-lg line-clamp-2">{p.name}</span>
-                <div className="mt-2 flex flex-wrap gap-2 text-xs">
-                  <span className="rounded-full bg-amber-100 text-amber-900 px-2 py-0.5 font-semibold">{Math.round(sim * 100)}% {ar ? "تطابق" : "match"}</span>
-                  {p.sales >= 300 && <span className="rounded-full bg-secondary px-2 py-0.5">{ar ? "من الأكثر مبيعاً" : "Best seller"}</span>}
-                  {p.lowStock > 0 && <span className="rounded-full bg-red-100 text-red-700 px-2 py-0.5">{ar ? `بقي ${p.lowStock} فقط` : `Only ${p.lowStock} left`}</span>}
-                </div>
-                <span className="mt-3 text-center text-sm font-bold bg-foreground text-background py-2 col-start-2">{ar ? "احصل عليه" : "Make it yours"}</span>
-              </Link>
-            ))}
-          </div>
+              </>
+            )}
+          </>
         )}
 
         {/* Reward (only while the owner has the MYSCENT coupon switched on) */}
