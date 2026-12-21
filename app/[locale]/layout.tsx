@@ -33,6 +33,7 @@ import { saleWindowDays } from "@/lib/discounts";
 import { FestiveProvider } from "@/lib/festiveContext";
 import { FestiveBar } from "@/components/Festive";
 import { FloatingButtons } from "@/components/FloatingButtons";
+import { TrustStrip } from "@/components/TrustStrip";
 
 export default async function RootLayout({
   children,
@@ -60,6 +61,7 @@ export default async function RootLayout({
           <main className="flex-grow pb-20 md:pb-0">
             {children}
           </main>
+          <TrustStrip locale={locale} />
           <Footer />
           <FloatingButtons locale={locale} />
         </CartProvider>
