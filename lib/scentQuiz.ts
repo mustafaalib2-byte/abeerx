@@ -1,0 +1,415 @@
+// "Hidden scent personality" quiz (abeerx.com/quiz). Shared by the quiz page, the home page
+// teaser and the product page badge. No server-only code here: the client imports it too.
+//
+// How it works: every answer adds points to five scent families. The family with the most
+// points picks the personality. Perfumes get the same five-number profile from their own data
+// (scent family, main accord, notes, name), and the matches are the in-stock perfumes whose
+// profile is closest to the person's answers. The match % shown is that real closeness.
+import type { Product } from "@/types/product";
+
+export const FAMILIES = ["oud", "fresh", "floral", "sweet", "woody"] as const;
+export type Family = (typeof FAMILIES)[number];
+export type ScentVector = Record<Family, number>;
+
+type L = { en: string; ar: string };
+
+export const FAMILY_LABEL: Record<Family, L> = {
+  oud: { en: "Oud & Amber", ar: "عود وعنبر" },
+  fresh: { en: "Fresh & Citrus", ar: "منعش وحمضي" },
+  floral: { en: "Floral", ar: "زهري" },
+  sweet: { en: "Sweet & Gourmand", ar: "حلو" },
+  woody: { en: "Woody & Musky", ar: "خشبي ومسك" },
+};
+
+export const FAMILY_COLOR: Record<Family, string> = {
+  oud: "#b8860b",
+  fresh: "#2a9dc4",
+  floral: "#d9708f",
+  sweet: "#c47a3a",
+  woody: "#6b7a4b",
+};
+
+export type Personality = {
+  id: Family;
+  emoji: string;
+  name: L;
+  tagline: L;
+  description: L;
+  smellsLike: L;
+  traits: { en: string[]; ar: string[] };
+  gradient: [string, string];
+};
+
+export const PERSONALITIES: Record<Family, Personality> = {
+  oud: {
+    id: "oud",
+    emoji: "👑",
+    name: { en: "The Royal Oud", ar: "العود الملكي" },
+    tagline: { en: "Bold. Magnetic. Unforgettable.", ar: "جريء. جذّاب. لا يُنسى." },
+    description: {
+      en: "You don't enter a room, you arrive. People remember you long after you've left, and you like it that way. Your scent should be as confident as you are: deep, warm and impossible to ignore.",
+      ar: "أنت لا تدخل المكان، بل تصل إليه. يتذكرك الناس بعد رحيلك بوقت طويل، وهذا ما تحبه. عطرك يجب أن يكون واثقاً مثلك: عميق ودافئ ولا يمكن تجاهله.",
+    },
+    smellsLike: {
+      en: "Like warm sand after sunset, smoky wood and a trail of amber.",
+      ar: "مثل رمال دافئة بعد الغروب، وخشب مدخّن، وأثر من العنبر.",
+    },
+    traits: { en: ["Confident", "Mysterious", "Generous"], ar: ["واثق", "غامض", "كريم"] },
+    gradient: ["#1a1206", "#5c3d0e"],
+  },
+  fresh: {
+    id: "fresh",
+    emoji: "🌊",
+    name: { en: "The Free Spirit", ar: "الروح الحرّة" },
+    tagline: { en: "Bright. Easy. Always on the move.", ar: "مشرق. بسيط. دائماً في حركة." },
+    description: {
+      en: "You're the breath of fresh air in every group. Spontaneous, optimistic and never boring, you light up a morning and make plans out of nothing. Your scent should feel like you: clean, lively and full of energy.",
+      ar: "أنت نسمة الهواء المنعشة في كل مجموعة. عفوي ومتفائل ولا تعرف الملل، تضيء الصباح وتصنع الخطط من لا شيء. عطرك يجب أن يشبهك: نظيف ونابض بالحياة.",
+    },
+    smellsLike: {
+      en: "Like a sea breeze in Khiran, cut lemons and cool mint.",
+      ar: "مثل نسمة البحر في الخيران، وليمون طازج، ونعناع بارد.",
+    },
+    traits: { en: ["Spontaneous", "Optimistic", "Adventurous"], ar: ["عفوي", "متفائل", "مغامر"] },
+    gradient: ["#06222e", "#1d6f8c"],
+  },
+  floral: {
+    id: "floral",
+    emoji: "🌹",
+    name: { en: "The Romantic", ar: "الرومانسي" },
+    tagline: { en: "Graceful. Dreamy. Quietly stunning.", ar: "راقٍ. حالم. ساحر بهدوء." },
+    description: {
+      en: "You notice the little things: the light, the music, the way someone smiles. Elegant without trying, you make people feel special. Your scent should be soft but memorable, like a compliment that stays with them all day.",
+      ar: "تلاحظ التفاصيل الصغيرة: الضوء، الموسيقى، وابتسامة من حولك. أنيق بلا تكلّف، وتجعل الناس يشعرون بأنهم مميزون. عطرك يجب أن يكون ناعماً لكن لا يُنسى، مثل مجاملة تبقى معهم طوال اليوم.",
+    },
+    smellsLike: {
+      en: "Like fresh roses at a candlelit dinner and a hint of soft musk.",
+      ar: "مثل ورود طازجة في عشاء على ضوء الشموع، ولمسة مسك ناعم.",
+    },
+    traits: { en: ["Elegant", "Caring", "Creative"], ar: ["أنيق", "حنون", "مبدع"] },
+    gradient: ["#2b0d18", "#8c3553"],
+  },
+  sweet: {
+    id: "sweet",
+    emoji: "✨",
+    name: { en: "The Charmer", ar: "الساحر" },
+    tagline: { en: "Playful. Warm. Hard to resist.", ar: "مرح. دافئ. لا يُقاوَم." },
+    description: {
+      en: "You're the one everyone wants at the party. Fun, warm and a little bit addictive, people are drawn to you without knowing why. Your scent should be the same: cosy, sweet and the reason they lean in closer.",
+      ar: "أنت الشخص الذي يريده الجميع في السهرة. مرح ودافئ وفيك شيء يجذب الناس دون أن يعرفوا السبب. عطرك يجب أن يكون مثلك: دافئ وحلو ويجعلهم يقتربون أكثر.",
+    },
+    smellsLike: {
+      en: "Like warm vanilla, caramel and a little spice on a winter night.",
+      ar: "مثل الفانيليا الدافئة والكراميل ولمسة بهارات في ليلة شتاء.",
+    },
+    traits: { en: ["Fun", "Magnetic", "Warm-hearted"], ar: ["مرح", "جذّاب", "طيب القلب"] },
+    gradient: ["#2a1407", "#9a5a22"],
+  },
+  woody: {
+    id: "woody",
+    emoji: "🌲",
+    name: { en: "The Quiet Leader", ar: "القائد الهادئ" },
+    tagline: { en: "Calm. Grounded. Effortlessly classy.", ar: "هادئ. ثابت. أنيق بلا مجهود." },
+    description: {
+      en: "You don't need to be loud to be noticed. Calm, reliable and wise beyond your years, people come to you for advice and trust you instantly. Your scent should be smooth and refined, the kind that makes people say \"you smell really good\" up close.",
+      ar: "لا تحتاج إلى الصوت العالي ليلاحظك الناس. هادئ وموثوق وحكيم، يلجأ إليك الناس للنصيحة ويثقون بك فوراً. عطرك يجب أن يكون ناعماً وراقياً، من النوع الذي يجعلهم يقولون \"ريحتك حلوة\" عن قرب.",
+    },
+    smellsLike: {
+      en: "Like cedar wood, clean musk and a quiet cup of coffee.",
+      ar: "مثل خشب الأرز، والمسك النظيف، وفنجان قهوة هادئ.",
+    },
+    traits: { en: ["Calm", "Trusted", "Refined"], ar: ["هادئ", "موثوق", "راقٍ"] },
+    gradient: ["#0f150c", "#3e4d2c"],
+  },
+};
+
+export type Answer = { emoji: string; label: L; points: Partial<ScentVector>; bg: string };
+export type Question = { q: L; qGift: L; answers: Answer[]; reaction: L };
+
+/** Who the quiz is for. Gift mode asks about "them" instead of "you". */
+export type Audience = "men" | "women" | "giftHim" | "giftHer";
+export const isGift = (a: Audience) => a === "giftHim" || a === "giftHer";
+export const forMen = (a: Audience) => a === "men" || a === "giftHim";
+
+export const QUESTIONS: Question[] = [
+  {
+    q: { en: "Your perfect evening?", ar: "سهرتك المثالية؟" },
+    qGift: { en: "Their perfect evening?", ar: "سهرته المثالية؟" },
+    reaction: { en: "Ooh, nice choice 👀", ar: "اختيار جميل 👀" },
+    answers: [
+      { emoji: "🔥", label: { en: "Desert bonfire under the stars", ar: "نار في البر تحت النجوم" }, points: { oud: 3, woody: 1 }, bg: "from-amber-900 to-orange-700" },
+      { emoji: "🌃", label: { en: "Rooftop lounge, city lights", ar: "سطح مطل على أضواء المدينة" }, points: { sweet: 2, oud: 1 }, bg: "from-indigo-900 to-purple-700" },
+      { emoji: "🏖️", label: { en: "Beach walk in Khiran", ar: "مشي على شاطئ الخيران" }, points: { fresh: 3 }, bg: "from-sky-700 to-cyan-500" },
+      { emoji: "🕯️", label: { en: "Garden dinner, candles & flowers", ar: "عشاء في حديقة مع شموع وورود" }, points: { floral: 3 }, bg: "from-rose-800 to-pink-500" },
+    ],
+  },
+  {
+    q: { en: "Pick a colour, don't think too much", ar: "اختر لوناً، بدون تفكير" },
+    qGift: { en: "Which colour feels most like them?", ar: "أي لون يشبهه أكثر؟" },
+    reaction: { en: "Interesting… that says a lot 🤔", ar: "مثير… هذا يقول الكثير 🤔" },
+    answers: [
+      { emoji: "🖤", label: { en: "Black & gold", ar: "أسود وذهبي" }, points: { oud: 3 }, bg: "from-neutral-900 to-yellow-700" },
+      { emoji: "💙", label: { en: "Ocean blue", ar: "أزرق البحر" }, points: { fresh: 3 }, bg: "from-blue-700 to-sky-400" },
+      { emoji: "🩷", label: { en: "Blush pink", ar: "وردي ناعم" }, points: { floral: 3 }, bg: "from-pink-400 to-rose-300" },
+      { emoji: "🤎", label: { en: "Caramel", ar: "كراميل" }, points: { sweet: 3 }, bg: "from-amber-700 to-yellow-500" },
+      { emoji: "💚", label: { en: "Olive green", ar: "أخضر زيتوني" }, points: { woody: 3 }, bg: "from-green-900 to-lime-700" },
+    ],
+  },
+  {
+    q: { en: "Your friends call you…", ar: "أصدقاؤك يسمونك…" },
+    qGift: { en: "Their friends call them…", ar: "أصدقاؤه يسمونه…" },
+    reaction: { en: "Ha, we had a feeling 😄", ar: "توقعنا ذلك 😄" },
+    answers: [
+      { emoji: "🦁", label: { en: "The leader", ar: "القائد" }, points: { oud: 2, woody: 1 }, bg: "from-yellow-800 to-amber-600" },
+      { emoji: "🎉", label: { en: "The life of the party", ar: "روح السهرة" }, points: { sweet: 2, fresh: 1 }, bg: "from-fuchsia-700 to-orange-500" },
+      { emoji: "🧘", label: { en: "The calm one", ar: "الهادئ" }, points: { woody: 2, floral: 1 }, bg: "from-emerald-800 to-teal-600" },
+      { emoji: "💭", label: { en: "The dreamer", ar: "الحالم" }, points: { floral: 2, sweet: 1 }, bg: "from-violet-700 to-pink-400" },
+      { emoji: "🧭", label: { en: "The adventurer", ar: "المغامر" }, points: { fresh: 2, woody: 1 }, bg: "from-cyan-800 to-emerald-500" },
+    ],
+  },
+  {
+    q: { en: "When do you feel most like yourself?", ar: "متى تكون على طبيعتك أكثر؟" },
+    qGift: { en: "When are they most themselves?", ar: "متى يكون على طبيعته أكثر؟" },
+    reaction: { en: "Halfway there! Your scent is taking shape 🧪", ar: "وصلنا للنصف! عطرك بدأ يتشكل 🧪" },
+    answers: [
+      { emoji: "🌅", label: { en: "Sunrise", ar: "وقت الشروق" }, points: { fresh: 2, floral: 1 }, bg: "from-orange-400 to-yellow-300" },
+      { emoji: "🌇", label: { en: "Golden hour", ar: "وقت الغروب" }, points: { woody: 2, floral: 1 }, bg: "from-orange-700 to-rose-500" },
+      { emoji: "🌙", label: { en: "After midnight", ar: "بعد منتصف الليل" }, points: { oud: 2, sweet: 1 }, bg: "from-slate-900 to-indigo-800" },
+    ],
+  },
+  {
+    q: { en: "Pick a treat", ar: "اختر ضيافتك" },
+    qGift: { en: "Their favourite treat?", ar: "ضيافته المفضلة؟" },
+    reaction: { en: "Now we're getting somewhere 😋", ar: "الآن بدأت الصورة تتضح 😋" },
+    answers: [
+      { emoji: "☕", label: { en: "Arabic coffee & dates", ar: "قهوة عربية وتمر" }, points: { oud: 2, woody: 1 }, bg: "from-yellow-900 to-amber-700" },
+      { emoji: "🍋", label: { en: "Lemon mint", ar: "ليمون بالنعناع" }, points: { fresh: 3 }, bg: "from-lime-600 to-yellow-400" },
+      { emoji: "🍮", label: { en: "Kunafa or salted caramel", ar: "كنافة أو كراميل مملح" }, points: { sweet: 3 }, bg: "from-amber-600 to-orange-400" },
+      { emoji: "🌸", label: { en: "Rose milk", ar: "حليب بماء الورد" }, points: { floral: 3 }, bg: "from-pink-500 to-rose-300" },
+    ],
+  },
+  {
+    q: { en: "Your dream escape?", ar: "رحلة أحلامك؟" },
+    qGift: { en: "Their dream escape?", ar: "رحلة أحلامه؟" },
+    reaction: { en: "Almost there… ✈️", ar: "اقتربنا… ✈️" },
+    answers: [
+      { emoji: "🗼", label: { en: "Paris", ar: "باريس" }, points: { floral: 2, sweet: 1 }, bg: "from-rose-700 to-violet-500" },
+      { emoji: "🏝️", label: { en: "Maldives", ar: "المالديف" }, points: { fresh: 3 }, bg: "from-teal-600 to-cyan-300" },
+      { emoji: "🕌", label: { en: "An old souq in Marrakech", ar: "سوق قديم في مراكش" }, points: { oud: 2, sweet: 1 }, bg: "from-red-900 to-amber-600" },
+      { emoji: "🏔️", label: { en: "Cabin in the Swiss mountains", ar: "كوخ في جبال سويسرا" }, points: { woody: 3 }, bg: "from-stone-800 to-emerald-700" },
+    ],
+  },
+  {
+    q: { en: "When you walk in, people should feel…", ar: "عندما تدخل، يجب أن يشعر الناس بـ…" },
+    qGift: { en: "When they walk in, people should feel…", ar: "عندما يدخل، يجب أن يشعر الناس بـ…" },
+    reaction: { en: "Revealing your hidden scent personality… 🔮", ar: "نكشف شخصيتك العطرية الخفية… 🔮" },
+    answers: [
+      { emoji: "👑", label: { en: "Respect", ar: "الاحترام" }, points: { oud: 3 }, bg: "from-yellow-900 to-yellow-600" },
+      { emoji: "⚡", label: { en: "Energy", ar: "الطاقة" }, points: { fresh: 3 }, bg: "from-sky-600 to-lime-400" },
+      { emoji: "💫", label: { en: "Admiration", ar: "الإعجاب" }, points: { floral: 3 }, bg: "from-pink-600 to-fuchsia-400" },
+      { emoji: "😍", label: { en: "Attraction", ar: "الانجذاب" }, points: { sweet: 3 }, bg: "from-red-700 to-orange-500" },
+      { emoji: "🤝", label: { en: "Trust", ar: "الثقة" }, points: { woody: 3 }, bg: "from-green-900 to-stone-600" },
+    ],
+  },
+];
+
+export const emptyVector = (): ScentVector => ({ oud: 0, fresh: 0, floral: 0, sweet: 0, woody: 0 });
+
+export function addPoints(v: ScentVector, p: Partial<ScentVector>): ScentVector {
+  const out = { ...v };
+  for (const f of FAMILIES) out[f] += p[f] || 0;
+  return out;
+}
+
+/** The personality is the family with the most points (ties go to the first in FAMILIES). */
+export function topFamily(v: ScentVector): Family {
+  return FAMILIES.reduce((best, f) => (v[f] > v[best] ? f : best), FAMILIES[0]);
+}
+
+/** Share of each family in the answers, rounded to whole percents that add up to 100. */
+export function familyShares(v: ScentVector): { family: Family; pct: number }[] {
+  const total = FAMILIES.reduce((s, f) => s + v[f], 0) || 1;
+  const raw = FAMILIES.map((f) => ({ family: f, exact: (v[f] / total) * 100 }));
+  const rows = raw.map((r) => ({ family: r.family, pct: Math.floor(r.exact), rest: r.exact - Math.floor(r.exact) }));
+  let left = 100 - rows.reduce((s, r) => s + r.pct, 0);
+  for (const r of [...rows].sort((a, b) => b.rest - a.rest)) {
+    if (left <= 0) break;
+    r.pct += 1;
+    left -= 1;
+  }
+  return rows.map(({ family, pct }) => ({ family, pct })).sort((a, b) => b.pct - a.pct);
+}
+
+// --- Perfume side --------------------------------------------------------------------------
+
+// Words in a perfume's family / accord / notes / name, and the family they point to.
+const KEYWORDS: [RegExp, Partial<ScentVector>][] = [
+  [/\boud|agar|\baoud/i, { oud: 3 }],
+  [/amber|ambre|oriental|incense|frankincense|olibanum|resin|labdanum|benzoin|myrrh|saffron|leather|smoky|smoke|tobacco/i, { oud: 2 }],
+  [/warm spicy|spicy|cinnamon|clove|cardamom|pepper/i, { oud: 1, woody: 1 }],
+  [/citrus|lemon|bergamot|orange|grapefruit|mandarin|lime|neroli|yuzu/i, { fresh: 2 }],
+  [/aquatic|marine|sea|ozonic|fresh|green|mint|aromatic|lavender|fougere|fougère|ginger|tea/i, { fresh: 2 }],
+  [/floral|rose|jasmine|tuberose|iris|violet|peony|lily|orchid|magnolia|gardenia|ylang|freesia|lotus|orange blossom/i, { floral: 2 }],
+  [/vanilla|gourmand|caramel|praline|tonka|honey|chocolate|coffee|sweet|sugar|candy|almond|cherry|fruity|berr|peach|apple|pear|pineapple|coconut/i, { sweet: 2 }],
+  [/woody|wood|cedar|sandal|vetiver|patchouli|musk|moss|chypre|guaiac|cashmere|birch/i, { woody: 2 }],
+];
+
+export function productVector(p: Pick<Product, "fragranceFamily" | "mainAccord" | "topNotes" | "heartNotes" | "baseNotes" | "name">): ScentVector {
+  const v = emptyVector();
+  // The family and accord describe the whole perfume, so they count double; each note list once;
+  // the name only for words like "Oud" or "Vanilla" that really say what it smells like.
+  const parts: [string | undefined, number][] = [
+    [p.fragranceFamily, 2],
+    [p.mainAccord, 2],
+    [p.topNotes, 1],
+    [p.heartNotes, 1],
+    [p.baseNotes, 1],
+    [p.name, 1],
+  ];
+  for (const [text, weight] of parts) {
+    if (!text) continue;
+    for (const piece of text.split(/[,/&+]|\band\b/i)) {
+      for (const [re, pts] of KEYWORDS) {
+        if (re.test(piece)) for (const f of FAMILIES) v[f] += (pts[f] || 0) * weight;
+      }
+    }
+  }
+  return v;
+}
+
+/** Cosine similarity of two scent profiles, 0..1. */
+export function similarity(a: ScentVector, b: ScentVector): number {
+  let dot = 0, na = 0, nb = 0;
+  for (const f of FAMILIES) {
+    dot += a[f] * b[f];
+    na += a[f] * a[f];
+    nb += b[f] * b[f];
+  }
+  return na && nb ? dot / Math.sqrt(na * nb) : 0;
+}
+
+/** A perfume as the quiz needs it: small, and with no price (prices are shown on its page). */
+export type QuizPerfume = {
+  slug: string;
+  name: string;
+  brand: string;
+  image: string;
+  gender: Product["gender"];
+  v: ScentVector;
+  sales: number; // POS best-seller score, 0..1000
+  lowStock: number; // real units left when 1..3, else 0
+};
+
+const LOW_STOCK = 3;
+
+/** In-stock perfumes with a photo and real scent data, made small for the quiz page. */
+export function quizPerfumes(products: Product[]): QuizPerfume[] {
+  const out: QuizPerfume[] = [];
+  for (const p of products) {
+    if (!p.images?.[0] || (!p.isAvailable && !(p.totalStock > 0))) continue;
+    const v = productVector(p);
+    if (FAMILIES.every((f) => v[f] === 0)) continue; // no scent data: can't honestly match it
+    const stock = Number(p.totalStock) || 0;
+    out.push({
+      slug: p.slug,
+      name: p.name,
+      brand: p.brand,
+      image: p.images[0],
+      gender: p.gender,
+      v,
+      sales: p.salesScore || 0,
+      lowStock: stock > 0 && stock <= LOW_STOCK ? stock : 0,
+    });
+  }
+  return out;
+}
+
+const fitsGender = (g: Product["gender"], men: boolean | null) =>
+  men === null ? true : g === "Unisex" || g === "Gift" || (men ? g === "Men" : g === "Women");
+
+/**
+ * The best perfumes for a scent profile: closest profile first, best sellers breaking near-ties.
+ * The same function picks the quiz result's matches and the home page "Picked for you" row.
+ */
+export function bestMatches(perfumes: QuizPerfume[], target: ScentVector, men: boolean | null, count: number, perBrand = 1) {
+  const ranked = perfumes
+    .filter((p) => fitsGender(p.gender, men))
+    .map((p) => ({ p, score: similarity(target, p.v) }))
+    .sort((a, b) => b.score + b.p.sales / 20000 - (a.score + a.p.sales / 20000));
+  // A real choice: no more than `perBrand` perfumes from one house, unless there's nothing else.
+  const out: typeof ranked = [];
+  const perHouse = new Map<string, number>();
+  for (const r of ranked) {
+    if (out.length >= count) break;
+    const n = perHouse.get(r.p.brand) || 0;
+    if (n >= perBrand) continue;
+    perHouse.set(r.p.brand, n + 1);
+    out.push(r);
+  }
+  for (const r of ranked) {
+    if (out.length >= count) break;
+    if (!out.includes(r)) out.push(r);
+  }
+  // Best seller status only breaks near-ties when choosing; show the closest match first.
+  return out.sort((a, b) => b.score - a.score);
+}
+
+/** The typical answer profile of each personality, used before we know someone's own answers. */
+export const PERSONA_VECTOR: Record<Family, ScentVector> = {
+  oud: { oud: 6, fresh: 0, floral: 0, sweet: 1, woody: 2 },
+  fresh: { oud: 0, fresh: 6, floral: 1, sweet: 0, woody: 2 },
+  floral: { oud: 0, fresh: 1, floral: 6, sweet: 2, woody: 1 },
+  sweet: { oud: 2, fresh: 0, floral: 1, sweet: 6, woody: 0 },
+  woody: { oud: 1, fresh: 1, floral: 1, sweet: 0, woody: 6 },
+};
+
+/**
+ * Small list sent to the browser: for each personality and each gender choice, the closest
+ * perfumes. The quiz then re-ranks these against the person's own answers.
+ */
+export function quizCandidates(products: Product[], perType = 10): QuizPerfume[] {
+  const all = quizPerfumes(products);
+  const picked = new Map<string, QuizPerfume>();
+  for (const f of FAMILIES) {
+    for (const men of [true, false]) {
+      for (const { p } of bestMatches(all, PERSONA_VECTOR[f], men, perType, 3)) picked.set(p.slug, p);
+    }
+  }
+  return [...picked.values()];
+}
+
+// --- Saved result (this browser only) ------------------------------------------------------
+
+export const PROFILE_KEY = "abeerx-scent-profile";
+export type SavedProfile = { type: Family; v: ScentVector; audience: Audience; at: number };
+
+export function readProfile(): SavedProfile | null {
+  try {
+    const raw = typeof window !== "undefined" ? window.localStorage.getItem(PROFILE_KEY) : null;
+    if (!raw) return null;
+    const p = JSON.parse(raw) as SavedProfile;
+    return p && FAMILIES.includes(p.type) ? p : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveProfile(p: SavedProfile) {
+  try {
+    window.localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
+  } catch {
+    /* private mode: the result just isn't remembered */
+  }
+}
+
+/** The hook used on the buttons that open the quiz (owner's wording, 21 Dec 2026). */
+export const QUIZ_HOOK: L = {
+  en: "Let's find your hidden scent personality",
+  ar: "لنكتشف شخصيتك العطرية الخفية",
+};
+
+/** The quiz reward: a coupon the owner makes in the website Coupons tab with this exact code. */
+export const QUIZ_COUPON = "MYSCENT";
+
+/** Real quiz numbers are only shown once this many people have finished it. */
+export const MIN_RESULTS_FOR_STATS = 50;

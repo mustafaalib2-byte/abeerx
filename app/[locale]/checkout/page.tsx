@@ -35,6 +35,14 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
   const [couponCode, setCouponCode] = useState('');
   const [couponError, setCouponError] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<{code: string, type: string, value: number, min: number} | null>(null);
+  // The scent quiz (/quiz) leaves its reward code here, so it's already typed in at checkout.
+  useEffect(() => {
+    try {
+      const quizCode = window.localStorage.getItem('abeerx-quiz-coupon');
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- read once after the page loads in the browser
+      if (quizCode) setCouponCode((c) => c || quizCode);
+    } catch { /* storage blocked */ }
+  }, []);
 
   // ---- Precise delivery location (ticked by default) ----
   // Saved on the order as a Google Maps link; the POS prints it as a QR code on the delivery label.
@@ -89,7 +97,11 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
     if (!couponCode) return;
     try {
       const code = couponCode.toUpperCase().replace(/\s+/g, '');
-      const snap = await fetch(`https://abeerx-a9260-default-rtdb.firebaseio.com/abeerx/coupons/${code}.json`).then(r => r.json());
+      // Coupons are made in the website control page (abeerx.com/webadmin → Coupons), which
+      // saves them in the POS database (abeerx-final). Older coupons live in the old copy
+      // (abeerx-a9260), so look there when the code isn't in the new one.
+      const read = (db: string) => fetch(`https://${db}-default-rtdb.firebaseio.com/abeerx/coupons/${encodeURIComponent(code)}.json`).then(r => r.ok ? r.json() : null).catch(() => null);
+      const snap = (await read('abeerx-final')) || (await read('abeerx-a9260'));
       if (!snap || !snap.active) {
         setCouponError(isArabic ? 'كوبون غير صالح أو منتهي الصلاحية' : 'Invalid or expired coupon');
         setAppliedCoupon(null);

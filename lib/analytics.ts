@@ -49,3 +49,8 @@ export function trackAddToCart(p: Product, v: ProductVariant | undefined, quanti
 export function trackBeginCheckout(items: { product: Product; variant?: ProductVariant; quantity: number }[], value: number) {
   send("begin_checkout", { currency: "KWD", value, items: items.map((i) => ga4Item(i.product, i.variant, i.quantity)) });
 }
+
+/** A custom GA4 event (e.g. the scent quiz: quiz_start, quiz_complete, quiz_share). */
+export function trackEvent(name: string, params: Record<string, unknown> = {}) {
+  send(name, params);
+}

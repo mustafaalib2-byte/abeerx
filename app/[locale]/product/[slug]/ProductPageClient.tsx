@@ -1,5 +1,6 @@
 "use client";
 
+import QuizNudge from "@/components/QuizNudge";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { Product } from "@/types/product";
@@ -188,6 +189,9 @@ export default function ProductPageClient({ product, locale }: { product: Produc
           <p className="text-muted-foreground mb-6 leading-relaxed">
             {(isArabic && product.descriptionAr) ? product.descriptionAr : product.description}
           </p>
+
+          {/* Scent personality quiz: "a match for you" or the invitation to take it */}
+          <QuizNudge product={product} locale={locale} />
 
           {/* Fragrance Profile Grid */}
           <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-8 bg-secondary p-6 border border-border">
