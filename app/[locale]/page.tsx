@@ -13,6 +13,8 @@ import Reviews from "@/components/Reviews";
 import { DeliveryPromiseSection } from "@/components/DeliveryPromise";
 import { brandSlug } from "@/lib/seo";
 import OccasionSection from "@/components/OccasionSection";
+import QuizTeaser from "@/components/QuizTeaser";
+import { quizCandidates } from "@/lib/scentQuiz";
 import { getFestiveSettings, getStoreSale } from "@/services/PromoService";
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
@@ -70,6 +72,9 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
 
       {/* Same-day delivery promise (times from abeerx/settings/deliveryPromise) */}
       <DeliveryPromiseSection locale={locale} />
+
+      {/* Scent personality quiz: the invitation, or "Picked for <personality>" after taking it */}
+      <QuizTeaser locale={locale} candidates={quizCandidates(allProducts, 6)} />
 
       {/* Festival / occasion collection (only while an occasion is coming up or on) */}
       <OccasionSection products={allProducts} locale={locale} festive={festive} storeSale={storeSale} />

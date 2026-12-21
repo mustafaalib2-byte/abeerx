@@ -165,6 +165,13 @@
         ".read": true,
         ".write": "auth != null"
       },
+      "quizStats": {
+        ".read": true,
+        "$key": {
+          ".write": "$key.matches(/^(total|oud|fresh|floral|sweet|woody)$/)",
+          ".validate": "newData.isNumber() && ((!data.exists() && newData.val() === 1) || (data.isNumber() && newData.val() === data.val() + 1))"
+        }
+      },
       "appSettings": {
         ".read": true,
         ".write": "auth != null || true"
