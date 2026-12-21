@@ -31,6 +31,10 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
   const [step, setStep] = useState(0);
   const [history, setHistory] = useState<ScentVector[]>([]); // score after each answer, for "Back"
   const [picks, setPicks] = useState<number[]>([]); // the answer picked in each question
+  // Between questions: the question fades out, the reaction line shows in the centre, the next fades in.
+  const [phase, setPhase] = useState<"in" | "out" | "react">("in");
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
   const [friend, setFriend] = useState<ReturnType<typeof personaFromKey>>(null);
   const [coupon, setCoupon] = useState<Coupon | null>(null);
   const [copied, setCopied] = useState(false);
@@ -105,14 +109,22 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
   };
 
   const answer = (i: number) => {
+    if (phase !== "in") return;
     const next = addPoints(score, QUESTIONS[step].answers[i].points);
     setHistory((h) => [...h, next]);
     setPicks((p) => [...p, i]);
-    if (step + 1 >= QUESTIONS.length) setStage("reveal");
-    else setStep(step + 1);
+    const last = step + 1 >= QUESTIONS.length;
+    setPhase("out");
+    timers.current.push(setTimeout(() => setPhase("react"), 350));
+    timers.current.push(setTimeout(() => {
+      if (last) setStage("reveal");
+      else setStep(step + 1);
+      setPhase("in");
+    }, 350 + 1500));
   };
 
   const back = () => {
+    if (phase !== "in") return;
     if (step === 0) { setStage("intro"); return; }
     setHistory((h) => h.slice(0, -1));
     setPicks((p) => p.slice(0, -1));
@@ -121,7 +133,7 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
 
   const shareUrl = `https://abeerx.com/${locale}/quiz?from=${persona.key}`;
   const shareText = gift
-    ? (ar ? `اكتشفت الشخصية العطرية لشخص عزيز: ${persona.name.ar} ${persona.emoji}` : `I found a scent personality for someone special: ${persona.name.en} ${persona.emoji}`)
+    ? (ar ? `اكتشفت الشخصية العطرية لشخص عزيز: ${persona.name.ar}` : `I found a scent personality for someone special: ${persona.name.en}`)
     : (ar ? `طلعت شخصيتي العطرية ${t(persona.name)}. ${t(persona.boast)} تظن أنك أندر مني؟` : `I got ${t(persona.name)}. ${t(persona.boast)} Think you're rarer than me?`);
 
   const shareCard = async () => {
@@ -166,15 +178,16 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
         {friend && (
           <div className="mb-8 max-w-md w-full text-center bg-black/50 border border-white/20 rounded-2xl px-4 py-3 text-sm">
             {ar
-              ? <>صديقك حصل على <b>{friend.name.ar} {friend.emoji}</b>. وأنت؟</>
-              : <>Your friend got <b>{friend.name.en} {friend.emoji}</b>. What are you?</>}
+              ? <>صديقك حصل على <b>{friend.name.ar}</b>. وأنت؟</>
+              : <>Your friend got <b>{friend.name.en}</b>. What are you?</>}
           </div>
         )}
         <h1 className="text-3xl md:text-5xl font-serif text-center max-w-2xl leading-tight">{t(QUIZ_HOOK)}</h1>
         <p className="mt-4 text-white/70 text-center max-w-md">
           {ar
-            ? "لا تستطيع شم العطر عبر الإنترنت؟ لا مشكلة. أجب عن 7 أسئلة ممتعة وسنكشف من أنت حقاً، والعطور التي خُلقت لك."
-            : "Can't smell perfume online? No problem. Answer 7 fun questions and we'll reveal who you really are, and the perfumes made for you."}
+            ? "لا تستطيع شم العطر أونلاين؟ 7 أسئلة سريعة تكشف من أنت حقاً."
+            : "Can't smell perfume online? 7 quick questions reveal who you really are."
+          }
         </p>
         <p className="mt-2 text-xs uppercase tracking-[0.3em] text-amber-300">{ar ? "60 ثانية · بدون تسجيل" : "60 seconds · no sign-up"}</p>
 
@@ -200,7 +213,6 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
   if (stage === "questions") {
     const q = QUESTIONS[step];
     const wide = (i: number) => q.answers.length === 5 && i === 4;
-    const prev = step > 0 ? QUESTIONS[step - 1].reaction : null;
     return (
       <div className="min-h-[80vh] bg-gradient-to-b from-[#120c05] via-[#2a1a08] to-[#120c05] text-white px-4 py-8 flex flex-col items-center">
         <div className="w-full max-w-xl">
@@ -211,8 +223,13 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
           <div className="h-2 w-full bg-white/10 rounded-full overflow-hidden">
             <div className="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-500" style={{ width: `${(step / QUESTIONS.length) * 100}%` }} />
           </div>
-          {prev && <p key={`r${step}`} className="mt-6 text-center text-amber-300 text-sm animate-in fade-in slide-in-from-bottom-2 duration-500">{t(prev)}</p>}
-          <h2 key={`q${step}`} className="mt-4 mb-6 text-2xl md:text-3xl font-serif text-center animate-in fade-in duration-500">{t(gift ? q.qGift : q.q)}</h2>
+          {phase === "react" ? (
+            <div className="min-h-[60vh] flex items-center justify-center">
+              <p className="text-center font-serif text-3xl md:text-4xl text-amber-200 px-4 animate-in fade-in zoom-in-95 duration-500">{t(q.reaction)}</p>
+            </div>
+          ) : (
+          <div key={`q${step}`} className={`transition-opacity duration-300 ${phase === "out" ? "opacity-0" : "opacity-100 animate-in fade-in slide-in-from-bottom-3 duration-500"}`}>
+          <h2 className="mt-8 mb-6 text-2xl md:text-3xl font-serif text-center">{t(gift ? q.qGift : q.q)}</h2>
           <div className={`grid gap-3 ${q.answers.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
             {q.answers.map((a, i) => (
               <button
@@ -226,6 +243,8 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
               </button>
             ))}
           </div>
+          </div>
+          )}
         </div>
       </div>
     );
@@ -233,12 +252,11 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
 
   if (stage === "reveal") {
     return (
-      <div className="min-h-[80vh] bg-[#120c05] text-white flex flex-col items-center justify-center px-4 text-center">
-        <div className="relative w-40 h-40 rounded-full overflow-hidden ring-2 ring-amber-400/70 animate-pulse shadow-[0_0_60px_rgba(251,191,36,0.45)]">
-          <Image src={QUIZ_START_IMAGE} alt="" fill sizes="160px" className="object-cover scale-150" />
-        </div>
-        <p className="mt-6 text-xl font-serif">{ar ? "نقرأ إجاباتك…" : "Reading your answers…"}</p>
-        <p className="mt-2 text-white/60 text-sm">{ar ? "نكشف شخصيتك العطرية الخفية" : "Revealing your hidden scent personality"}</p>
+      <div className="relative min-h-[80vh] bg-[#120c05] text-white flex flex-col items-center justify-center px-4 text-center overflow-hidden">
+        <Image src={QUIZ_START_IMAGE} alt="" fill sizes="100vw" className="object-cover animate-pulse" />
+        <div className="absolute inset-0 bg-black/60" />
+        <p className="relative text-2xl md:text-3xl font-serif animate-in fade-in duration-700">{ar ? "نقرأ إجاباتك…" : "Reading your answers…"}</p>
+        <p className="relative mt-2 text-amber-200 text-sm">{ar ? "نكشف شخصيتك العطرية الخفية" : "Revealing your hidden scent personality"}</p>
       </div>
     );
   }
@@ -267,7 +285,7 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
           <p className="text-xs uppercase tracking-[0.3em] text-white/70">
             {gift ? (ar ? "شخصيته العطرية الخفية" : "Their hidden scent personality") : (ar ? "شخصيتك العطرية الخفية" : "Your hidden scent personality")}
           </p>
-          {persona.image ? <div className="h-6" /> : <div className="text-7xl my-4">{persona.emoji}</div>}
+          <div className="h-6" />
           <h1 className="text-4xl md:text-5xl font-serif">{t(persona.name)}</h1>
           <p className="mt-3 text-amber-200 font-medium">{t(persona.tagline)}</p>
           <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -300,10 +318,10 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
 
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <button type="button" onClick={shareCard} disabled={sharing} className="rounded-full bg-white text-black px-6 py-3 text-sm font-bold hover:bg-amber-100 disabled:opacity-60">
-              {sharing ? "…" : ar ? "📸 شارك بطاقتك في الستوري" : "📸 Share my card to stories"}
+              {sharing ? "…" : ar ? "شارك بطاقتك في الستوري" : "Share my card to stories"}
             </button>
             <a href={`https://wa.me/?text=${encodeURIComponent(`${shareText} ${shareUrl}`)}`} target="_blank" rel="noopener noreferrer" onClick={() => trackEvent("quiz_share_whatsapp", { personality: type })} className="rounded-full border border-white/60 px-6 py-3 text-sm font-bold hover:bg-white/10">
-              {ar ? "💬 تحدَّ أصدقاءك" : "💬 Challenge a friend"}
+              {ar ? "تحدَّ أصدقاءك" : "Challenge a friend"}
             </a>
           </div>
         </div>
@@ -333,7 +351,7 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
               >
                 {i === 0 && (
                   <span className="absolute -top-3 left-1/2 -translate-x-1/2 z-10 whitespace-nowrap bg-amber-500 text-black text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full">
-                    {ar ? "⭐ خُلق لك" : "⭐ Made for you"}
+                    {ar ? "خُلق لك" : "Made for you"}
                   </span>
                 )}
                 <div className="relative aspect-square bg-secondary sm:mb-3 overflow-hidden row-span-5 self-start">
@@ -343,7 +361,7 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
                 <span className="font-serif text-lg line-clamp-2">{p.name}</span>
                 <div className="mt-2 flex flex-wrap gap-2 text-xs">
                   <span className="rounded-full bg-amber-100 text-amber-900 px-2 py-0.5 font-semibold">{Math.round(sim * 100)}% {ar ? "تطابق" : "match"}</span>
-                  {p.sales >= 300 && <span className="rounded-full bg-secondary px-2 py-0.5">{ar ? "🔥 من الأكثر مبيعاً" : "🔥 Best seller"}</span>}
+                  {p.sales >= 300 && <span className="rounded-full bg-secondary px-2 py-0.5">{ar ? "من الأكثر مبيعاً" : "Best seller"}</span>}
                   {p.lowStock > 0 && <span className="rounded-full bg-red-100 text-red-700 px-2 py-0.5">{ar ? `بقي ${p.lowStock} فقط` : `Only ${p.lowStock} left`}</span>}
                 </div>
                 <span className="mt-3 text-center text-sm font-bold bg-foreground text-background py-2 col-start-2">{ar ? "احصل عليه" : "Make it yours"}</span>
@@ -355,7 +373,6 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
         {/* Reward (only while the owner has the MYSCENT coupon switched on) */}
         {coupon && (
           <div className="mt-10 max-w-lg mx-auto text-center border-2 border-dashed border-amber-500 bg-amber-50 text-amber-950 rounded-2xl p-6">
-            <p className="text-2xl">🎁</p>
             <p className="font-serif text-xl mt-1">{ar ? "لقد فتحت مكافأة!" : "You unlocked a reward!"}</p>
             <p className="mt-1 text-sm">
               {ar ? `${couponText} على طلبك مع الكود` : `${couponText} your order with code`}
@@ -371,8 +388,8 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
         {/* Risk remover */}
         <p className="mt-8 text-center text-sm text-muted-foreground max-w-lg mx-auto">
           {ar
-            ? `🛡️ غير متأكد؟ يمكنك إرجاع أو استبدال العبوات غير المفتوحة خلال ${RETURNS.returnDays} يوماً. الدفع عند الاستلام.`
-            : `🛡️ Not sure? Unopened bottles can be returned or exchanged within ${RETURNS.returnDays} days. Pay cash on delivery.`}
+            ? `غير متأكد؟ يمكنك إرجاع أو استبدال العبوات غير المفتوحة خلال ${RETURNS.returnDays} يوماً. الدفع عند الاستلام.`
+            : `Not sure? Unopened bottles can be returned or exchanged within ${RETURNS.returnDays} days. Pay cash on delivery.`}
         </p>
 
         <div className="mt-8 flex flex-wrap justify-center gap-3 text-sm">
@@ -382,10 +399,10 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
             rel="noopener noreferrer"
             className="rounded-full bg-green-600 text-white px-5 py-2 font-semibold hover:bg-green-700"
           >
-            {ar ? "📲 احصل على ملفك العطري الكامل عبر واتساب" : "📲 Get your full scent profile on WhatsApp"}
+            {ar ? "احصل على ملفك العطري الكامل عبر واتساب" : "Get your full scent profile on WhatsApp"}
           </a>
           <button type="button" onClick={() => setStage("intro")} className="rounded-full border border-border px-5 py-2 hover:bg-secondary">
-            {gift ? (ar ? "🔮 الآن اكتشف شخصيتك أنت" : "🔮 Now find your own") : (ar ? "🎁 اكتشف عطر هدية لشخص تحبه" : "🎁 Find a gift for someone you love")}
+            {gift ? (ar ? "الآن اكتشف شخصيتك أنت" : "Now find your own") : (ar ? "اكتشف عطر هدية لشخص تحبه" : "Find a gift for someone you love")}
           </button>
           {!gift && (
             <button type="button" onClick={() => start(audience)} className="rounded-full border border-border px-5 py-2 hover:bg-secondary">

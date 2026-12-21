@@ -21,10 +21,7 @@ export default function QuizNudge({ product, locale }: { product: Product; local
     const persona = personaFor(profile.v);
     return (
       <div className="mb-6 flex items-center gap-3 border border-amber-400 bg-amber-50 text-amber-950 px-4 py-3 text-sm">
-        {persona.image ? (
-          <span className="relative w-10 h-10 shrink-0 rounded-full overflow-hidden"><Image src={persona.image} alt="" fill sizes="40px" className="object-cover" /></span>
-        ) : <span className="text-2xl">{persona.emoji}</span>}
-        <span>
+<span>
           <b>{Math.round(fit * 100)}% {ar ? "تطابق" : "match"}</b>{" "}
           {ar ? `مع شخصيتك العطرية: ${say(persona.name, true, profile?.audience === "women")}` : `for your scent personality: ${say(persona.name, false, profile?.audience === "women")}`}
         </span>
@@ -33,15 +30,16 @@ export default function QuizNudge({ product, locale }: { product: Product; local
   }
 
   return (
-    <Link href={`/${locale}/quiz`} className="mb-6 flex items-center gap-3 bg-gradient-to-r from-[#1a1206] to-[#5c3d0e] text-white px-4 py-3 text-sm hover:opacity-90">
-      <span className="relative w-10 h-10 shrink-0 rounded-full overflow-hidden ring-1 ring-amber-400/70"><Image src={QUIZ_START_IMAGE} alt="" fill sizes="40px" className="object-cover scale-150" /></span>
-      <span className="flex-1">
+    <Link href={`/${locale}/quiz`} className="relative mb-6 flex items-center gap-3 overflow-hidden bg-[#1a1206] text-white px-4 py-4 text-sm hover:opacity-90">
+      <Image src={QUIZ_START_IMAGE} alt="" fill sizes="600px" className="object-cover" />
+      <span className="absolute inset-0 bg-gradient-to-r from-black/85 to-black/50" />
+      <span className="relative flex-1">
         <b className="block">{ar ? QUIZ_HOOK.ar : QUIZ_HOOK.en}</b>
         <span className="text-white/75 text-xs">
           {ar ? "60 ثانية لتعرف إن كان هذا العطر يناسبك" : "60 seconds to see if this perfume is really you"}
         </span>
       </span>
-      <span className="text-amber-300">{ar ? "←" : "→"}</span>
+      <span className="relative text-amber-300">{ar ? "←" : "→"}</span>
     </Link>
   );
 }
