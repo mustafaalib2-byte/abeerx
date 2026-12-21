@@ -18,7 +18,13 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
     title,
     description,
     alternates: pageAlternates(locale, "/quiz"),
-    openGraph: { title: ar ? QUIZ_HOOK.ar : QUIZ_HOOK.en, description },
+    openGraph: {
+      title: ar ? QUIZ_HOOK.ar : QUIZ_HOOK.en,
+      description,
+      siteName: "ABEERX",
+      images: [{ url: "/images/quiz/og-quiz.jpg", width: 1200, height: 630, alt: "ABEERX scent personality quiz" }],
+    },
+    twitter: { card: "summary_large_image", images: ["/images/quiz/og-quiz.jpg"] },
   };
 }
 

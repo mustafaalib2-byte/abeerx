@@ -16,6 +16,8 @@ export const metadata: Metadata = {
   description: "Discover your signature scent with ABEERX. Designer and Arabic perfumes, delivered across Kuwait.",
   // Google Merchant Center / Search Console site ownership (outputs <meta name="google-site-verification">)
   verification: { google: "fDI25SAyReAkHKEUIH8UEqFdTcdVDNz3A0FoBMHUNM4" },
+  // Link previews (WhatsApp, Instagram, Facebook): the ABEERX logo unless a page sets its own.
+  openGraph: { siteName: "ABEERX", type: "website", images: [{ url: "/og-default.jpg", width: 1200, height: 630, alt: "ABEERX Premium Perfumes" }] },
 };
 
 export async function generateStaticParams() {
