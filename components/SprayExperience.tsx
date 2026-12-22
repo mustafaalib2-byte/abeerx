@@ -5,6 +5,8 @@ import type { CSSProperties, SyntheticEvent } from "react";
 import { createPortal } from "react-dom";
 import { personaFor, productVector } from "@/lib/scentQuiz";
 import { artKeysFor, artUrl } from "./sprayArt";
+import { trackEvent } from "@/lib/analytics";
+import { logFun } from "@/lib/funLog";
 
 /* ------------------------------------------------------------------------------------------
    "Spray & Smell" — a small floating button on the product page.
@@ -19,6 +21,7 @@ const startFade = (e: SyntheticEvent<HTMLImageElement>) => { e.currentTarget.sty
 
 type ProductLike = {
   name: string;
+  slug?: string;
   brand?: string;
   topNotes?: string;
   heartNotes?: string;
@@ -669,6 +672,7 @@ export default function SprayExperience({ product, isArabic }: { product: Produc
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<Engine | null>(null);
   const nozzleRef = useRef<HTMLDivElement>(null);
+  const loggedRef = useRef(false);
 
   useEffect(() => {
     setMounted(true);
@@ -749,6 +753,11 @@ export default function SprayExperience({ product, isArabic }: { product: Produc
   const tap = useCallback(() => {
     setTapPress(true);
     playSpraySound(0.06);
+    if (!loggedRef.current) { // once per visit to the page, however many times they press
+      loggedRef.current = true;
+      trackEvent("spray", { item_name: product.name });
+      logFun({ k: "spray", n: product.name, p: product.slug, l: isArabic ? "ar" : "en" });
+    }
     tiers.forEach(t => t.art.forEach(noteArt)); // start loading the photos
     setTimeout(() => {
       setTapPress(false);
@@ -763,7 +772,7 @@ export default function SprayExperience({ product, isArabic }: { product: Produc
       requestAnimationFrame(() => requestAnimationFrame(() => { setAnimateMove(true); setAtButton(false); }));
       start();
     }, 180);
-  }, [start, computeStage, tiers]);
+  }, [start, computeStage, tiers, product.name, product.slug, isArabic]);
 
   const close = useCallback(() => {
     setPhase("closing");

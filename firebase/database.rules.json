@@ -172,6 +172,41 @@
           ".validate": "newData.isNumber() && ((!data.exists() && newData.val() === 1) || (data.isNumber() && newData.val() === data.val() + 1))"
         }
       },
+      "funLog": {
+        ".read": "auth != null && (auth.token.email === 'mustafaalib2@gmail.com' || auth.token.email === 'website@abeerx.com')",
+        ".write": "auth != null && (auth.token.email === 'mustafaalib2@gmail.com' || auth.token.email === 'website@abeerx.com')",
+        ".indexOn": [
+          "at"
+        ],
+        "$id": {
+          ".write": "!data.exists() && newData.exists()",
+          ".validate": "newData.hasChildren(['k', 'l', 'at'])",
+          "k": {
+            ".validate": "newData.isString() && newData.val().matches(/^(start|quiz|share|spray)$/)"
+          },
+          "l": {
+            ".validate": "newData.isString() && newData.val().matches(/^(en|ar)$/)"
+          },
+          "a": {
+            ".validate": "newData.isString() && newData.val().matches(/^(men|women|giftHim|giftHer)$/)"
+          },
+          "n": {
+            ".validate": "newData.isString() && newData.val().length <= 200"
+          },
+          "p": {
+            ".validate": "newData.isString() && newData.val().length <= 250"
+          },
+          "me": {
+            ".validate": "newData.val() === 1"
+          },
+          "at": {
+            ".validate": "newData.val() === now"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
       "appSettings": {
         ".read": true,
         ".write": "auth != null || true"

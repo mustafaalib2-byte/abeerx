@@ -2989,6 +2989,7 @@ var qrcode = function() {
       <button id="nav-coupons" class="nav-btn nav-sub" onclick="showTab('coupons',this)" style="display:none;">🎟️ Coupons</button>
       <button id="nav-analyzer" class="nav-btn nav-sub" onclick="showTab('analyzer',this)">🔍 Data Analyzer</button>
     </div>
+    <button id="nav-fun" class="nav-btn web-nav bx-web-only" onclick="showTab('fun',this)">🎉 Quiz &amp; Spray <span class="web-badge" id="fun-badge" title="Tests finished and perfumes sprayed today" style="display:none;">0</span></button>
     <button id="nav-websettings" class="nav-btn web-nav bx-web-only" onclick="showTab('websettings',this)">⚙️ Website Settings</button>
     <button class="nav-btn" onclick="showTab('quote',this)">📝 Quotations</button>
     <button id="nav-locstock" class="nav-btn" onclick="showTab('locstock',this)" style="display:none;">📍 Stock by Place</button>
@@ -4632,6 +4633,11 @@ var qrcode = function() {
 
 
 
+        <div id="panel-fun" class="panel">
+          <h2 style="font-family:'Playfair Display',serif; color:var(--brand-brown); margin-bottom:6px;">🎉 Quiz &amp; Spray</h2>
+          <p style="font-size:0.9rem; color:var(--muted); margin-bottom:18px;">What visitors are enjoying on abeerx.com. It updates by itself.</p>
+          <div id="fun-body"></div>
+        </div>
         <div id="panel-websettings" class="panel">
           <h2 style="font-family:'Playfair Display',serif; color:var(--brand-brown); margin-bottom:6px;">⚙️ Website Settings</h2>
           <p style="font-size:0.9rem; color:var(--muted); margin-bottom:18px;">Everything that controls abeerx.com. Only the website login (this page) can see these; the shop POS does not show them.</p>
@@ -7631,7 +7637,7 @@ const ADMIN_EMAIL = "mustafaalib2@gmail.com";
 const WEB_ADMIN_EMAIL = "website@abeerx.com";
 const BX_WEB_MODE = /^\/webadmin\/?$/i.test(location.pathname);
 if (BX_WEB_MODE) { document.documentElement.classList.add('bx-web'); document.title = 'ABEERX · Website Control'; }
-const BX_POS_NO_TABS = new Set(['weborders', 'imagemgr', 'webeditor', 'coupons', 'analyzer', 'websettings']);
+const BX_POS_NO_TABS = new Set(['weborders', 'imagemgr', 'webeditor', 'coupons', 'analyzer', 'websettings', 'fun']);
 function bxIsWebAdminEmail(e) { return !!e && String(e).toLowerCase() === WEB_ADMIN_EMAIL; }
 function bxWebMoveCards() {
   // The website cards live in Data & Settings in the file; on the website page they sit together here.
@@ -9120,7 +9126,7 @@ function attachPrivateListeners() {
             if (t && t.image) dbRef.child(`labelTemplates/${key}/image`).remove().catch(() => {});
         });
     });
-    attachStockRequestsListener();
+    attachStockRequestsListener(); attachFunLogListener();
     db.ref('abeerx/reviewResolutions').on('value', s => { reviewResolutions = s.val() || {}; if (currentTab === 'review') renderReviewPanel(); if (currentTab === 'parties' && fuViewOpen()) renderFollowup(); }, e => console.warn(e));
     db.ref('abeerx/expenseCats').on('value', s => { expenseCats = s.val() || ['Rent', 'Salary', 'Utilities', 'Logistics', 'Misc']; processDataUpdate(); }, e => console.warn(e));
     // The staff-bill payment sync must only run once the FULL payment list is in memory —
@@ -9198,6 +9204,7 @@ function detachPrivateListeners() {
     ['payments', 'expenses', 'purchases', 'purchaseOrders', 'moneyMoves'].forEach(p => { if (deltaCollections[p]) deltaCollections[p].stop(); });
     ['payments', 'tasks'].forEach(p => { const c = historyCollections[p]; if (c) { try { c.ref.off(); } catch (e) {} delete historyCollections[p]; } });
     ['expenseCats', 'payments', 'expenses', 'purchases', 'purchaseOrders', 'staffAccounts', 'staffDesignations', 'tasks', 'reviewResolutions', 'labelTemplates', 'staffSecrets', 'partnerSettings', 'moneyMoves', 'partnerQuarters'].forEach(n => db.ref(`abeerx/${n}`).off());
+    detachFunLogListener();
     partnerSettingsRaw = null; moneyMoves = []; partnerQuarters = {}; moneyMovesLoaded = false; partnerQuartersLoaded = false;
     if (stockReqQuery) { try { stockReqQuery.off(); } catch (e) {} stockReqQuery = null; } stockRequests = {}; stockReqCountCache = null; renderStockRequests();
     privateSessionId++; teamListenersAttached = false; paymentsLoaded = false; staffSecrets = {}; firstStaffTasksLoad = true; staffPassMigrationTried = false;
@@ -9601,6 +9608,7 @@ function showTab(name, btn, bypass = false) {
   if(name === 'reports') generateReport(); 
   if(name === 'quote') renderQuotations(); 
   if(name === 'weborders') renderWebOrders();
+  if(name === 'fun') renderFun();
   if(name === 'barcode') { loadSheetLayoutInputs(document.getElementById('barcode-template').value); updateBarcodePreview(); renderStickerPositionGrid(false); }
   if(name === 'staff') renderStaffTasks();
   if(name === 'catalog') { ptDraw(); renderCatalogTable(); populateCatalogCategoryList(); prefillCatalogSku(); catDhInit(); pfFillLists(); }
@@ -10374,6 +10382,94 @@ function renderWebOrdersSourceSummary(list) {
       <span style="background:#f3f0ee; color:var(--brand-brown); border:1.5px solid var(--border); border-radius:8px; padding:5px 10px; font-weight:700;">Direct: ${t.direct.n} order${t.direct.n === 1 ? '' : 's'} · KD ${fmt(t.direct.kd)} (${pct(t.direct.n)}%)</span>
     </div>`;
 }
+// ===== QUIZ & SPRAY ACTIVITY (owner, 22 Dec 2026): what visitors do for fun on the website =====
+// abeerx/funLog/{pushId} = { k: start|quiz|share|spray, n: personality or perfume, p: key or slug,
+// a: quiz audience, l: en|ar, at, me: 1 when it was the owner's own browser (shown, not counted) }.
+let funLog = {}, funQuery = null, funSince = 0, funError = '', funTimer = null, funFilter = 'all', funQuizTotal = null;
+const FUN_MAX = 5000;
+function attachFunLogListener() {
+    if (funQuery || !isAdmin || !BX_WEB_MODE) return;
+    try { localStorage.setItem('abeerx-owner', '1'); } catch (e) {} // this browser is the owner's: lib/funLog.ts marks its tests
+    funLog = {}; funError = ''; funSince = 0;
+    let since = Date.now();
+    db.ref('.info/serverTimeOffset').once('value').then(s => { since = Date.now() + (Number(s.val()) || 0); }).catch(() => {}).then(() => {
+        if (funQuery || !isAdmin) return;
+        funSince = since;
+        funQuery = db.ref('abeerx/funLog').orderByChild('at').startAt(since - 30 * 86400000).limitToLast(FUN_MAX);
+        funQuery.on('child_added', snap => {
+            const r = snap.val(); if (!r || typeof r.k !== 'string') return;
+            funLog[snap.key] = r;
+            if (Number(r.at) > funSince && !r.me && (r.k === 'quiz' || r.k === 'spray')) toast('🎉 ' + funText(r));
+            renderFunSoon();
+        }, e => { console.warn('funLog', e && e.message); funError = 'rules'; renderFunSoon(); });
+        db.ref('abeerx/quizStats/total').on('value', s => { funQuizTotal = Number(s.val()) || 0; renderFunSoon(); }, () => {});
+        renderFunSoon();
+    });
+}
+function detachFunLogListener() {
+    if (funQuery) { try { funQuery.off(); } catch (e) {} funQuery = null; }
+    try { db.ref('abeerx/quizStats/total').off(); } catch (e) {}
+    funLog = {}; renderFunSoon();
+}
+function funText(r) {
+    const n = r.n ? String(r.n) : '';
+    if (r.k === 'spray') return `Someone sprayed ${n || 'a perfume'}`;
+    if (r.k === 'share') return `Someone shared their result: ${n}`;
+    if (r.k === 'quiz') return `Someone finished the personality test: ${n}`;
+    return 'Someone started the personality test';
+}
+function funAgo(at) {
+    const m = Math.floor((Date.now() - at) / 60000);
+    if (m < 1) return 'just now';
+    if (m < 60) return m + ' min ago';
+    const d = new Date(at), t = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    if (at >= today.getTime()) return 'today ' + t;
+    if (at >= today.getTime() - 86400000) return 'yesterday ' + t;
+    return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' ' + t;
+}
+function renderFunSoon() { if (funTimer) return; funTimer = setTimeout(() => { funTimer = null; renderFun(); }, 200); }
+function setFunFilter(f) { funFilter = f; renderFun(); }
+function renderFun() {
+    const all = Object.values(funLog).filter(r => Number(r.at)).sort((a, b) => b.at - a.at);
+    const real = all.filter(r => !r.me);
+    const day = new Date(); day.setHours(0, 0, 0, 0);
+    const week = new Date(day); week.setDate(week.getDate() - 6);
+    const count = (k, from) => real.filter(r => r.k === k && r.at >= from).length;
+    const badge = document.getElementById('fun-badge'), today = count('quiz', day.getTime()) + count('spray', day.getTime());
+    if (badge) { badge.textContent = today; badge.style.display = today ? 'inline-block' : 'none'; }
+    const box = document.getElementById('fun-body'); if (!box || currentTab !== 'fun') return;
+    if (funError) {
+        box.innerHTML = '<div class="card">⚠️ Not switched on yet. Publish the new database rules in Firebase once, then reload this page.</div>'; return;
+    }
+    const tile = (label, k) => `<div class="card" style="margin:0; padding:16px;"><div style="font-size:0.85rem; color:var(--muted);">${label}</div>
+        <div style="font-size:2rem; font-weight:800; color:var(--brand-brown); line-height:1.2;">${count(k, day.getTime())}</div>
+        <div style="font-size:0.8rem; color:var(--muted);">today · ${count(k, week.getTime())} in 7 days · ${count(k, 0)} in 30 days</div></div>`;
+    const top = k => {
+        const m = {}; real.forEach(r => { if (r.k === k && r.n) m[r.n] = (m[r.n] || 0) + 1; });
+        const l = Object.entries(m).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 10);
+        return l.length ? l.map(([n, c]) => `<div style="display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-bottom:1px solid var(--border);"><span style="min-width:0; overflow-wrap:anywhere;">${escH(n)}</span><b>${c}</b></div>`).join('') : '<div style="color:var(--muted);">Nothing yet.</div>';
+    };
+    const who = { men: 'a man', women: 'a woman', giftHim: 'a gift for him', giftHer: 'a gift for her' };
+    const icon = { quiz: '🎉', spray: '💨', share: '📤', start: '▶️' };
+    const feed = all.filter(r => funFilter === 'all' || (funFilter === 'spray' ? r.k === 'spray' : r.k !== 'spray')).slice(0, 100).map(r => {
+        const extra = [Object.prototype.hasOwnProperty.call(who, r.a) ? who[r.a] : '', r.l === 'ar' ? 'Arabic site' : ''].filter(Boolean).join(' · ');
+        const text = escH(funText(r));
+        const link = r.k === 'spray' && r.p ? `<a href="/en/product/${encodeURIComponent(String(r.p))}" target="_blank" rel="noopener" style="color:inherit;">${text}</a>` : text;
+        return `<div style="display:flex; gap:10px; padding:9px 0; border-bottom:1px solid var(--border); ${r.me ? 'opacity:0.55;' : ''}"><span>${icon[r.k] || '•'}</span><div style="flex:1; min-width:0; overflow-wrap:anywhere;">${link}${r.me ? ' <b>(you, not counted)</b>' : ''}${extra ? `<div style="font-size:0.78rem; color:var(--muted);">${extra}</div>` : ''}</div><span style="font-size:0.8rem; color:var(--muted); white-space:nowrap;">${funAgo(r.at)}</span></div>`;
+    }).join('');
+    const fb = (f, l) => `<button class="btn ${funFilter === f ? 'btn-brown' : 'btn-outline'}" style="width:auto; padding:6px 14px;" onclick="setFunFilter('${f}')">${l}</button>`;
+    box.innerHTML = `<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px; margin-bottom:14px;">
+        ${tile('Personality tests finished', 'quiz')}${tile('Perfumes sprayed', 'spray')}${tile('Tests started', 'start')}${tile('Results shared', 'share')}</div>
+      ${funQuizTotal ? `<p style="margin:0 0 18px; color:var(--muted); font-size:0.9rem;">Since the test was launched: <b style="color:var(--brand-brown);">${funQuizTotal}</b> finished, your own tests included.</p>` : ''}
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:14px; align-items:start;">
+        <div class="card" style="margin:0;"><div class="card-title">Latest activity</div><div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">${fb('all', 'All')}${fb('quiz', 'Personality test')}${fb('spray', 'Spray')}</div>${feed || '<div style="color:var(--muted);">Nothing yet. New activity appears here by itself.</div>'}</div>
+        <div><div class="card" style="margin:0 0 14px;"><div class="card-title">Most sprayed perfumes (30 days)</div>${top('spray')}</div>
+        <div class="card" style="margin:0;"><div class="card-title">Most common personalities (30 days)</div>${top('quiz')}</div></div>
+      </div>${all.length >= FUN_MAX ? `<p style="color:var(--muted); font-size:0.85rem;">Very busy: only the latest ${FUN_MAX} records are counted.</p>` : ''}`;
+}
+setInterval(() => { if (currentTab === 'fun' && !document.hidden) renderFun(); }, 60000); // keeps "5 min ago" fresh
+
 // ===== CUSTOMER "I WANT THIS" REQUESTS (from the website's out-of-stock products) =====
 function attachStockRequestsListener() {
     if (stockReqQuery || !isAdmin) return;
