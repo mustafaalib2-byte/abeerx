@@ -43,6 +43,7 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
   const [sharing, setSharing] = useState(false);
   const [askName, setAskName] = useState(false); // the "your name on the card" box before sharing
   const [person, setPerson] = useState("");
+  const [more, setMore] = useState(false); // result page: the extra text behind "Read more"
   const counted = useRef(false);
 
   const score = history[history.length - 1] || emptyVector();
@@ -106,6 +107,7 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
     setAudience(a);
     setHistory([]);
     setPicks([]);
+    setMore(false);
     setStep(0);
     counted.current = false;
     setStage("questions");
@@ -204,15 +206,15 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
         <p className="mt-2 text-xs uppercase tracking-[0.3em] text-amber-300">{ar ? "60 ثانية · بدون تسجيل" : "60 seconds · no sign-up"}</p>
 
         <h2 className="mt-10 mb-4 text-lg font-serif">{ar ? "من سنكتشف اليوم؟" : "Who are we discovering today?"}</h2>
-        <div className="grid grid-cols-2 gap-3 w-full max-w-md">
+        <div className="grid grid-cols-2 gap-4 sm:gap-5 w-full max-w-sm">
           {AUDIENCES.map((a) => (
             <button
               key={a.id}
               type="button"
               onClick={() => start(a.id)}
-              className="group relative aspect-square overflow-hidden rounded-2xl bg-black/50 border border-white/20 hover:border-amber-300 transition-all active:scale-95"
+              className="group relative aspect-square overflow-hidden rounded-[16px] bg-black/50 ring-1 ring-white/15 shadow-lg shadow-black/50 cursor-pointer transition-all duration-300 hover:-translate-y-1 hover:ring-2 hover:ring-amber-300 hover:shadow-amber-500/25 active:scale-95"
             >
-              <Image src={a.img} alt="" fill sizes="(max-width: 640px) 50vw, 220px" className="object-cover group-hover:scale-110 transition-transform duration-500" />
+              <Image src={a.img} alt="" fill sizes="(max-width: 640px) 50vw, 220px" className="object-cover transition-transform duration-500 group-hover:scale-105" />
               <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent pt-8 pb-3 text-sm font-medium">{ar ? a.ar : a.en}</span>
             </button>
           ))}
@@ -227,7 +229,7 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
     const wide = (i: number) => q.answers.length === 5 && i === 4;
     return (
       <div className="min-h-[80vh] bg-gradient-to-b from-[#120c05] via-[#2a1a08] to-[#120c05] text-white px-4 py-8 flex flex-col items-center">
-        <div className="w-full max-w-xl">
+        <div className="w-full max-w-lg">
           <div className="flex items-center justify-between text-xs text-white/60 mb-2">
             <button type="button" onClick={back} className="hover:text-white">{ar ? "→ رجوع" : "← Back"}</button>
             <span>{step + 1} / {QUESTIONS.length}</span>
@@ -242,15 +244,15 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
           ) : (
           <div key={`q${step}`} className={`transition-opacity duration-300 ${phase === "out" ? "opacity-0" : "opacity-100 animate-in fade-in slide-in-from-bottom-3 duration-500"}`}>
           <h2 className="mt-8 mb-6 text-2xl md:text-3xl font-serif text-center">{t(gift ? q.qGift : q.q)}</h2>
-          <div className={`grid gap-3 ${q.answers.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
+          <div className={`grid gap-4 sm:gap-5 ${q.answers.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
             {q.answers.map((a, i) => (
               <button
                 key={`${step}-${i}`}
                 type="button"
                 onClick={() => answer(i)}
-                className={`group relative overflow-hidden rounded-2xl bg-gradient-to-br ${a.bg} shadow-lg border border-white/10 hover:border-amber-300 active:scale-95 transition-all ${wide(i) ? "col-span-2 aspect-[3/1]" : q.answers.length === 3 ? "aspect-[3/4]" : "aspect-square"}`}
+                className={`group relative overflow-hidden rounded-[16px] bg-gradient-to-br ${a.bg} ring-1 ring-white/15 shadow-lg shadow-black/50 cursor-pointer transition-all duration-300 hover:-translate-y-1 hover:ring-2 hover:ring-amber-300 hover:shadow-amber-500/25 active:scale-95 aspect-square ${wide(i) ? "col-span-2 mx-auto w-[calc(50%-0.5rem)] sm:w-[calc(50%-0.625rem)]" : ""}`}
               >
-                <Image src={answerImage(step, i)} alt="" fill sizes="(max-width: 640px) 50vw, 300px" className="object-cover group-hover:scale-110 transition-transform duration-500" />
+                <Image src={answerImage(step, i)} alt="" fill sizes="(max-width: 640px) 50vw, 300px" className="object-cover transition-transform duration-500 group-hover:scale-105" />
                 <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/60 to-transparent px-2 pt-8 pb-3 text-sm font-semibold text-center">{t(a.label)}</span>
               </button>
             ))}
@@ -320,44 +322,55 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
       >
         {persona.image && (
           <>
-            <Image src={persona.image} alt="" fill priority sizes="100vw" className="object-cover animate-in fade-in duration-1000" />
-            <div className="absolute inset-0 bg-gradient-to-b from-black/75 via-black/60 to-black/85" />
+            <Image src={persona.image} alt="" fill priority sizes="100vw" className="object-cover scale-110 blur-xl opacity-70 animate-in fade-in duration-1000" />
+            <div className="absolute inset-0 bg-gradient-to-b from-black/70 via-black/65 to-black/85" />
           </>
         )}
         <div className="relative max-w-xl mx-auto text-center animate-in fade-in zoom-in-95 duration-700">
           <p className="text-xs uppercase tracking-[0.3em] text-white/70">
             {gift ? (ar ? "شخصيته العطرية الخفية" : "Their hidden scent personality") : (ar ? "شخصيتك العطرية الخفية" : "Your hidden scent personality")}
           </p>
-          <div className="h-6" />
-          <h1 className="text-4xl md:text-5xl font-serif">{t(persona.name)}</h1>
-          <p className="mt-3 text-amber-200 font-medium">{t(persona.tagline)}</p>
-          <div className="mt-4 flex flex-wrap justify-center gap-2">
-            {sayList(persona.traits, ar, female).map((tr) => (
-              <span key={tr} className="text-xs rounded-full bg-white/15 border border-white/25 px-3 py-1">{tr}</span>
-            ))}
-          </div>
-          <p className="mt-6 text-white/90 text-lg leading-relaxed">{t(persona.story)}</p>
-
-          {/* Their own answers, read back to them: this is what makes it feel personal */}
-          {insights.length > 0 && (
-            <div className="mt-8 text-start bg-black/40 border border-amber-300/30 rounded-2xl p-5">
-              <p className="text-xs uppercase tracking-[0.25em] text-amber-300 mb-3">
-                {ar ? (female ? `لماذا أنتِ ${t(persona.name)}` : `لماذا أنت ${t(persona.name)}`) : `Why you're ${t(persona.name)}`}
-              </p>
-              <ul className="space-y-3">
-                {insights.map((x, i) => (
-                  <li key={i} className="flex gap-3 text-sm text-white/90 leading-relaxed">
-                    <span className="text-amber-300">✦</span>
-                    <span>{t(x)}</span>
-                  </li>
-                ))}
-              </ul>
+          {persona.image && (
+            <div className="relative mx-auto mt-6 aspect-[2/3] w-52 md:w-60 overflow-hidden rounded-[20px] ring-2 ring-amber-300/70 shadow-2xl shadow-black/70">
+              <Image src={persona.image} alt="" fill priority sizes="240px" className="object-cover" />
             </div>
           )}
-          <p className="mt-6 italic text-white/90">“{t(persona.smellsLike)}”</p>
+          {/* Only three parts up front: name, the brag line, the story. The rest is behind "Read more". */}
+          <h1 className="mt-6 text-4xl md:text-5xl font-serif">{t(persona.name)}</h1>
+          <p className="mt-3 font-serif text-xl md:text-2xl text-amber-200">{t(persona.boast)}</p>
+          <p className="mt-5 text-white/90 text-lg leading-relaxed">{t(persona.story)}</p>
 
-          {/* The brag line: what they'll be proud to post */}
-          <p className="mt-8 font-serif text-2xl text-amber-200">{t(persona.boast)}</p>
+          {more ? (
+            <div className="animate-in fade-in slide-in-from-top-2 duration-500">
+              <p className="mt-6 text-amber-200 font-medium">{t(persona.tagline)}</p>
+              <div className="mt-3 flex flex-wrap justify-center gap-2">
+                {sayList(persona.traits, ar, female).map((tr) => (
+                  <span key={tr} className="text-xs rounded-full bg-white/15 border border-white/25 px-3 py-1">{tr}</span>
+                ))}
+              </div>
+              {/* Their own answers, read back to them: this is what makes it feel personal */}
+              {insights.length > 0 && (
+                <div className="mt-6 text-start bg-black/40 border border-amber-300/30 rounded-[16px] p-5">
+                  <p className="text-xs uppercase tracking-[0.25em] text-amber-300 mb-3">
+                    {ar ? (female ? `لماذا أنتِ ${t(persona.name)}` : `لماذا أنت ${t(persona.name)}`) : `Why you're ${t(persona.name)}`}
+                  </p>
+                  <ul className="space-y-3">
+                    {insights.map((x, i) => (
+                      <li key={i} className="flex gap-3 text-sm text-white/90 leading-relaxed">
+                        <span className="text-amber-300">✦</span>
+                        <span>{t(x)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <p className="mt-6 italic text-white/90">“{t(persona.smellsLike)}”</p>
+            </div>
+          ) : (
+            <button type="button" onClick={() => setMore(true)} className="mt-4 text-sm font-semibold text-amber-300 underline underline-offset-4 hover:text-amber-200">
+              {ar ? "اقرأ المزيد" : "Read more"}
+            </button>
+          )}
 
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <button type="button" onClick={openShare} disabled={sharing} className="rounded-full bg-white text-black px-6 py-3 text-sm font-bold hover:bg-amber-100 disabled:opacity-60">
