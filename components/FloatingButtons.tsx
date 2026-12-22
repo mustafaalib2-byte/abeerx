@@ -1,36 +1,31 @@
 "use client";
 
 // Two buttons that float on every shop page (owner, 21 Dec 2026):
-// - top right: the scent personality quiz (hidden on the quiz page itself)
+// - bottom right: a "mystery card" for the scent personality quiz (owner, 22 Dec 2026: the old
+//   top-right pill looked cheap). It shows the quiz's own artwork, blurred, while the personality
+//   names change slowly above "Which one are you?". Shrinks to a small tile on scroll and on phones,
+//   can be closed for the visit. Hidden on the quiz and checkout pages.
 // - bottom left: WhatsApp help (+965 6566 0089), above the phone's bottom bar
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 import { trackEvent } from "@/lib/analytics";
 
 const HELP_WHATSAPP = "96565660089";
 
-export function FloatingButtons({ locale }: { locale: string }) {
+type Face = { name: string; image: string };
+
+export function FloatingButtons({ locale, faces }: { locale: string; faces: Face[] }) {
   const ar = locale === "ar";
   const path = usePathname() || "";
   const onQuiz = path.includes("/quiz");
+  const onCheckout = path.includes("/checkout");
   const helpText = ar ? "مرحباً، أحتاج مساعدة في اختيار عطر" : "Hi! I need help choosing a perfume";
 
   return (
     <>
-      {!onQuiz && (
-        <Link
-          href={`/${locale}/quiz`}
-          onClick={() => trackEvent("quiz_float_click", {})}
-          className="group fixed right-3 top-[110px] md:top-[124px] z-40 flex items-center overflow-hidden rounded-full border border-amber-400/80 bg-gradient-to-r from-[#120c05] via-[#3a2509] to-[#120c05] px-4 py-1.5 shadow-[0_0_18px_rgba(251,191,36,0.45)] animate-in fade-in slide-in-from-right-4 duration-700 hover:scale-105 transition-transform"
-          aria-label={ar ? "اكتشف شخصيتك العطرية" : "Find your scent personality"}
-        >
-          <span className="flex flex-col leading-tight text-start" dir={ar ? "rtl" : "ltr"}>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">{ar ? "جديد" : "New"}</span>
-            <span className="text-xs font-semibold text-white">{ar ? "تجرّأ واكتشف العطر المصنوع لك" : "Dare to find the perfume made just for you"}</span>
-          </span>
-          <span className="pointer-events-none absolute inset-0 rounded-full ring-2 ring-amber-300/60 animate-ping [animation-duration:2.5s]" />
-        </Link>
-      )}
+      {!onQuiz && !onCheckout && faces.length > 0 && <MysteryCard locale={locale} faces={faces} />}
 
       <a
         href={`https://wa.me/${HELP_WHATSAPP}?text=${encodeURIComponent(helpText)}`}
@@ -46,5 +41,94 @@ export function FloatingButtons({ locale }: { locale: string }) {
         </svg>
       </a>
     </>
+  );
+}
+
+const CLOSED_KEY = "abeerx-quiz-card-closed";
+
+function MysteryCard({ locale, faces }: { locale: string; faces: Face[] }) {
+  const ar = locale === "ar";
+  const [i, setI] = useState(0);
+  const [show, setShow] = useState(false); // after a short delay, and only if not closed this visit
+  const [small, setSmall] = useState(false);
+
+  useEffect(() => {
+    if (sessionStorage.getItem(CLOSED_KEY)) return;
+    const t = setTimeout(() => setShow(true), 2500);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    if (!show) return;
+    const t = setInterval(() => setI((n) => (n + 1) % faces.length), 2600);
+    return () => clearInterval(t);
+  }, [show, faces.length]);
+  useEffect(() => {
+    const onScroll = () => setSmall(window.scrollY > 500);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  if (!show) return null;
+  const face = faces[i];
+  const close = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    sessionStorage.setItem(CLOSED_KEY, "1");
+    setShow(false);
+  };
+
+  return (
+    <div className="fixed right-4 bottom-24 md:bottom-6 z-40 animate-in fade-in slide-in-from-bottom-4 duration-700" dir={ar ? "rtl" : "ltr"}>
+      <Link
+        href={`/${locale}/quiz`}
+        onClick={() => trackEvent("quiz_float_click", { size: small ? "small" : "card" })}
+        aria-label={ar ? "اكتشف شخصيتك العطرية" : "Find your scent personality"}
+        className={`group relative block overflow-hidden rounded-[18px] border-2 border-amber-400/90 bg-[#120c05] shadow-[0_8px_30px_rgba(0,0,0,0.45),0_0_22px_rgba(251,191,36,0.35)] transition-all duration-500 hover:-translate-y-1 ${
+          small ? "h-[76px] w-[60px]" : "h-[76px] w-[60px] md:h-[236px] md:w-[168px]"
+        }`}
+      >
+        {/* The current picture fades in; the next one is loaded underneath, invisible, so it is ready */}
+        <span className="absolute inset-0 scale-110 blur-[2px] brightness-90 transition-[filter] duration-700 group-hover:blur-none group-hover:brightness-100">
+          {[i, (i + 1) % faces.length].map((n) => (
+            <Image
+              key={n}
+              src={faces[n].image}
+              alt=""
+              fill
+              sizes="170px"
+              className={`object-cover ${n === i ? "animate-in fade-in duration-1000" : "opacity-0"}`}
+            />
+          ))}
+        </span>
+        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/10 to-transparent" />
+        <span className="pointer-events-none absolute inset-0 rounded-[16px] ring-1 ring-inset ring-amber-200/40" />
+        {small ? (
+          <span className="absolute inset-x-0 bottom-1.5 text-center font-serif text-2xl font-bold text-amber-300 drop-shadow">?</span>
+        ) : (
+          <>
+            <span className="absolute inset-x-0 bottom-1.5 text-center font-serif text-2xl font-bold text-amber-300 drop-shadow md:hidden">?</span>
+            <span className="absolute inset-x-0 bottom-0 hidden p-3 text-center md:block">
+              <span key={i} className="block font-serif text-[15px] leading-tight text-white animate-in fade-in slide-in-from-bottom-1 duration-700">
+                {face.name}?
+              </span>
+              <span className="mt-1.5 block whitespace-nowrap text-[10px] font-bold uppercase tracking-[0.14em] text-amber-300">
+                {ar ? "أيّهم أنت؟" : "Which one are you?"}
+              </span>
+            </span>
+          </>
+        )}
+      </Link>
+      {!small && (
+        <button
+          type="button"
+          onClick={close}
+          aria-label={ar ? "إغلاق" : "Close"}
+          className="absolute -top-2 -right-2 hidden h-6 w-6 items-center justify-center rounded-full border border-amber-400 bg-[#120c05] text-sm leading-none text-amber-200 hover:bg-amber-400 hover:text-black md:flex"
+        >
+          ×
+        </button>
+      )}
+    </div>
   );
 }

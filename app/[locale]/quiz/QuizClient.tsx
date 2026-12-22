@@ -385,13 +385,9 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
 
       {/* Matches */}
       <section className="container mx-auto px-4 py-12 max-w-5xl">
-        <h2 className="text-2xl md:text-3xl font-serif text-center mb-2">
+        <h2 className="text-2xl md:text-3xl font-serif text-center mb-8">
           {gift ? (ar ? "العطور التي تليق به" : "Perfumes worthy of them") : (ar ? "عطور تليق بك" : "Perfumes worthy of you")}
         </h2>
-        {!gift && <p className="text-center font-serif italic text-lg text-amber-700 mb-2">{t(persona.signature)}</p>}
-        <p className="text-center text-sm text-muted-foreground mb-8">
-          {ar ? "اخترناها من المتوفر لدينا الآن، حسب ملاحظات كل عطر وإجاباتك." : "Picked from what's in stock today, by each perfume's notes and your answers."}
-        </p>
         {matches.length === 0 ? (
           <p className="text-center">
             <Link href={`/${locale}/shop`} className="underline text-ring">{ar ? "تصفح كل العطور" : "Browse all perfumes"}</Link>
@@ -410,9 +406,7 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
                   <p className="text-center text-xs font-bold uppercase tracking-[0.35em] text-amber-300">
                     {gift ? (ar ? "عطره المثالي" : "Their perfect match") : (ar ? (female ? "عطركِ المثالي" : "عطرك المثالي") : "Your perfect match")}
                   </p>
-                  <p className="mt-1 mb-5 text-center font-serif text-sm italic text-white/70">
-                    {ar ? `اخترناه خصيصاً لشخصية ${t(persona.name)}` : `Chosen only for ${t(persona.name)}`}
-                  </p>
+                  <div className="h-5" />
                   <div className="grid items-center gap-6 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
                     <div className="relative mx-auto aspect-square w-full max-w-xs overflow-hidden rounded-xl bg-white ring-2 ring-amber-300/70">
                       <Image src={p.image} alt={p.name} fill sizes="(max-width: 640px) 80vw, 320px" className="object-cover transition-transform duration-700 group-hover:scale-105" />

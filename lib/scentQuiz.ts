@@ -394,3 +394,14 @@ export const QUIZ_COUPON = "MYSCENT";
 
 /** Real quiz numbers are only shown once this many people have finished it. */
 export const MIN_RESULTS_FOR_STATS = 50;
+
+/**
+ * Name + picture of every personality, for the floating "Which one are you?" card
+ * (components/FloatingButtons.tsx). Main families first, then the blends.
+ */
+export function quizFaces(locale: string): { name: string; image: string }[] {
+  return Object.entries(PROFILES).map(([key, p]) => ({
+    name: locale === "ar" ? p.name.ar : p.name.en,
+    image: p.image ?? LOOK[key.split("-")[0] as Family].image,
+  }));
+}

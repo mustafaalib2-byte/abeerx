@@ -35,6 +35,7 @@ import { saleWindowDays } from "@/lib/discounts";
 import { FestiveProvider } from "@/lib/festiveContext";
 import { FestiveBar } from "@/components/Festive";
 import { FloatingButtons } from "@/components/FloatingButtons";
+import { quizFaces } from "@/lib/scentQuiz";
 import { TrustStrip } from "@/components/TrustStrip";
 
 export default async function RootLayout({
@@ -65,7 +66,7 @@ export default async function RootLayout({
           </main>
           <TrustStrip locale={locale} />
           <Footer />
-          <FloatingButtons locale={locale} />
+          <FloatingButtons locale={locale} faces={quizFaces(locale)} />
         </CartProvider>
         </FestiveProvider>
         </DeliveryProvider>
