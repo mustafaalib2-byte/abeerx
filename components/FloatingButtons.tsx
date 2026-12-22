@@ -1,36 +1,30 @@
 "use client";
 
 // Two buttons that float on every shop page (owner, 21 Dec 2026):
-// - top right: the scent personality quiz (hidden on the quiz page itself)
+// - top right: "Personality test / Find your perfume" in a gold-edged pill with a round picture
+//   that slowly cycles through the quiz's personality artwork (owner picked this look, 22 Dec 2026;
+//   the earlier text-only pill looked cheap). Hidden on the quiz and checkout pages.
 // - bottom left: WhatsApp help (+965 6566 0089), above the phone's bottom bar
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 import { trackEvent } from "@/lib/analytics";
 
 const HELP_WHATSAPP = "96565660089";
 
-export function FloatingButtons({ locale }: { locale: string }) {
+type Face = { name: string; image: string };
+
+export function FloatingButtons({ locale, faces }: { locale: string; faces: Face[] }) {
   const ar = locale === "ar";
   const path = usePathname() || "";
   const onQuiz = path.includes("/quiz");
+  const onCheckout = path.includes("/checkout");
   const helpText = ar ? "مرحباً، أحتاج مساعدة في اختيار عطر" : "Hi! I need help choosing a perfume";
 
   return (
     <>
-      {!onQuiz && (
-        <Link
-          href={`/${locale}/quiz`}
-          onClick={() => trackEvent("quiz_float_click", {})}
-          className="group fixed right-3 top-[110px] md:top-[124px] z-40 flex items-center overflow-hidden rounded-full border border-amber-400/80 bg-gradient-to-r from-[#120c05] via-[#3a2509] to-[#120c05] px-4 py-1.5 shadow-[0_0_18px_rgba(251,191,36,0.45)] animate-in fade-in slide-in-from-right-4 duration-700 hover:scale-105 transition-transform"
-          aria-label={ar ? "اكتشف شخصيتك العطرية" : "Find your scent personality"}
-        >
-          <span className="flex flex-col leading-tight text-start" dir={ar ? "rtl" : "ltr"}>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">{ar ? "جديد" : "New"}</span>
-            <span className="text-xs font-semibold text-white">{ar ? "تجرّأ واكتشف العطر المصنوع لك" : "Dare to find the perfume made just for you"}</span>
-          </span>
-          <span className="pointer-events-none absolute inset-0 rounded-full ring-2 ring-amber-300/60 animate-ping [animation-duration:2.5s]" />
-        </Link>
-      )}
+      {!onQuiz && !onCheckout && faces.length > 0 && <QuizPill locale={locale} faces={faces} />}
 
       <a
         href={`https://wa.me/${HELP_WHATSAPP}?text=${encodeURIComponent(helpText)}`}
@@ -46,5 +40,44 @@ export function FloatingButtons({ locale }: { locale: string }) {
         </svg>
       </a>
     </>
+  );
+}
+
+
+function QuizPill({ locale, faces }: { locale: string; faces: Face[] }) {
+  const ar = locale === "ar";
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setI((n) => (n + 1) % faces.length), 3000);
+    return () => clearInterval(t);
+  }, [faces.length]);
+
+  return (
+    <Link
+      href={`/${locale}/quiz`}
+      onClick={() => trackEvent("quiz_float_click", {})}
+      dir={ar ? "rtl" : "ltr"}
+      aria-label={ar ? "اختبار الشخصية: اكتشف عطرك" : "Personality test: find your perfume"}
+      className="group fixed right-3 top-[106px] md:top-[142px] z-40 flex items-center gap-2.5 md:gap-3 rounded-full border-2 border-amber-400 bg-[#120c05] py-1 ps-1 pe-4 md:pe-5 text-white shadow-[0_6px_20px_rgba(0,0,0,0.35),0_0_20px_rgba(251,191,36,0.45)] transition-transform duration-300 hover:-translate-y-0.5 hover:scale-[1.03] animate-in fade-in slide-in-from-right-4 duration-700"
+    >
+      <span className="relative h-10 w-10 md:h-12 md:w-12 shrink-0 overflow-hidden rounded-full ring-1 ring-amber-300/70">
+        {[i, (i + 1) % faces.length].map((n) => (
+          <Image
+            key={n}
+            src={faces[n].image}
+            alt=""
+            fill
+            sizes="48px"
+            className={`object-cover ${n === i ? "animate-in fade-in duration-1000" : "opacity-0"}`}
+          />
+        ))}
+      </span>
+      <span className="flex flex-col leading-tight text-start">
+        <span className="font-serif text-[13px] md:text-[15px] text-white">{ar ? "اختبار الشخصية" : "Personality test"}</span>
+        <span className="text-[11px] md:text-[12px] font-bold text-amber-300">
+          {ar ? "اكتشف عطرك" : "Find your perfume"} <span className="inline-block transition-transform group-hover:translate-x-0.5 rtl:rotate-180">→</span>
+        </span>
+      </span>
+    </Link>
   );
 }
