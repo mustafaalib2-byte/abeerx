@@ -6936,7 +6936,7 @@ function sbDhRateChanged() {
 // It fills the sale price of new items on a supplier bill, and "Check prices" compares every item's
 // price with the rule and changes the ticked ones (a backup of the old prices is downloaded first).
 // ==========================================================================
-const PT_DEFAULT = { step: 0.25, above: 1.5, tiers: [[3, 4], [8, 3.5], [10, 3], [15, 2.5], [20, 2], [25, 1.9], [30, 1.8], [35, 1.75], [40, 1.7], [45, 1.6]] };
+const PT_DEFAULT = { step: 0.25, above: 1.5, emaPct: 60, tiers: [[3, 4], [8, 3.5], [10, 3], [15, 2.5], [20, 2], [25, 1.9], [30, 1.8], [35, 1.75], [40, 1.7], [45, 1.6]] };
 let ptDraft = null; // the table being edited (not saved yet)
 let ptOpen = false; // the card is folded until the owner opens it
 function ptClean(c) {
@@ -6946,7 +6946,8 @@ function ptClean(c) {
     .filter(t => t[0] > 0 && t[1] > 0).sort((a, b) => a[0] - b[0]);
   const step = Number(c.step) > 0 ? Number(c.step) : 0;
   const above = Number(c.above) > 0 ? Number(c.above) : 0;
-  return { tiers, step, above };
+  const emaPct = Number(c.emaPct) > 0 && Number(c.emaPct) <= 100 ? Number(c.emaPct) : PT_DEFAULT.emaPct;
+  return { tiers, step, above, emaPct };
 }
 function ptCfg() {
   const p = (bxPrivRaw && bxPrivRaw.priceTiers) || null;
@@ -6975,6 +6976,142 @@ function ptCalcText(cost, cfg) {
   return `cost KD ${fmt(cost)} × ${ptMult(cost, cfg)} = ${fmt(cost * ptMult(cost, cfg))} → KD ${fmt(p)}`;
 }
 
+
+// ---- Automatic prices (22 Dec 2026) ----
+// The owner: "when the cost changes the sale price should change automatically; the market
+// fluctuates a lot, so the latest price should have more impact". The PRICING cost of an item is an
+// exponential moving average of what each purchase bill paid for one piece (landed, in KD):
+//   pricing cost = emaPct% × this bill's cost + (100 − emaPct)% × the pricing cost before it
+// (60% by default, changed next to the rule). Only for sale prices: stock value, profit and the
+// minimum price keep using the average landed cost.
+// With "Automatic prices" on, an item whose purchases change AFTER it was turned on gets
+// rule(pricing cost) as its sale price. This runs on the one admin screen that does the background
+// jobs. Locked items (branchPrivate/priceLocks/{key}) are never changed. Every change is logged in
+// branchPrivate/priceAutoLog/{time} and branchPrivate/priceDone/{key} = { c } remembers the cost
+// last priced, so a price the owner types by hand stays until the item's cost changes again.
+// More than 100 items at once is never done automatically (the owner reviews it in Check prices).
+let _ptEma = null;
+function ptAutoInfo() { const t = (bxPrivRaw && bxPrivRaw.priceTiers) || {}; return { on: !!t.auto, since: Number(t.autoSince) || 0 }; }
+function ptLocks() { return (bxPrivRaw && bxPrivRaw.priceLocks) || {}; }
+function ptIsLocked(name) { return !!ptLocks()[bxKey(name)]; }
+// { normKey: { c: pricing cost KD, t: time of the newest bill (created or edited), n: bills, last } }
+function ptEmaMap(cfg) {
+  cfg = cfg || ptCfg();
+  const a = cfg.emaPct / 100, ex = parseFloat(document.getElementById('ex-rate')?.value) || 12.0;
+  if (_ptEma && _ptEma.src === purchases && _ptEma.a === a && _ptEma.ex === ex) return _ptEma.m;
+  const m = {};
+  for (let i = purchases.length - 1; i >= 0; i--) { // purchases are newest first: walk oldest → newest
+    const p = purchases[i];
+    if (!p || p.isRepack || p.shopUse || p.mix) continue;
+    const rate = p.exRate || ex, t = Math.max(Number(p.id) || 0, Number(p._u) || 0), bill = {};
+    (p.rows || []).forEach(r => {
+      const q = Number(r.qty) || 0; if (!(q > 0)) return;
+      const k = normKey(r.item), b = bill[k] || (bill[k] = { q: 0, a: 0 });
+      b.q += q; b.a += (Number(r.landedAmount !== undefined ? r.landedAmount : r.amount) || 0) / rate;
+    });
+    Object.keys(bill).forEach(k => {
+      const b = bill[k]; if (!(b.a > 0)) return; // free goods do not move the price
+      const u = b.a / b.q, x = m[k];
+      if (!x) m[k] = { c: u, t, n: 1, last: u };
+      else { x.c = a * u + (1 - a) * x.c; x.t = Math.max(x.t, t); x.n++; x.last = u; }
+    });
+  }
+  _ptEma = { src: purchases, a, ex, m };
+  return m;
+}
+function ptEmaCost(name, cfg) {
+  if (packMember(name)) return getItemCostKD(name);
+  const e = ptEmaMap(cfg)[normKey(name)];
+  return e ? e.c : getItemCostKD(name);
+}
+// Reads the prices back from the database itself (the same address the website reads), so a save
+// that did not really land is reported instead of looking done. Checks up to 15 items.
+async function ptVerify(list) {
+  const base = String((db.app && db.app.options && db.app.options.databaseURL) || 'https://abeerx-final-default-rtdb.firebaseio.com').replace(/\/+$/, '');
+  const pick = list.length <= 15 ? list : list.slice().sort(() => Math.random() - 0.5).slice(0, 15);
+  const bad = [];
+  let checked = 0;
+  await Promise.all(pick.map(async x => {
+    try {
+      const res = await fetch(`${base}/abeerx/itemRates/${encodeURIComponent(x.name)}.json?_=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const v = await res.json(); checked++;
+      if (Math.abs((Number(v) || 0) - x.to) > 0.0005) bad.push(`${x.name}: database has ${v === null ? 'nothing' : fmt(v)}, should be ${fmt(x.to)}`);
+    } catch (e) {}
+  }));
+  return { checked, bad };
+}
+function ptVerifyToast(n, v, what) {
+  if (v.bad.length) { toast(`❌ ${what}: ${v.bad.length} of ${v.checked} checked prices did NOT reach the database. ${v.bad[0]}`); console.warn('price check', v.bad); return; }
+  toast(`✅ ${n} sale price${n === 1 ? '' : 's'} ${what.toLowerCase()}${v.checked ? ` and checked in the database (${v.checked} read back)` : ''}. The website shows them within about 10 minutes.`);
+}
+let ptAutoBusy = false, _ptAutoWarned = 0;
+async function ptAutoSync() {
+  if (ptAutoBusy || !isAdmin || !purchasesLoaded || !bxPrivRaw) return;
+  const A = ptAutoInfo(); if (!A.on || !A.since) return;
+  const cfg = ptCfg(), M = ptEmaMap(cfg), locks = ptLocks(), done = bxPrivRaw.priceDone || {};
+  const ch = [];
+  items.forEach(name => {
+    const e = M[normKey(name)]; if (!e || e.t <= A.since) return;
+    const bk = bxKey(name); if (locks[bk] || packMember(name)) return;
+    const mk = done[bk]; if (mk && Math.abs((Number(mk.c) || 0) - e.c) < 0.0005) return;
+    const to = ptPrice(e.c, cfg); if (!to) return;
+    ch.push({ name, bk, c: r3(e.c), from: Number(itemRates[name]) || 0, to });
+  });
+  if (!ch.length) return;
+  if (ch.length > 100) {
+    if (Date.now() - _ptAutoWarned > 3600e3) { _ptAutoWarned = Date.now(); toast(`⚠️ Automatic prices: ${ch.length} items would change at once, so nothing was changed. Open Item Catalog → 📈 Check item prices to look first.`); }
+    return;
+  }
+  ptAutoBusy = true;
+  const id = Date.now(), u = {}, moved = ch.filter(x => Math.abs(x.to - x.from) >= 0.0005);
+  ch.forEach(x => { u[`branchPrivate/priceDone/${x.bk}`] = { c: x.c, at: id }; });
+  moved.forEach(x => { u[`itemRates/${x.name}`] = x.to; if (itemDetails[x.name]) u[`itemDetails/${x.name}/price`] = x.to; });
+  if (moved.length) u[`branchPrivate/priceAutoLog/${id}`] = { at: id, rows: moved.map(x => ({ i: x.name, c: x.c, f: x.from, t: x.to })) };
+  Object.keys(bxPrivRaw.priceAutoLog || {}).forEach(k => { if (Number(k) < id - 90 * 864e5) u[`branchPrivate/priceAutoLog/${k}`] = null; });
+  try {
+    await dbRef.update(u);
+    moved.forEach(x => { itemRates[x.name] = x.to; if (itemDetails[x.name]) itemDetails[x.name].price = x.to; });
+    if (moved.length) ptVerifyToast(moved.length, await ptVerify(moved), 'Changed automatically from the new cost');
+  } catch (e) { console.warn('automatic prices', e); toast('❌ Automatic prices could not save: ' + (e && e.message)); }
+  finally { ptAutoBusy = false; }
+}
+function ptAutoTurnOff() {
+  if (!isAdmin) return toast('❌ Admin only.');
+  if (!confirm('Turn automatic prices off? Prices stay as they are now; new purchases will not change them.')) return;
+  dbRef.update({ 'branchPrivate/priceTiers/auto': false }).then(() => toast('Automatic prices are off.')).catch(e => toast('❌ ' + (e && e.message)));
+}
+// Turning it on: first the preview of every price that would change today.
+function ptAutoPreview() { ptChk.mode = 'auto'; ptChk.basis = 'ema'; ptChk.show = 'all'; ptChk.stockOnly = false; ptChk.q = ''; ptCheckOpen(); }
+async function ptAutoTurnOn(applyNow) {
+  if (!isAdmin) return toast('❌ Admin only.');
+  const raw = (bxPrivRaw && bxPrivRaw.priceTiers) || {};
+  if (!raw.tiers) return toast('⚠️ Press 💾 Save rule first, so the rule is saved.');
+  const L = applyNow ? ptCheckList(true) : [];
+  if (!confirm(applyNow
+    ? `Turn automatic prices ON and change ${L.length} price${L.length === 1 ? '' : 's'} now to the rule price of their weighted cost?\n\nA backup of the old prices is downloaded first. From now on, each new purchase updates that item's price. Locked items are never changed.`
+    : `Turn automatic prices ON for new purchases only?\n\nToday's prices stay as they are. From now on, when an item is bought again, its price follows the rule.`)) return;
+  if (applyNow && L.length && !(await ptApplyList(L, 'Changed to the rule price'))) return;
+  dbRef.update({ 'branchPrivate/priceTiers/auto': true, 'branchPrivate/priceTiers/autoSince': Date.now() }).then(() => {
+    const m = document.getElementById('pt-chk-modal'); if (m) m.classList.remove('open');
+    ptChk.mode = ''; toast('⚡ Automatic prices are ON.');
+  }).catch(e => toast('❌ Could not turn on: ' + (e && e.message)));
+}
+function ptLockToggle(name) {
+  if (!isAdmin || !name) return;
+  const on = !ptIsLocked(name);
+  dbRef.update({ [`branchPrivate/priceLocks/${bxKey(name)}`]: on ? true : null }).then(() => {
+    toast(on ? `🔒 "${name}" keeps its price: the rule never changes it.` : `🔓 "${name}" follows the rule again.`);
+  }).catch(e => toast('❌ ' + (e && e.message)));
+}
+function ptLogHtml() {
+  const log = Object.values((bxPrivRaw && bxPrivRaw.priceAutoLog) || {}).sort((a, b) => b.at - a.at);
+  const rows = []; log.forEach(e => (e.rows || []).forEach(r => { if (rows.length < 30) rows.push(Object.assign({ at: e.at }, r)); }));
+  if (!rows.length) return '<div style="font-size:0.8rem; color:var(--muted);">No automatic changes yet.</div>';
+  return `<div class="table-scroll" style="max-height:220px; overflow:auto;"><table class="desktop-table" style="font-size:0.8rem;"><thead><tr><th>When</th><th>Item</th><th style="text-align:right;">Pricing cost</th><th style="text-align:right;">Was</th><th style="text-align:right;">Now</th></tr></thead><tbody>
+    ${rows.map(r => `<tr><td style="white-space:nowrap;">${escH(new Date(r.at).toLocaleString('en-GB', { timeZone: 'Asia/Kuwait', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }))}</td><td>${escH(r.i)}</td><td style="text-align:right;">${fmt(r.c)}</td><td style="text-align:right;">${fmt(r.f)}</td><td style="text-align:right; font-weight:700; color:${r.t < r.f ? '#b91c1c' : '#1d6b4f'};">${fmt(r.t)}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
 // ---- Item Catalog card: edit the table ----
 function ptCardHtml() {
   if (!isAdmin) return '';
@@ -6990,23 +7127,29 @@ function ptCardHtml() {
       <td style="color:var(--muted); font-size:0.8rem;">e.g. cost ${fmt(exCost(i))} → <b style="color:var(--text);">KD ${fmt(ptPrice(exCost(i), ptClean(Object.assign({}, d, { step: Number(d.step) || PT_DEFAULT.step }))))}</b></td>
       <td><button type="button" class="sb-link" onclick="ptDelRow(${i})" title="Remove this line">✕</button></td></tr>`).join('');
   const last = d.tiers.length ? d.tiers[d.tiers.length - 1][0] : 0;
+  const AU = ptAutoInfo(), nLock = Object.keys(ptLocks()).length;
   const cur = ptCfg(), short = cur.tiers.map(t => `≤${t[0]} ×${t[1]}`).concat(`above ×${cur.above}`).join(' · ');
   return `<div class="card" style="border-left:5px solid #1d6b4f;">
     <div class="card-title" style="color:#1d6b4f; margin-bottom:${ptOpen ? '10px' : '0'};"><span style="cursor:pointer;" onclick="ptOpen=!ptOpen; ptDraw();">${ptOpen ? '▾' : '▸'} 💲 Sale price rule (from cost)</span> <span style="float:right; display:flex; gap:6px;"><button type="button" class="btn btn-outline sb-small" onclick="ptOpen=!ptOpen; ptDraw();">${ptOpen ? 'Close' : '✏️ Change rule'}</button><button type="button" class="btn btn-outline sb-small" onclick="ptCheckOpen()" title="Compare every item's sale price with this rule and change the ones you tick">📈 Check item prices</button></span>
-      ${ptOpen ? '' : `<div style="font-size:0.78rem; color:var(--muted); font-weight:400; font-family:inherit; margin-top:4px;">Cost KD: ${escH(short)} · round to ${fmt(cur.step)}</div>`}</div>
+      ${ptOpen ? '' : `<div style="font-size:0.78rem; color:var(--muted); font-weight:400; font-family:inherit; margin-top:4px;">Cost KD: ${escH(short)} · round to ${fmt(cur.step)} · latest purchase counts ${cur.emaPct}%</div>`}
+      <div style="font-size:0.82rem; font-weight:600; font-family:inherit; margin-top:6px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">${AU.on
+        ? `<span style="color:#1d6b4f;">⚡ Automatic prices: ON</span><span style="color:var(--muted); font-weight:400;">since ${escH(new Date(AU.since).toLocaleString('en-GB', { timeZone: 'Asia/Kuwait', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }))} · each new purchase updates that item's price${nLock ? ` · 🔒 ${nLock} locked` : ''}</span><button type="button" class="sb-link" onclick="ptAutoTurnOff()">turn off</button>`
+        : `<span style="color:var(--muted);">⚡ Automatic prices: OFF</span><button type="button" class="btn btn-outline sb-small" onclick="ptAutoPreview()" title="See which prices would change, then turn it on">Turn on…</button>`}</div></div>
     ${ptOpen ? `
-    <p style="font-size:0.85rem; color:var(--muted); margin:0 0 10px; line-height:1.5;">Sale price = cost (KD, average landed cost) × the number for its cost band, rounded to the nearest step, like your Google Sheet. New items on a supplier bill get this price filled in (you can still change it). Only you see this: staff never see cost or this table.</p>
+    <p style="font-size:0.85rem; color:var(--muted); margin:0 0 10px; line-height:1.5;">Sale price = pricing cost × the number for its cost band, rounded to the nearest step, like your Google Sheet. The pricing cost is a weighted cost where the latest purchase counts most (below), because the market moves a lot. Stock value and profit still use the normal average cost. New items on a supplier bill get their price from the bill cost. Only you see this: staff never see cost or this table.</p>
     <div class="table-scroll"><table class="desktop-table" style="font-size:0.88rem; width:auto;"><thead><tr><th colspan="2">Cost KD</th><th>Multiply by</th><th>Example</th><th></th></tr></thead><tbody>${rows}
       <tr><td style="color:var(--muted);">above ${fmt(last)}</td><td></td><td>× <input type="number" step="0.05" min="0" value="${q(d.above)}" style="width:80px; padding:4px 6px;" oninput="ptDraft.above=this.value" onchange="ptDraw()"></td><td></td><td></td></tr></tbody></table></div>
     <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:10px;">
       <button type="button" class="btn btn-outline sb-small" onclick="ptAddRow()">➕ Add a cost band</button>
       <label style="font-size:0.85rem;">Round to nearest KD <input type="number" step="0.025" min="0.005" value="${q(d.step)}" style="width:80px; padding:4px 6px; display:inline-block;" oninput="ptDraft.step=this.value" onchange="ptDraw()"></label>
+      <label style="font-size:0.85rem;" title="Pricing cost = this % of the newest purchase price + the rest from the pricing cost before it">Latest purchase counts <input type="number" step="5" min="1" max="100" value="${q(d.emaPct)}" style="width:64px; padding:4px 6px; display:inline-block;" oninput="ptDraft.emaPct=this.value" onchange="ptDraw()">%</label>
       <label style="font-size:0.85rem;">Try a cost: KD <input type="number" id="pt-try" step="0.001" min="0" style="width:90px; padding:4px 6px; display:inline-block;" oninput="ptTry()"></label> <b id="pt-try-out" style="font-size:0.85rem;"></b>
       <span style="flex:1"></span>
       <button type="button" class="btn btn-outline sb-small" onclick="ptReset()">↺ Your old sheet formula</button>
       <button type="button" class="btn btn-brown" style="width:auto;" onclick="ptSave()">💾 Save rule</button>
     </div>
-    <div style="font-size:0.8rem; margin-top:6px; color:${saved ? 'var(--muted)' : '#b45309'};">${saved ? '✓ Saved.' : '⚠️ Changed, not saved yet.'}</div>` : ''}
+    <div style="font-size:0.8rem; margin-top:6px; color:${saved ? 'var(--muted)' : '#b45309'};">${saved ? '✓ Saved.' : '⚠️ Changed, not saved yet.'}</div>
+    <div style="font-weight:700; margin:12px 0 4px; font-size:0.9rem;">⚡ Recent automatic changes</div>${ptLogHtml()}` : ''}
   </div>`;
 }
 function ptDraw() { const box = document.getElementById('pt-card'); if (!box) return; const t = (document.getElementById('pt-try') || {}).value; box.innerHTML = ptCardHtml(); if (t && document.getElementById('pt-try')) { document.getElementById('pt-try').value = t; ptTry(); } }
@@ -7027,15 +7170,16 @@ function ptSave() {
   if (!c.above) c.above = c.tiers[c.tiers.length - 1][1];
   const keys = c.tiers.map(t => t[0]);
   if (new Set(keys).size !== keys.length) return toast('⚠️ Two cost bands have the same "up to" cost.');
-  const val = { step: c.step, above: c.above, tiers: c.tiers.map(t => ({ upTo: t[0], x: t[1] })), savedAt: Date.now() };
+  const old = (bxPrivRaw && bxPrivRaw.priceTiers) || {};
+  const val = Object.assign({}, old, { step: c.step, above: c.above, emaPct: c.emaPct, tiers: c.tiers.map(t => ({ upTo: t[0], x: t[1] })), savedAt: Date.now() });
   dbRef.update({ 'branchPrivate/priceTiers': val }).then(() => {
     bxPrivRaw = Object.assign({}, bxPrivRaw || {}, { priceTiers: val }); ptDraft = JSON.parse(JSON.stringify(ptCfg())); ptDraw();
-    toast('✅ Sale price rule saved. Use 📈 Check item prices to change existing items.');
+    toast(ptAutoInfo().on ? '✅ Sale price rule saved. Items change when they are bought again; use 📈 Check item prices to change the others now.' : '✅ Sale price rule saved. Use 📈 Check item prices to change existing items.');
   }).catch(e => toast('❌ Could not save: ' + (e && e.message)));
 }
 
 // ---- Check item prices against the rule ----
-let ptChk = { basis: 'avg', show: 'lower', q: '', stockOnly: true, tick: new Set(), rows: [] };
+let ptChk = { mode: '', basis: 'ema', show: 'lower', q: '', stockOnly: true, tick: new Set(), rows: [] };
 function ptLastCostMap() {
   const ex = parseFloat(document.getElementById('ex-rate')?.value) || 12.0, m = {};
   purchases.forEach(p => { // newest first: the first row met is the last price paid
@@ -7048,24 +7192,26 @@ function ptLastCostMap() {
 function ptCheckOpen() {
   if (!isAdmin) return toast('❌ Admin only.');
   if (!purchasesLoaded) return toast('⏳ Purchases are still loading. Try again in a moment.');
-  const cfg = ptCfg(), last = ptLastCostMap();
+  const cfg = ptCfg(), last = ptLastCostMap(), M = ptEmaMap(cfg);
   ptChk.rows = [];
   items.forEach(name => {
     const avg = getItemCostKD(name); if (!(avg > 0)) return;
-    const lastC = packMember(name) ? avg : (last[normKey(name)] || avg);
-    ptChk.rows.push({ name, sku: (itemDetails[name] && itemDetails[name].sku) || '', stock: getStock(name), avg, last: lastC, price: Number(itemRates[name]) || 0 });
+    const pk = packMember(name), lastC = pk ? avg : (last[normKey(name)] || avg), e = pk ? null : M[normKey(name)];
+    ptChk.rows.push({ name, sku: (itemDetails[name] && itemDetails[name].sku) || '', stock: getStock(name), avg, last: lastC, ema: e ? e.c : avg, price: Number(itemRates[name]) || 0 });
   });
   ptChk.tick = new Set();
   let m = document.getElementById('pt-chk-modal');
   if (!m) { m = document.createElement('div'); m.className = 'modal-bg'; m.id = 'pt-chk-modal'; m.onclick = e => { if (e.target === m) m.classList.remove('open'); }; m.innerHTML = '<div class="modal" style="max-width:1000px; width:96vw; max-height:92vh; overflow:auto;"><div id="pt-chk-body"></div></div>'; document.body.appendChild(m); }
   ptCheckDraw(); m.classList.add('open');
 }
-function ptCheckList() {
-  const cfg = ptCfg(), q = ptChk.q.trim().toLowerCase();
-  return ptChk.rows.map(r => { const cost = ptChk.basis === 'last' ? r.last : r.avg; const rule = ptPrice(cost, cfg); return Object.assign({}, r, { cost, rule, diff: r3(rule - r.price) }); })
-    .filter(r => r.rule > 0 && Math.abs(r.diff) >= 0.0005)
-    .filter(r => ptChk.show === 'all' || (ptChk.show === 'lower' ? r.diff < 0 : ptChk.show === 'higher' ? r.diff > 0 : r.price <= 0))
-    .filter(r => !ptChk.stockOnly || r.stock > 0)
+// everyDiff: every unlocked item whose price differs (no screen filters), for turning automatic prices on.
+function ptCheckList(everyDiff) {
+  const cfg = ptCfg(), q = everyDiff ? '' : ptChk.q.trim().toLowerCase(), locks = ptLocks();
+  const basis = everyDiff ? 'ema' : ptChk.basis;
+  return ptChk.rows.map(r => { const cost = basis === 'last' ? r.last : basis === 'avg' ? r.avg : r.ema; const rule = ptPrice(cost, cfg); return Object.assign({}, r, { cost, rule, diff: r3(rule - r.price), locked: !!locks[bxKey(r.name)] }); })
+    .filter(r => everyDiff ? (r.rule > 0 && Math.abs(r.diff) >= 0.0005 && !r.locked) : ptChk.show === 'locked' ? r.locked : (r.rule > 0 && Math.abs(r.diff) >= 0.0005))
+    .filter(r => everyDiff || ptChk.show === 'all' || ptChk.show === 'locked' || (ptChk.show === 'lower' ? r.diff < 0 : ptChk.show === 'higher' ? r.diff > 0 : r.price <= 0))
+    .filter(r => everyDiff || !ptChk.stockOnly || r.stock > 0)
     .filter(r => !q || r.name.toLowerCase().includes(q) || String(r.sku).toLowerCase().includes(q))
     .sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
 }
@@ -7074,57 +7220,77 @@ function ptCheckDraw() {
   ptChk.shown = shown.map(r => r.name);
   const q = v => escH(String(v)).replace(/'/g, '&#39;');
   const opt = (v, t) => `<option value="${v}" ${ptChk.show === v ? 'selected' : ''}>${t}</option>`;
-  const ticked = L.filter(r => ptChk.tick.has(r.name)).length;
-  document.getElementById('pt-chk-body').innerHTML = `<h3 style="margin:0 0 4px;">📈 Check item prices against your rule</h3>
-    <div style="font-size:0.85rem; color:var(--muted); margin-bottom:8px;">Rule price = cost × your number, rounded to KD ${fmt(cfg.step)}. Tick the items to change, then press Change. Nothing changes until you do.</div>
+  const ticked = L.filter(r => ptChk.tick.has(r.name) && !r.locked).length, autoMode = ptChk.mode === 'auto';
+  const every = autoMode ? ptCheckList(true) : [], dn = every.filter(r => r.diff < 0).length;
+  document.getElementById('pt-chk-body').innerHTML = `<h3 style="margin:0 0 4px;">${autoMode ? '⚡ Turn on automatic prices: what would change today' : '📈 Check item prices against your rule'}</h3>
+    <div style="font-size:0.85rem; color:var(--muted); margin-bottom:8px;">${autoMode
+      ? `Rule price = weighted cost (latest purchase counts ${cfg.emaPct}%) × your number, rounded to KD ${fmt(cfg.step)}. <b>${every.length}</b> unlocked item${every.length === 1 ? '' : 's'} would get a new price today (${dn} down, ${every.length - dn} up). 🔒 Lock any item that must keep its price. Nothing changes until you press a button below.`
+      : `Rule price = cost × your number, rounded to KD ${fmt(cfg.step)}. Tick the items to change, then press Change. Nothing changes until you do. 🔒 = this item keeps its price.`}</div>
     <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:8px;">
-      <select style="width:auto;" onchange="ptChk.show=this.value; ptChk.tick.clear(); ptCheckDraw()">${opt('lower', 'Rule price is LOWER than now')}${opt('higher', 'Rule price is HIGHER than now')}${opt('all', 'All different prices')}${opt('noprice', 'Items with no sale price')}</select>
-      <select style="width:auto;" onchange="ptChk.basis=this.value; ptChk.tick.clear(); ptCheckDraw()"><option value="avg" ${ptChk.basis === 'avg' ? 'selected' : ''}>Cost = average landed cost</option><option value="last" ${ptChk.basis === 'last' ? 'selected' : ''}>Cost = last price paid</option></select>
+      <select style="width:auto;" onchange="ptChk.show=this.value; ptChk.tick.clear(); ptCheckDraw()">${opt('lower', 'Rule price is LOWER than now')}${opt('higher', 'Rule price is HIGHER than now')}${opt('all', 'All different prices')}${opt('noprice', 'Items with no sale price')}${opt('locked', '🔒 Locked items')}</select>
+      <select style="width:auto;" onchange="ptChk.basis=this.value; ptChk.tick.clear(); ptCheckDraw()"><option value="ema" ${ptChk.basis === 'ema' ? 'selected' : ''}>Cost = weighted, latest counts ${cfg.emaPct}%</option><option value="avg" ${ptChk.basis === 'avg' ? 'selected' : ''}>Cost = average landed cost</option><option value="last" ${ptChk.basis === 'last' ? 'selected' : ''}>Cost = last price paid</option></select>
       <label style="font-size:0.85rem; cursor:pointer;"><input type="checkbox" style="width:auto;" ${ptChk.stockOnly ? 'checked' : ''} onchange="ptChk.stockOnly=this.checked; ptCheckDraw()"> In stock only</label>
       <input type="text" placeholder="Search name or SKU" value="${q(ptChk.q)}" style="width:200px;" oninput="ptChk.q=this.value; clearTimeout(window._ptQ); window._ptQ=setTimeout(()=>{ptCheckDraw(); const s=document.getElementById('pt-chk-q'); if(s){s.focus(); s.setSelectionRange(s.value.length,s.value.length);}},300)" id="pt-chk-q">
     </div>
     <div class="table-scroll" style="max-height:55vh; overflow:auto;"><table class="desktop-table" style="font-size:0.82rem;"><thead><tr>
       <th><input type="checkbox" style="width:auto;" title="Tick all shown" ${shown.length && shown.every(r => ptChk.tick.has(r.name)) ? 'checked' : ''} onchange="ptTickAll(this.checked)"></th>
-      <th>Item</th><th>SKU</th><th style="text-align:right;">Stock</th><th style="text-align:right;">Cost KD</th><th style="text-align:right;">Now KD</th><th style="text-align:right;">Now ×</th><th style="text-align:right;">Rule KD</th><th style="text-align:right;">Change</th></tr></thead><tbody>
-      ${shown.map((r, i) => `<tr><td><input type="checkbox" style="width:auto;" ${ptChk.tick.has(r.name) ? 'checked' : ''} onchange="ptTick(${i}, this.checked)"></td>
+      <th>Item</th><th>SKU</th><th style="text-align:right;">Stock</th><th style="text-align:right;">Cost KD</th><th style="text-align:right;">Now KD</th><th style="text-align:right;">Now ×</th><th style="text-align:right;">Rule KD</th><th style="text-align:right;">Change</th><th title="Lock: the rule never changes this price">🔒</th></tr></thead><tbody>
+      ${shown.map((r, i) => `<tr style="${r.locked ? 'opacity:0.55;' : ''}"><td>${r.locked ? '' : `<input type="checkbox" style="width:auto;" ${ptChk.tick.has(r.name) ? 'checked' : ''} onchange="ptTick(${i}, this.checked)">`}</td>
         <td>${escH(r.name)}</td><td>${escH(r.sku || '—')}</td><td style="text-align:right;">${fmtQty(r.stock)}</td>
-        <td style="text-align:right; font-family:'DM Mono',monospace;" title="Average ${fmt(r.avg)} · last ${fmt(r.last)}">${fmt(r.cost)}</td>
+        <td style="text-align:right; font-family:'DM Mono',monospace;" title="Weighted ${fmt(r.ema)} · average ${fmt(r.avg)} · last paid ${fmt(r.last)}">${fmt(r.cost)}</td>
         <td style="text-align:right; font-family:'DM Mono',monospace;">${r.price > 0 ? fmt(r.price) : '—'}</td>
         <td style="text-align:right; color:var(--muted);">${r.price > 0 ? (Math.round(r.price / r.cost * 100) / 100) : '—'}</td>
         <td style="text-align:right; font-family:'DM Mono',monospace; font-weight:700;" title="${q(ptCalcText(r.cost, cfg))}">${fmt(r.rule)}</td>
-        <td style="text-align:right; font-weight:700; color:${r.diff < 0 ? '#b91c1c' : '#1d6b4f'};">${r.diff > 0 ? '+' : ''}${fmt(r.diff)}</td></tr>`).join('') || '<tr><td colspan="9" class="empty-msg">No items here.</td></tr>'}
+        <td style="text-align:right; font-weight:700; color:${r.diff < 0 ? '#b91c1c' : '#1d6b4f'};">${r.diff > 0 ? '+' : ''}${fmt(r.diff)}</td>
+        <td><button type="button" class="sb-link" style="text-decoration:none;" title="${r.locked ? 'Locked: tap to let the rule change it again' : 'Tap to lock this price'}" onclick="ptLockRow(${i})">${r.locked ? '🔒' : '🔓'}</button></td></tr>`).join('') || '<tr><td colspan="10" class="empty-msg">No items here.</td></tr>'}
     </tbody></table></div>
     <div style="margin:6px 0; font-size:0.85rem;">${L.length} item${L.length === 1 ? '' : 's'}${L.length > shown.length ? ` (first ${shown.length} shown, biggest change first; search to find others)` : ''} · <b>${ticked} ticked</b></div>
     <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:8px;">
-      <button class="btn btn-brown" style="width:auto;" onclick="ptApply()" ${ticked ? '' : 'disabled'}>✅ Change ${ticked} price${ticked === 1 ? '' : 's'} to the rule price</button>
-      <button class="btn btn-outline" style="width:auto;" onclick="document.getElementById('pt-chk-modal').classList.remove('open')">Close</button>
+      ${autoMode ? `<button class="btn btn-brown" style="width:auto;" onclick="ptAutoTurnOn(true)">⚡ Turn on and change these ${every.length} prices now</button>
+      <button class="btn btn-outline" style="width:auto;" onclick="ptAutoTurnOn(false)">⚡ Turn on for new purchases only</button>`
+      : `<button class="btn btn-brown" style="width:auto;" onclick="ptApply()" ${ticked ? '' : 'disabled'}>✅ Change ${ticked} price${ticked === 1 ? '' : 's'} to the rule price</button>`}
+      <button class="btn btn-outline" style="width:auto;" onclick="ptChk.mode=''; document.getElementById('pt-chk-modal').classList.remove('open')">Close</button>
     </div>`;
 }
+function ptLockRow(i) { const name = (ptChk.shown || [])[i]; if (!name) return; ptLockToggle(name); setTimeout(ptCheckDraw, 600); }
 function ptTick(i, on) { const name = (ptChk.shown || [])[i]; if (!name) return; if (on) ptChk.tick.add(name); else ptChk.tick.delete(name); ptCheckDraw(); }
 function ptTickAll(on) { ptCheckList().slice(0, 400).forEach(r => { if (on) ptChk.tick.add(r.name); else ptChk.tick.delete(r.name); }); ptCheckDraw(); }
 async function ptApply() {
   if (!isAdmin) return toast('❌ Admin only.');
-  const L = ptCheckList().filter(r => ptChk.tick.has(r.name));
+  const L = ptCheckList().filter(r => ptChk.tick.has(r.name) && !r.locked);
   if (!L.length) return toast('⚠️ Tick the items to change first.');
   const down = L.filter(r => r.diff < 0).length, up = L.length - down;
-  if (!confirm(`Change the sale price of ${L.length} item${L.length === 1 ? '' : 's'} to the rule price?\n\n${down} go down, ${up} go up.\nA backup of the old prices is downloaded first. The website shows the new prices after its next update (or press 🌐 Push to website).`)) return;
+  if (!confirm(`Change the sale price of ${L.length} item${L.length === 1 ? '' : 's'} to the rule price?\n\n${down} go down, ${up} go up.\nA backup of the old prices is downloaded first. The website shows the new prices within about 10 minutes.`)) return;
+  await ptApplyList(L, 'Changed');
+}
+// Saves rule prices for a list of rows ({ name, rule }), downloads a backup first and reads a few
+// back from the database. true when saved.
+async function ptApplyList(L, what) {
   try {
     const old = {}; L.forEach(r => { old[r.name] = itemRates[r.name]; });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify({ savedAt: new Date().toISOString(), oldPrices: old }, null, 1)], { type: 'application/json' }));
     a.download = `Prices_backup_before_rule_${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
     document.body.appendChild(a); a.click(); a.remove();
-  } catch (e) { if (!confirm('The backup file could not be saved. Continue WITHOUT a backup?')) return; }
+  } catch (e) { if (!confirm('The backup file could not be saved. Continue WITHOUT a backup?')) return false; }
   const u = {};
   L.forEach(r => { u[`itemRates/${r.name}`] = r.rule; if (itemDetails[r.name]) u[`itemDetails/${r.name}/price`] = r.rule; });
+  // remember the cost each item was priced at, so automatic prices only move it when its cost moves
+  // (only items that automatic prices would look at: bought since it was turned on)
+  const A = ptAutoInfo(), M = ptEmaMap();
+  if (A.on) L.forEach(r => { const e = M[normKey(r.name)]; if (e && e.t > A.since && !packMember(r.name)) u[`branchPrivate/priceDone/${bxKey(r.name)}`] = { c: r3(e.c), at: Date.now() }; });
+  showLoading(`Saving ${L.length} price${L.length === 1 ? '' : 's'}…`);
   try {
     await dbRef.update(u);
-    L.forEach(r => { itemRates[r.name] = r.rule; if (itemDetails[r.name]) itemDetails[r.name].price = r.rule; const x = ptChk.rows.find(y => y.name === r.name); if (x) x.price = r.rule; });
+    const byName = new Map(ptChk.rows.map(y => [y.name, y]));
+    L.forEach(r => { itemRates[r.name] = r.rule; if (itemDetails[r.name]) itemDetails[r.name].price = r.rule; const x = byName.get(r.name); if (x) x.price = r.rule; });
     ptChk.tick.clear(); ptCheckDraw();
     try { if (currentTab === 'catalog') renderCatalogTable(); } catch (e) {}
-    try { if (typeof auditLog === 'function') auditLog('Sale prices changed to the price rule', `${L.length} items`); } catch (e) {}
-    toast(`✅ ${L.length} sale price${L.length === 1 ? '' : 's'} changed.`);
-  } catch (e) { toast('❌ Could not save: ' + (e && e.message)); }
+    const v = await ptVerify(L.map(r => ({ name: r.name, to: r.rule })));
+    hideLoading();
+    ptVerifyToast(L.length, v, what);
+    return !v.bad.length;
+  } catch (e) { hideLoading(); toast('❌ Could not save: ' + (e && e.message)); return false; }
 }
 
 // ---- Supplier bill → new items: sale price from the bill cost ----
@@ -7654,6 +7820,7 @@ function processDataUpdate() {
             syncHistoryOpening();
             syncPartnerAutoVouchers();
             try { bxSyncPublished(); } catch (e) { console.warn('branch stock publish', e); }
+            try { ptAutoSync(); } catch (e) { console.warn('automatic prices', e); }
             bpdfAutoSchedule();
         }
         if (onScreen) {
@@ -23397,8 +23564,9 @@ function catRuleHint(name) {
     const el = document.getElementById('cat-rule-hint'); if (!el) return;
     el.innerHTML = '';
     if (!name || !isAdmin || !purchasesLoaded) return;
-    const c = getItemCostKD(name), p = ptPrice(c); if (!p) return;
-    el.innerHTML = `💲 Rule: ${escH(ptCalcText(c))} <button type="button" class="sb-link" onclick="catSetVal('price','${p.toFixed(3)}'); catKdTyped();">use</button>`;
+    const c = ptEmaCost(name), p = ptPrice(c); if (!p) return;
+    const lk = ptIsLocked(name);
+    el.innerHTML = `💲 Rule (weighted ${escH(ptCalcText(c))}) <button type="button" class="sb-link" onclick="catSetVal('price','${p.toFixed(3)}'); catKdTyped();">use</button> · <button type="button" class="sb-link" onclick="ptLockToggle(catSelectedExistingItem); setTimeout(() => catRuleHint(catSelectedExistingItem), 700);">${lk ? '🔒 locked (tap to unlock)' : '🔓 lock this price'}</button>`;
 }
 function catEditMode(on) {
     const box = document.getElementById('cat-edit-box'), sku = document.getElementById('cat-new-sku'), lbl = document.getElementById('cat-sku-override-label');
