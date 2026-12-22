@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import type { CSSProperties, SyntheticEvent } from "react";
 import { createPortal } from "react-dom";
 import { personaFor, productVector } from "@/lib/scentQuiz";
-import { artKeyFor, artUrl } from "./sprayArt";
+import { artKeysFor, artUrl } from "./sprayArt";
 
 /* ------------------------------------------------------------------------------------------
    "Spray & Smell" — a small floating button on the product page.
@@ -274,7 +274,7 @@ function makeMistSprites(rgb: [number, number, number], count = 7): HTMLCanvasEl
 
 /* ---------------------------------- the animation engine ---------------------------------- */
 
-type Tier = { key: "top" | "heart" | "base"; en: string; ar: string; notes: string[] };
+type Tier = { key: "top" | "heart" | "base"; en: string; ar: string; notes: string[]; art: string[] };
 type Puff = {
   x: number; y: number; vx: number; vy: number; age: number; life: number;
   s0: number; s1: number; rot: number; vr: number; spr: number; peak: number; seed: number; front: boolean;
@@ -286,7 +286,7 @@ type FlyingNote = {
   slotX: number; slotY: number; slotW: number;
   spin: number; phase: number;
 };
-type TimelineEvent = { t: number; kind: "spritz" | "note"; tier: number; idx: number; label?: string };
+type TimelineEvent = { t: number; kind: "spritz" | "note"; tier: number; idx: number; label?: string; art?: string };
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -418,7 +418,7 @@ function createEngine(canvas: HTMLCanvasElement, cb: { onTier: (i: number) => vo
 
   const spawnNote = (ev: TimelineEvent) => {
     const n = nozzle();
-    const key = artKeyFor(ev.label || "");
+    const key = ev.art || "";
     noteArt(key);
     const slot = slotFor(ev.tier, ev.idx);
     const order = [1, 3, 0, 4, 2];
@@ -604,8 +604,8 @@ function createEngine(canvas: HTMLCanvasElement, cb: { onTier: (i: number) => vo
         evs.push({ t: cursor, kind: "spritz", tier: ti, idx: -1 });
         tier.notes.forEach((nt, i) => {
           lastSpawn = cursor + 0.4 + i * 0.4;
-          evs.push({ t: lastSpawn, kind: "note", tier: ti, idx: i, label: nt });
-          noteArt(artKeyFor(nt));
+          evs.push({ t: lastSpawn, kind: "note", tier: ti, idx: i, label: nt, art: tier.art[i] });
+          noteArt(tier.art[i]);
         });
         cursor += 0.4 + tier.notes.length * 0.4 + 1.0;
       });
@@ -635,10 +635,13 @@ export default function SprayExperience({ product, isArabic }: { product: Produc
   const accords = useMemo(() => splitNotes(product.mainAccord, 5), [product.mainAccord]);
   const tiers: Tier[] = useMemo(() => {
     const t: Tier[] = [];
-    if (top.length) t.push({ key: "top", en: "Top notes", ar: "النوتات العليا", notes: top });
-    if (heart.length) t.push({ key: "heart", en: "Heart notes", ar: "نوتات القلب", notes: heart });
-    if (base.length) t.push({ key: "base", en: "Base notes", ar: "النوتات الأساسية", notes: base });
-    if (!t.length && accords.length) t.push({ key: "heart", en: "Main accords", ar: "الأكوردات الرئيسية", notes: accords });
+    const used = [...top, ...heart, ...base];
+    const pictures = artKeysFor(used.length ? used : accords);
+    const art = (notes: string[]) => notes.map(n => pictures.get(n)!);
+    if (top.length) t.push({ key: "top", en: "Top notes", ar: "النوتات العليا", notes: top, art: art(top) });
+    if (heart.length) t.push({ key: "heart", en: "Heart notes", ar: "نوتات القلب", notes: heart, art: art(heart) });
+    if (base.length) t.push({ key: "base", en: "Base notes", ar: "النوتات الأساسية", notes: base, art: art(base) });
+    if (!t.length && accords.length) t.push({ key: "heart", en: "Main accords", ar: "الأكوردات الرئيسية", notes: accords, art: art(accords) });
     return t;
   }, [top, heart, base, accords]);
 
@@ -746,7 +749,7 @@ export default function SprayExperience({ product, isArabic }: { product: Produc
   const tap = useCallback(() => {
     setTapPress(true);
     playSpraySound(0.06);
-    tiers.forEach(t => t.notes.forEach(n => noteArt(artKeyFor(n)))); // start loading the photos
+    tiers.forEach(t => t.art.forEach(noteArt)); // start loading the photos
     setTimeout(() => {
       setTapPress(false);
       const st = computeStage();
@@ -912,7 +915,7 @@ export default function SprayExperience({ product, isArabic }: { product: Produc
                     {t.notes.map((n, i) => (
                       <figure key={i} style={{ margin: 0, width: 64, textAlign: "center" }}>
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={artUrl(artKeyFor(n))} alt="" width={52} height={52} style={{ margin: "0 auto" }} />
+                        <img src={artUrl(t.art[i])} alt="" width={52} height={52} style={{ margin: "0 auto" }} />
                         <figcaption style={{ color: NOTE_TEXT, fontSize: 9, letterSpacing: "0.08em", textTransform: "uppercase" }}>{n}</figcaption>
                       </figure>
                     ))}
