@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { artDataUrl, artKeyFor } from "./sprayArt";
+import { personaFor, productVector } from "@/lib/scentQuiz";
+import { artKeyFor, artUrl } from "./sprayArt";
 
 /* ------------------------------------------------------------------------------------------
    "Spray & Smell" — a small floating button on the product page.
-   Tapping it softly blurs the page, a clear glass bottle appears and sprays three times
+   Tapping it fills the screen with the scent-quiz picture that suits the perfume, a clear glass
+   bottle appears and sprays three times
    (Top, Heart, Base). The mist carries the perfume's own notes out of the nozzle and they
    settle in three rows at the bottom of the screen: Base notes at the very bottom, Heart notes
    above them, Top notes on top — like the structure of the perfume itself.
@@ -24,6 +26,8 @@ type ProductLike = {
 };
 
 const GOLD = "#b8933a";
+const GOLD_LIGHT = "#e9c877"; // gold on the dark backdrop
+const NOTE_TEXT = "#fff8e8";
 const CLEAR_LIQUID = "#efe7d2"; // almost colourless perfume
 
 function splitNotes(value?: string, max = 5): string[] {
@@ -88,7 +92,7 @@ function labelLines(name: string): string[] {
   return best.filter(Boolean);
 }
 
-function Bottle({ pressed, style, brand, name, knobLoop, facing = "right" }: { pressed: boolean; style?: CSSProperties; brand?: string; name?: string; knobLoop?: boolean; facing?: "left" | "right" }) {
+function Bottle({ pressed, style, brand, name, knobLoop, facing = "right", frosted }: { pressed: boolean; style?: CSSProperties; brand?: string; name?: string; knobLoop?: boolean; facing?: "left" | "right"; frosted?: boolean }) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const id = (n: string) => `sb${n}${uid}`;
   const u = (n: string) => `url(#${id(n)})`;
@@ -154,7 +158,7 @@ function Bottle({ pressed, style, brand, name, knobLoop, facing = "right" }: { p
       <ellipse cx="80" cy="303" rx="64" ry="6" fill="#000" opacity="0.22" filter={u("b5")} />
 
       {/* glass body */}
-      <path d={BODY} fill="#eef2f5" fillOpacity="0.28" />
+      <path d={BODY} fill="#eef2f5" fillOpacity={frosted ? 0.72 : 0.28} />
       <g clipPath={u("body")}>
         <rect x="24" y="274" width="112" height="20" fill="#dfe6ec" opacity="0.6" filter={u("b2")} />
         <path d="M30 296 H130" stroke="#fff" strokeOpacity="0.9" strokeWidth="1.6" filter={u("b1")} />
@@ -288,7 +292,7 @@ const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const smooth = (a: number, b: number, t: number) => { const x = clamp((t - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 
-// Each note illustration is rasterised once into a canvas (crisp and cheap to draw every frame).
+// Each note photo is kept in a canvas once loaded (cheap to draw every frame).
 const artCache = new Map<string, HTMLCanvasElement | "loading">();
 function noteArt(key: string): HTMLCanvasElement | null {
   const c = artCache.get(key);
@@ -303,7 +307,7 @@ function noteArt(key: string): HTMLCanvasElement | null {
       artCache.set(key, cv);
     };
     im.onerror = () => artCache.delete(key);
-    im.src = artDataUrl(key);
+    im.src = artUrl(key);
   }
   return null;
 }
@@ -312,9 +316,10 @@ const FLY = 1.5;      // seconds a note drifts in the mist before heading to its
 const SETTLE = 1.5;   // seconds to glide into its place
 
 // Size of the note rows at the bottom of the screen (shared by the animation and the bottle placement)
-function rowsLayout(W: number, H: number) {
+// maxNotes = the longest row; shorter rows leave room for bigger pictures.
+function rowsLayout(W: number, H: number, maxNotes: number) {
   const margin = 34 + Math.min(26, H * 0.03); // clear of phone gesture bars
-  const size = clamp(Math.min(W / 6.2, H / 9.5), 46, 84);
+  const size = clamp(Math.min(W / (maxNotes + 1.2), H / 10), 46, 84);
   const nameFs = clamp(size / 6.2, 9.5, 13);
   const capH = 16;
   const rowH = capH + size + nameFs * 2.2 + 16; // room for two-line names
@@ -329,10 +334,10 @@ type Engine = {
 
 function createEngine(canvas: HTMLCanvasElement, cb: { onTier: (i: number) => void; onSpritz: (i: number) => void; onDone: () => void; onGone: () => void }): Engine {
   const ctx = canvas.getContext("2d")!;
-  const sprites = makeMistSprites([160, 173, 190]);
+  const sprites = makeMistSprites([222, 226, 234]);
   let W = 0, H = 0, dpr = 1, s = 1;
   const resize = () => {
-    dpr = Math.min(window.devicePixelRatio || 1, 1.6);
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
     const r = canvas.getBoundingClientRect();
     W = r.width || window.innerWidth; H = r.height || window.innerHeight;
     canvas.width = Math.round(W * dpr);
@@ -341,6 +346,17 @@ function createEngine(canvas: HTMLCanvasElement, cb: { onTier: (i: number) => vo
   };
   resize();
   window.addEventListener("resize", resize);
+
+  // Soft warm light behind each note, so dark ones (plum, oud, coffee) stand out from the backdrop
+  const glow = document.createElement("canvas");
+  glow.width = glow.height = 128;
+  const gctx = glow.getContext("2d")!;
+  const gg = gctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gg.addColorStop(0, "rgba(255,236,200,.55)");
+  gg.addColorStop(0.45, "rgba(255,228,180,.26)");
+  gg.addColorStop(1, "rgba(255,228,180,0)");
+  gctx.fillStyle = gg;
+  gctx.fillRect(0, 0, 128, 128);
 
   const puffs: Puff[] = [];
   const drops: Drop[] = [];
@@ -359,7 +375,7 @@ function createEngine(canvas: HTMLCanvasElement, cb: { onTier: (i: number) => vo
 
   // Rows at the bottom: base notes lowest, heart above, top notes on top.
   const computeLayout = () => {
-    layout = rowsLayout(W, H);
+    layout = rowsLayout(W, H, Math.max(...tiersRef.map(t => t.notes.length), 1));
   };
   const slotFor = (tier: number, idx: number) => {
     const n = tiersRef[tier].notes.length;
@@ -450,7 +466,7 @@ function createEngine(canvas: HTMLCanvasElement, cb: { onTier: (i: number) => vo
     }
     ctx.textAlign = "center";
     ctx.globalAlpha = alpha;
-    ctx.shadowColor = "rgba(255,255,255,1)";
+    ctx.shadowColor = "rgba(0,0,0,.9)";
     ctx.shadowBlur = 5;
     ctx.fillStyle = color;
     lines.forEach((l, i) => {
@@ -509,9 +525,9 @@ function createEngine(canvas: HTMLCanvasElement, cb: { onTier: (i: number) => vo
       const a = smooth(FLY + SETTLE * 0.5, FLY + SETTLE, first.age) * fade;
       const slot = slotFor(ti, 0);
       const y = slot.y - layout.size / 2 - 6;
-      label(labels[ti] || t.en, W / 2, y, 9.5, W - 40, GOLD, a, 3.2);
+      label(labels[ti] || t.en, W / 2, y, 9.5, W - 40, GOLD_LIGHT, a, 3.2);
       ctx.globalAlpha = a * 0.6;
-      ctx.fillStyle = GOLD;
+      ctx.fillStyle = GOLD_LIGHT;
       const lw = Math.min(W * 0.5, 260);
       ctx.fillRect(W / 2 - lw / 2, y + 4, lw, 0.6);
     });
@@ -533,11 +549,15 @@ function createEngine(canvas: HTMLCanvasElement, cb: { onTier: (i: number) => vo
       const c = Math.cos(rotn), sn = Math.sin(rotn);
       ctx.globalAlpha = alpha;
       ctx.setTransform(c * dpr * tumble, sn * dpr * tumble, -sn * dpr, c * dpr, x * dpr, y * dpr);
-      if (img) ctx.drawImage(img, -sz / 2, -sz / 2, sz, sz);
+      if (img) {
+        ctx.drawImage(glow, -sz * 0.7, -sz * 0.7, sz * 1.4, sz * 1.4);
+        ctx.imageSmoothingQuality = "high"; // resizing the canvas resets it
+        ctx.drawImage(img, -sz / 2, -sz / 2, sz, sz);
+      }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const la = alpha * smooth(0.3, 0.8, nt.age);
       const maxW = lerp(160, nt.slotW - 6, q);
-      label(nt.label.toUpperCase(), x, y + sz * 0.5 + layout.nameFs + 3, layout.nameFs, maxW, "#2a2a2a", la, 1.6, q > 0.5);
+      label(nt.label.toUpperCase(), x, y + sz * 0.5 + layout.nameFs + 3, layout.nameFs, maxW, NOTE_TEXT, la, 1.6, q > 0.5);
     }
 
     for (const p of puffs) if (p.front && p.age >= 0) drawPuff(p);
@@ -553,7 +573,7 @@ function createEngine(canvas: HTMLCanvasElement, cb: { onTier: (i: number) => vo
       d.x += d.vx * dt; d.y += d.vy * dt;
       const u = d.age / d.life;
       ctx.globalAlpha = (1 - u) * 0.55 * fade;
-      ctx.fillStyle = "#7d8a9a";
+      ctx.fillStyle = "#e4e9f0";
       ctx.beginPath(); ctx.arc(d.x, d.y, d.r * (1 - u * 0.5), 0, 6.283); ctx.fill();
     }
     ctx.globalAlpha = 1;
@@ -620,6 +640,9 @@ export default function SprayExperience({ product, isArabic }: { product: Produc
     return t;
   }, [top, heart, base, accords]);
 
+  // Mood picture: the scent-quiz personality that fits this perfume's notes
+  const mood = useMemo(() => personaFor(productVector({ ...product, fragranceFamily: product.fragranceFamily ?? "" })).image, [product]);
+
   const [mounted, setMounted] = useState(false);
   const [phase, setPhase] = useState<"idle" | "spraying" | "done" | "closing">("idle");
   const [tierIdx, setTierIdx] = useState(-1);
@@ -628,7 +651,7 @@ export default function SprayExperience({ product, isArabic }: { product: Produc
   const [hint, setHint] = useState(true);
   const [tapPress, setTapPress] = useState(false);
   // where the bottle stands during the show, and the jump from the page button to there
-  const [stage, setStage] = useState<{ left: number; top: number; height: number } | null>(null);
+  const [stage, setStage] = useState<{ left: number; top: number; height: number; rowsTop: number } | null>(null);
   const [flip, setFlip] = useState<{ dx: number; dy: number; s: number } | null>(null);
   const [atButton, setAtButton] = useState(false); // true = drawn exactly over the page button
   const [animateMove, setAnimateMove] = useState(false);
@@ -696,13 +719,13 @@ export default function SprayExperience({ product, isArabic }: { product: Produc
   // to clear the rows where the notes settle.
   const computeStage = useCallback(() => {
     const W = window.innerWidth, H = window.innerHeight;
-    const Lr = rowsLayout(W, H);
+    const Lr = rowsLayout(W, H, Math.max(...tiers.map(t => t.notes.length), 1));
     const el = triggerRef.current;
     const r = el ? el.getBoundingClientRect() : { left: W - 90, top: H * 0.4, height: 144 };
     const rowsTop = H - Lr.margin - tiers.length * Lr.rowH - 14;
     const top = clamp(Math.min(r.top - 40, rowsTop - r.height), 56, Math.max(56, r.top));
-    return { left: r.left, top, height: r.height };
-  }, [tiers.length]);
+    return { left: r.left, top, height: r.height, rowsTop };
+  }, [tiers]);
 
   // How to draw the stage bottle so it sits exactly on the page button
   const flipFrom = (st: { left: number; top: number; height: number }) => {
@@ -716,6 +739,7 @@ export default function SprayExperience({ product, isArabic }: { product: Produc
   const tap = useCallback(() => {
     setTapPress(true);
     playSpraySound(0.06);
+    tiers.forEach(t => t.notes.forEach(n => noteArt(artKeyFor(n)))); // start loading the photos
     setTimeout(() => {
       setTapPress(false);
       const st = computeStage();
@@ -729,7 +753,7 @@ export default function SprayExperience({ product, isArabic }: { product: Produc
       requestAnimationFrame(() => requestAnimationFrame(() => { setAnimateMove(true); setAtButton(false); }));
       start();
     }, 180);
-  }, [start, computeStage]);
+  }, [start, computeStage, tiers]);
 
   const close = useCallback(() => {
     setPhase("closing");
@@ -767,6 +791,8 @@ export default function SprayExperience({ product, isArabic }: { product: Produc
         .spr-tpuff{animation:spr-tpuff 2.2s ease-out infinite}
         @keyframes spr-tpuffL{0%,64%{transform:translate(0,0) scale(.3);opacity:0}70%{opacity:.9}100%{transform:translate(-34px,-4px) scale(1.9);opacity:0}}
         .spr-tpuffL{animation:spr-tpuffL 2.2s ease-out infinite}
+        .spr-mood{position:absolute;top:0;left:0;width:100%;max-width:none;object-fit:cover;object-position:50% 60%;-webkit-mask-image:linear-gradient(to bottom,#000 72%,transparent);mask-image:linear-gradient(to bottom,#000 72%,transparent)}
+        @media (min-width:768px){.spr-mood{left:50%;width:640px;margin-left:-320px;-webkit-mask-image:linear-gradient(to bottom,#000 72%,transparent),linear-gradient(to right,transparent,#000 25%,#000 75%,transparent);mask-image:linear-gradient(to bottom,#000 72%,transparent),linear-gradient(to right,transparent,#000 25%,#000 75%,transparent);-webkit-mask-composite:source-in;mask-composite:intersect}}
         .spr-trigger:active .spr-bottlebox{transform:scale(.97)}
         @media (prefers-reduced-motion: reduce){.spr-in,.spr-ring,.spr-puff,.spr-arrow,.spr-knob,.spr-tpuff,.spr-tpuffL{animation:none!important}}
       `}</style>
@@ -806,16 +832,26 @@ export default function SprayExperience({ product, isArabic }: { product: Produc
 
       {mounted && createPortal(
         <>
-          {/* Blurred page behind the show (tap anywhere to close) */}
+          {/* Mood picture behind the show (tap anywhere to close). Clear above the notes, blurred
+              and darkened under them so their names stay easy to read. Loaded only once opened. */}
           <div
             onClick={open ? close : undefined}
             aria-hidden={!open}
             style={{
-              position: "fixed", inset: 0, zIndex: 70, background: "rgba(255,255,255,.38)",
-              backdropFilter: "blur(7px)", WebkitBackdropFilter: "blur(7px)",
+              position: "fixed", inset: 0, zIndex: 70, overflow: "hidden", background: "#14100b",
               opacity: visible ? 1 : 0, pointerEvents: open ? "auto" : "none", transition: "opacity .5s ease",
             }}
-          />
+          >
+            {open && mood && (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={mood} alt="" style={{ position: "absolute", inset: "-40px", width: "calc(100% + 80px)", height: "calc(100% + 80px)", maxWidth: "none", objectFit: "cover", filter: "blur(18px) brightness(.62)" }} />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={mood} alt="" className="spr-mood" style={{ height: clamp((stage?.rowsTop ?? 400) + 50, 220, 1200) }} />
+                <div style={{ position: "absolute", inset: 0, background: `linear-gradient(to bottom, rgba(12,9,5,.28) 0, rgba(12,9,5,.08) 90px, rgba(12,9,5,.1) ${Math.max(100, (stage?.rowsTop ?? 400) - 70)}px, rgba(12,9,5,.6) ${Math.max(150, (stage?.rowsTop ?? 400) + 20)}px, rgba(12,9,5,.72) 100%)` }} />
+              </>
+            )}
+          </div>
 
           {/* The bottle */}
           <div aria-hidden="true" style={{
@@ -826,7 +862,7 @@ export default function SprayExperience({ product, isArabic }: { product: Produc
             transition: animateMove ? "transform .65s cubic-bezier(.22,.8,.25,1)" : "none",
             filter: "drop-shadow(0 10px 14px rgba(0,0,0,.14))",
           }}>
-            <Bottle pressed={pressed} brand={product.brand} name={product.name} facing={facing} />
+            <Bottle pressed={pressed} brand={product.brand} name={product.name} facing={facing} frosted />
             <div ref={nozzleRef} style={{ position: "absolute", left: `${nozX * 100}%`, top: `${NOZ_Y * 100}%`, width: 2, height: 2 }} />
           </div>
 
@@ -857,13 +893,13 @@ export default function SprayExperience({ product, isArabic }: { product: Produc
             <div style={{ position: "fixed", left: 0, right: 0, bottom: 24, zIndex: 72, display: "flex", flexDirection: "column-reverse", gap: 14, alignItems: "center", pointerEvents: "none" }}>
               {[...tiers].reverse().map(t => (
                 <div key={t.key} style={{ textAlign: "center" }}>
-                  <p style={{ margin: "0 0 4px", fontSize: 10, letterSpacing: "0.3em", color: GOLD, textTransform: "uppercase" }}>{isArabic ? t.ar : t.en}</p>
+                  <p style={{ margin: "0 0 4px", fontSize: 10, letterSpacing: "0.3em", color: GOLD_LIGHT, textTransform: "uppercase" }}>{isArabic ? t.ar : t.en}</p>
                   <div style={{ display: "flex", gap: 10, justifyContent: "center" }}>
                     {t.notes.map((n, i) => (
                       <figure key={i} style={{ margin: 0, width: 64, textAlign: "center" }}>
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={artDataUrl(artKeyFor(n))} alt="" width={52} height={52} />
-                        <figcaption style={{ fontSize: 9, letterSpacing: "0.08em", textTransform: "uppercase" }}>{n}</figcaption>
+                        <img src={artUrl(artKeyFor(n))} alt="" width={52} height={52} style={{ margin: "0 auto" }} />
+                        <figcaption style={{ color: NOTE_TEXT, fontSize: 9, letterSpacing: "0.08em", textTransform: "uppercase" }}>{n}</figcaption>
                       </figure>
                     ))}
                   </div>
