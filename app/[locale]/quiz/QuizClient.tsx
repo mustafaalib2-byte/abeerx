@@ -12,6 +12,7 @@ import {
 } from "@/lib/scentQuiz";
 import { RETURNS, whatsappLink } from "@/lib/business";
 import { trackEvent } from "@/lib/analytics";
+import { logFun } from "@/lib/funLog";
 import { drawShareCard } from "./shareCard";
 
 const NAME_KEY = "abeerx-quiz-name";
@@ -81,6 +82,7 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
       try {
         if (!counted.current) {
           counted.current = true;
+          logFun({ k: "quiz", n: persona.name.en, p: persona.key, a: audience, l: ar ? "ar" : "en" });
           await Promise.all([
             runTransaction(ref(db, "abeerx/quizStats/total"), (n) => (Number(n) || 0) + 1),
             runTransaction(ref(db, `abeerx/quizStats/${type}`), (n) => (Number(n) || 0) + 1),
@@ -112,6 +114,7 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
     counted.current = false;
     setStage("questions");
     trackEvent("quiz_start", { audience: a });
+    logFun({ k: "start", a, l: ar ? "ar" : "en" });
   };
 
   const answer = (i: number) => {
@@ -153,6 +156,7 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
     const who = name.trim().slice(0, 24);
     try { if (who && !gift) window.localStorage.setItem(NAME_KEY, who); } catch { /* ignore */ }
     trackEvent("quiz_share", { personality: type, with_name: who ? 1 : 0 });
+    logFun({ k: "share", n: persona.name.en, p: persona.key, a: audience, l: ar ? "ar" : "en" });
     try {
       const blob = await drawShareCard(persona, ar, female, who);
       const file = blob ? new File([blob], `abeerx-${type}.png`, { type: "image/png" }) : null;
