@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, SyntheticEvent } from "react";
 import { createPortal } from "react-dom";
 import { personaFor, productVector } from "@/lib/scentQuiz";
 import { artKeyFor, artUrl } from "./sprayArt";
@@ -14,6 +14,8 @@ import { artKeyFor, artUrl } from "./sprayArt";
    settle in three rows at the bottom of the screen: Base notes at the very bottom, Heart notes
    above them, Top notes on top — like the structure of the perfume itself.
 ------------------------------------------------------------------------------------------- */
+
+const startFade = (e: SyntheticEvent<HTMLImageElement>) => { e.currentTarget.style.animationPlayState = "running"; };
 
 type ProductLike = {
   name: string;
@@ -655,6 +657,7 @@ export default function SprayExperience({ product, isArabic }: { product: Produc
   const [flip, setFlip] = useState<{ dx: number; dy: number; s: number } | null>(null);
   const [atButton, setAtButton] = useState(false); // true = drawn exactly over the page button
   const [animateMove, setAnimateMove] = useState(false);
+  const [showRun, setShowRun] = useState(0); // counts the sprays, so the picture builds up again each time
   const triggerRef = useRef<HTMLButtonElement>(null);
   const stageRef = useRef<{ left: number; top: number; height: number } | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -688,6 +691,7 @@ export default function SprayExperience({ product, isArabic }: { product: Produc
 
   const start = useCallback(() => {
     setTierIdx(-1);
+    setShowRun(n => n + 1);
     setHint(false);
     if (reduced) { setPhase("done"); return; }
     setPhase("spraying");
@@ -791,10 +795,13 @@ export default function SprayExperience({ product, isArabic }: { product: Produc
         .spr-tpuff{animation:spr-tpuff 2.2s ease-out infinite}
         @keyframes spr-tpuffL{0%,64%{transform:translate(0,0) scale(.3);opacity:0}70%{opacity:.9}100%{transform:translate(-34px,-4px) scale(1.9);opacity:0}}
         .spr-tpuffL{animation:spr-tpuffL 2.2s ease-out infinite}
+        @keyframes spr-build{from{opacity:0}to{opacity:1}}
+        .spr-build{animation:spr-build 5s ease-in-out .6s both paused}
+        .spr-build-late{animation-duration:6s;animation-delay:2.4s}
         .spr-mood{position:absolute;top:0;left:0;width:100%;max-width:none;object-fit:cover;object-position:50% 60%;-webkit-mask-image:linear-gradient(to bottom,#000 72%,transparent);mask-image:linear-gradient(to bottom,#000 72%,transparent)}
         @media (min-width:768px){.spr-mood{left:50%;width:640px;margin-left:-320px;-webkit-mask-image:linear-gradient(to bottom,#000 72%,transparent),linear-gradient(to right,transparent,#000 25%,#000 75%,transparent);mask-image:linear-gradient(to bottom,#000 72%,transparent),linear-gradient(to right,transparent,#000 25%,#000 75%,transparent);-webkit-mask-composite:source-in;mask-composite:intersect}}
         .spr-trigger:active .spr-bottlebox{transform:scale(.97)}
-        @media (prefers-reduced-motion: reduce){.spr-in,.spr-ring,.spr-puff,.spr-arrow,.spr-knob,.spr-tpuff,.spr-tpuffL{animation:none!important}}
+        @media (prefers-reduced-motion: reduce){.spr-in,.spr-ring,.spr-puff,.spr-arrow,.spr-knob,.spr-tpuff,.spr-tpuffL,.spr-build{animation:none!important}}
       `}</style>
 
       {/* Bottle trigger: sits on the right, just above the Add to Cart button */}
@@ -832,24 +839,27 @@ export default function SprayExperience({ product, isArabic }: { product: Produc
 
       {mounted && createPortal(
         <>
-          {/* Mood picture behind the show (tap anywhere to close). Clear above the notes, blurred
+          {/* Mood picture behind the show (tap anywhere to close). It builds up slowly while the spray
+              plays (owner, 22 Dec 2026): the dimmed page first, then the picture's colours, then the
+              picture itself. Each fade starts once its picture has loaded. Clear above the notes, blurred
               and darkened under them so their names stay easy to read. Loaded only once opened. */}
           <div
             onClick={open ? close : undefined}
             aria-hidden={!open}
             style={{
-              position: "fixed", inset: 0, zIndex: 70, overflow: "hidden", background: "#14100b",
+              position: "fixed", inset: 0, zIndex: 70, overflow: "hidden", background: "rgba(20,16,11,.82)",
+              backdropFilter: "blur(9px)", WebkitBackdropFilter: "blur(9px)",
               opacity: visible ? 1 : 0, pointerEvents: open ? "auto" : "none", transition: "opacity .5s ease",
             }}
           >
             {open && mood && (
-              <>
+              <div key={showRun}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={mood} alt="" style={{ position: "absolute", inset: "-40px", width: "calc(100% + 80px)", height: "calc(100% + 80px)", maxWidth: "none", objectFit: "cover", filter: "blur(18px) brightness(.62)" }} />
+                <img src={mood} alt="" className="spr-build" onLoad={startFade} style={{ position: "absolute", inset: "-40px", width: "calc(100% + 80px)", height: "calc(100% + 80px)", maxWidth: "none", objectFit: "cover", filter: "blur(18px) brightness(.62)" }} />
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={mood} alt="" className="spr-mood" style={{ height: clamp((stage?.rowsTop ?? 400) + 50, 220, 1200) }} />
+                <img src={mood} alt="" className="spr-mood spr-build spr-build-late" onLoad={startFade} style={{ height: clamp((stage?.rowsTop ?? 400) + 50, 220, 1200) }} />
                 <div style={{ position: "absolute", inset: 0, background: `linear-gradient(to bottom, rgba(12,9,5,.28) 0, rgba(12,9,5,.08) 90px, rgba(12,9,5,.1) ${Math.max(100, (stage?.rowsTop ?? 400) - 70)}px, rgba(12,9,5,.6) ${Math.max(150, (stage?.rowsTop ?? 400) + 20)}px, rgba(12,9,5,.72) 100%)` }} />
-              </>
+              </div>
             )}
           </div>
 
