@@ -643,7 +643,10 @@ export default function SprayExperience({ product, isArabic }: { product: Produc
   }, [top, heart, base, accords]);
 
   // Mood picture: the scent-quiz personality that fits this perfume's notes
+  // The blend pictures (types/) fill their frame to the edges, so they're shown whole; the five main
+  // ones are tall with empty space at the top, so they're cropped to the subject.
   const mood = useMemo(() => personaFor(productVector({ ...product, fragranceFamily: product.fragranceFamily ?? "" })).image, [product]);
+  const moodIsBlend = !!mood?.includes("/types/");
 
   const [mounted, setMounted] = useState(false);
   const [phase, setPhase] = useState<"idle" | "spraying" | "done" | "closing">("idle");
@@ -800,6 +803,7 @@ export default function SprayExperience({ product, isArabic }: { product: Produc
         .spr-build-late{animation-duration:6s;animation-delay:2.4s}
         .spr-mood{position:absolute;top:0;left:0;width:100%;max-width:none;object-fit:cover;object-position:50% 60%;-webkit-mask-image:linear-gradient(to bottom,#000 72%,transparent);mask-image:linear-gradient(to bottom,#000 72%,transparent)}
         @media (min-width:768px){.spr-mood{left:50%;width:640px;margin-left:-320px;-webkit-mask-image:linear-gradient(to bottom,#000 72%,transparent),linear-gradient(to right,transparent,#000 25%,#000 75%,transparent);mask-image:linear-gradient(to bottom,#000 72%,transparent),linear-gradient(to right,transparent,#000 25%,#000 75%,transparent);-webkit-mask-composite:source-in;mask-composite:intersect}}
+        .spr-mood-whole{position:absolute;top:30px;left:50%;transform:translateX(-50%);width:auto;max-width:none;-webkit-mask-image:linear-gradient(to bottom,transparent,#000 9%,#000 66%,transparent 86%),linear-gradient(to right,transparent,rgba(0,0,0,.2) 6%,rgba(0,0,0,.7) 16%,#000 26%,#000 74%,rgba(0,0,0,.7) 84%,rgba(0,0,0,.2) 94%,transparent);mask-image:linear-gradient(to bottom,transparent,#000 9%,#000 66%,transparent 86%),linear-gradient(to right,transparent,rgba(0,0,0,.2) 6%,rgba(0,0,0,.7) 16%,#000 26%,#000 74%,rgba(0,0,0,.7) 84%,rgba(0,0,0,.2) 94%,transparent);-webkit-mask-composite:source-in;mask-composite:intersect}
         .spr-trigger:active .spr-bottlebox{transform:scale(.97)}
         @media (prefers-reduced-motion: reduce){.spr-in,.spr-ring,.spr-puff,.spr-arrow,.spr-knob,.spr-tpuff,.spr-tpuffL,.spr-build{animation:none!important}}
       `}</style>
@@ -855,9 +859,9 @@ export default function SprayExperience({ product, isArabic }: { product: Produc
             {open && mood && (
               <div key={showRun}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={mood} alt="" className="spr-build" onLoad={startFade} style={{ position: "absolute", inset: "-40px", width: "calc(100% + 80px)", height: "calc(100% + 80px)", maxWidth: "none", objectFit: "cover", filter: "blur(18px) brightness(.62)" }} />
+                <img src={mood} alt="" className="spr-build" onLoad={startFade} style={{ position: "absolute", inset: "-40px", width: "calc(100% + 80px)", height: "calc(100% + 80px)", maxWidth: "none", objectFit: "cover", filter: "blur(18px) brightness(.72)" }} />
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={mood} alt="" className="spr-mood spr-build spr-build-late" onLoad={startFade} style={{ height: clamp((stage?.rowsTop ?? 400) + 50, 220, 1200) }} />
+                <img src={mood} alt="" className={`${moodIsBlend ? "spr-mood-whole" : "spr-mood"} spr-build spr-build-late`} onLoad={startFade} style={{ height: moodIsBlend ? Math.max(220, ((stage?.rowsTop ?? 400) + 20) * 1.22, Math.min(window.innerWidth, 480) * 1.15) : clamp((stage?.rowsTop ?? 400) + 50, 220, 1200) }} />
                 <div style={{ position: "absolute", inset: 0, background: `linear-gradient(to bottom, rgba(12,9,5,.28) 0, rgba(12,9,5,.08) 90px, rgba(12,9,5,.1) ${Math.max(100, (stage?.rowsTop ?? 400) - 70)}px, rgba(12,9,5,.6) ${Math.max(150, (stage?.rowsTop ?? 400) + 20)}px, rgba(12,9,5,.72) 100%)` }} />
               </div>
             )}
