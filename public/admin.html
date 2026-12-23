@@ -10964,7 +10964,7 @@ function renderWebOrders() {
               : `<strong>Address:</strong> ${escH(c.area || '')}, ${escH(c.address || '')}
             ${locationLinkHtml(order.liveLocationUrl) ? `<br><strong>Location:</strong> ${locationLinkHtml(order.liveLocationUrl)}` : ''}`}
             ${c.notes ? `<br><em style="color:var(--muted)">Notes: ${escH(c.notes)}</em>` : ''}
-            <br><strong style="color:var(--sage); margin-top:5px; display:inline-block;">Payment Preference: ${isPickupOrder(order) ? pickupPayLabel(order) : `${escH(order.paymentMethod || 'Pay on Delivery')}${normPayOption(order.payOption) ? ' · ' + payOptionLabel(normPayOption(order.payOption)) : ''}`}</strong>
+            <br><strong style="color:var(--sage); margin-top:5px; display:inline-block;">Payment Preference: ${isPickupOrder(order) ? pickupPayLabel(order) : `${escH(normPayOption(order.payOption) && order.paymentMethod === 'Cash on Delivery' ? 'Pay on Delivery' : (order.paymentMethod || 'Pay on Delivery'))}${normPayOption(order.payOption) ? ' · ' + payOptionLabel(normPayOption(order.payOption)) : ''}`}</strong>
           </div>
           <div style="text-align:right;">
             <div style="font-size:0.8rem; color:var(--muted)">Order Total</div>
@@ -18523,7 +18523,7 @@ function confirmWebOrderViaWhatsApp(orderId) {
   const confirmLink = webOrderConfirmLink(order);
   // Very short on purpose (user 2026-12-03). The "tap to confirm" line + link come FIRST.
   const payShort = pickup ? 'pay at shop'
-    : ({ link: 'pay by link on delivery', wamd: 'WAMD to ' + WAMD_NUMBER, cash: 'cash on delivery' }[normPayOption(order.payOption)] || 'cash on delivery');
+    : ({ link: 'pay on delivery by payment link', wamd: 'WAMD to ' + WAMD_NUMBER, cash: 'pay on delivery in cash' }[normPayOption(order.payOption)] || 'pay on delivery in cash');
   const lines = [
     ...(confirmLink ? webOrderConfirmLinkBlock(confirmLink) : webOrderConfirmYesBlock()),
     ``,

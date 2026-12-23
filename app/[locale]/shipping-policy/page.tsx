@@ -58,7 +58,7 @@ export default async function ShippingPolicyPage({ params }: { params: Promise<{
               )}
             </ul>
             <h2 className={h2}>الدفع</h2>
-            <p>الدفع نقداً عند الاستلام.</p>
+            <p>الدفع عند الاستلام، نقداً أو عبر رابط دفع.</p>
           </>
         ) : (
           <>
@@ -86,7 +86,7 @@ export default async function ShippingPolicyPage({ params }: { params: Promise<{
               )}
             </ul>
             <h2 className={h2}>Payment</h2>
-            <p>Payment is cash on delivery.</p>
+            <p>You pay on delivery, in cash or by payment link (KNET or card).</p>
           </>
         )}
         <p className="pt-6 text-sm">

@@ -1,5 +1,6 @@
 "use client";
 
+import { payOnDeliveryLabel } from "@/lib/payOnDelivery";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { firstTimeTracking, readLastOrder, type PlacedOrder } from "@/lib/orderTracking";
@@ -114,7 +115,7 @@ export default function SuccessClient({ locale }: { locale: string }) {
 
   const orderNum = order?.orderNum || refFromUrl;
   const firstName = order?.customer.name?.trim().split(/\s+/)[0] || "";
-  const isCash = order?.paymentMethod === "Cash on Delivery";
+  const byLink = order?.payOption === "link";
   const copy = async () => {
     try { await navigator.clipboard.writeText(orderNum); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* ignore */ }
   };
@@ -229,12 +230,12 @@ export default function SuccessClient({ locale }: { locale: string }) {
             </section>
             <section className="bg-secondary border border-border p-5">
               <h2 className="text-sm font-bold tracking-widest uppercase mb-3 text-foreground">{L("Payment", "الدفع")}</h2>
-              <p className="text-sm text-foreground">{isCash ? L("Cash on delivery", "الدفع عند الاستلام") : order.paymentMethod}</p>
-              {isCash && (
-                <p className="text-sm text-muted-foreground mt-1">
-                  {L(`Please have ${money(order.total)} ready when your order arrives.`, `يرجى تجهيز مبلغ ${money(order.total)} عند الاستلام.`)}
-                </p>
-              )}
+              <p className="text-sm text-foreground">{payOnDeliveryLabel(order.payOption, isArabic)}</p>
+              <p className="text-sm text-muted-foreground mt-1">
+                {byLink
+                  ? L(`Pay ${money(order.total)} by KNET or card with a payment link when your order arrives.`, `ادفع ${money(order.total)} بكي نت أو بالبطاقة عبر رابط دفع عند وصول طلبك.`)
+                  : L(`Please have ${money(order.total)} ready when your order arrives.`, `يرجى تجهيز مبلغ ${money(order.total)} عند الاستلام.`)}
+              </p>
             </section>
           </aside>
         </div>

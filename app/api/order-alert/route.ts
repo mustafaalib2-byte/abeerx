@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { payOnDeliveryLabel } from "@/lib/payOnDelivery";
 
 export const maxDuration = 15;
 
@@ -29,7 +30,7 @@ type WebOrder = {
   id?: number;
   orderNum?: string;
   total?: number;
-  paymentMethod?: string;
+  payOption?: string;
   customer?: { name?: string; area?: string; mobile?: string };
   items?: { item?: string; qty?: number }[];
 };
@@ -42,7 +43,7 @@ function describe(o: WebOrder) {
   const who = [o.customer?.name, o.customer?.area].filter(Boolean).join(", ");
   return {
     title: `🛒 New web order ${o.orderNum || ""}`.trim(),
-    message: [[total, o.paymentMethod].filter(Boolean).join(" · "), who, ...lines].filter(Boolean).join("\n"),
+    message: [[total, payOnDeliveryLabel(o.payOption, false)].filter(Boolean).join(" · "), who, ...lines].filter(Boolean).join("\n"),
   };
 }
 

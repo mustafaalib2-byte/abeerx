@@ -481,7 +481,7 @@ export default function QuizClient({ locale, candidates }: { locale: string; can
         <p className="mt-8 text-center text-sm text-muted-foreground max-w-lg mx-auto">
           {ar
             ? `غير متأكد؟ يمكنك إرجاع أو استبدال العبوات غير المفتوحة خلال ${RETURNS.returnDays} يوماً. الدفع عند الاستلام.`
-            : `Not sure? Unopened bottles can be returned or exchanged within ${RETURNS.returnDays} days. Pay cash on delivery.`}
+            : `Not sure? Unopened bottles can be returned or exchanged within ${RETURNS.returnDays} days. Pay on delivery.`}
         </p>
 
         <div className="mt-8 flex flex-wrap justify-center gap-3 text-sm">

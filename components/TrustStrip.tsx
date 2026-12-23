@@ -13,7 +13,7 @@ type Item = { icon: typeof Truck; title: string; sub: string };
 
 export function trustItems(ar: boolean): Item[] {
   const items: Item[] = [
-    { icon: Banknote, title: ar ? "الدفع عند الاستلام" : "Pay cash on delivery", sub: ar ? "لا تدفع شيئاً قبل أن يصلك" : "Nothing to pay until it arrives" },
+    { icon: Banknote, title: ar ? "الدفع عند الاستلام" : "Pay on delivery", sub: ar ? "نقداً أو برابط دفع، عند وصول طلبك" : "Cash or payment link, when it arrives" },
     { icon: RotateCcw, title: ar ? `إرجاع خلال ${RETURNS.returnDays} يوماً` : `${RETURNS.returnDays}-day returns`, sub: ar ? "للعبوات غير المفتوحة" : "On unopened bottles" },
     { icon: Truck, title: ar ? "توصيل في نفس اليوم" : "Same-day delivery", sub: ar ? "إلى كل مناطق الكويت" : "Anywhere in Kuwait" },
     { icon: MessageCircle, title: ar ? "خبير عطور على واتساب" : "A perfume expert on WhatsApp", sub: ar ? `أشخاص حقيقيون، ${BUSINESS.hours.ar}` : `Real people, ${BUSINESS.hours.en}` },

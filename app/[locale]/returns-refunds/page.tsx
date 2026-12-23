@@ -65,7 +65,7 @@ export default async function ReturnsRefundsPage({ params }: { params: Promise<{
             <h2 className={h2}>6. الاسترداد</h2>
             <ul className="list-disc ps-6 space-y-2">
               <li>نفحص المنتج المرتجع خلال يوم عمل واحد من وصوله إلينا ونبلغك بالنتيجة.</li>
-              <li>بعد الموافقة، نرد لك ثمن المنتج كاملاً خلال <strong>{refundDays} أيام</strong>، نقداً أو بتحويل بنكي إلى حسابك (لأن الدفع يكون نقداً عند الاستلام).</li>
+              <li>بعد الموافقة، نرد لك ثمن المنتج كاملاً خلال <strong>{refundDays} أيام</strong>، نقداً أو بتحويل بنكي إلى حسابك (الدفع يكون عند الاستلام، ولا نحتفظ ببيانات بطاقتك لنرد المبلغ إليها).</li>
               <li>رسوم التوصيل الأصلية تُرد فقط إذا كان المنتج تالفاً أو خاطئاً.</li>
             </ul>
 
@@ -101,7 +101,7 @@ export default async function ReturnsRefundsPage({ params }: { params: Promise<{
             <h2 className={h2}>6. Refunds</h2>
             <ul className="list-disc ps-6 space-y-2">
               <li>We inspect the returned item within one working day of receiving it and tell you the result.</li>
-              <li>Once approved, we refund the full price of the item within <strong>{refundDays} days</strong>, in cash or by bank transfer to your account (orders are paid cash on delivery, so there is no card to refund to).</li>
+              <li>Once approved, we refund the full price of the item within <strong>{refundDays} days</strong>, in cash or by bank transfer to your account (orders are paid on delivery, and we don&apos;t keep your card details to refund to).</li>
               <li>The original delivery fee is refunded only when the item was damaged or wrong.</li>
             </ul>
 

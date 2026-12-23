@@ -7,6 +7,7 @@ export type PlacedOrder = {
   orderNum: string;
   date: string;
   paymentMethod: string;
+  payOption?: string; // "cash" or "link", paid on delivery (lib/payOnDelivery.ts)
   subtotal: number;
   discount: number;
   couponCode?: string;
