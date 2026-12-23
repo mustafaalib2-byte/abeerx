@@ -9036,7 +9036,6 @@ function attachPublicListeners() {
     db.ref('abeerx/items').on('value', s => { items = s.val() || []; processDataUpdate(); onCatalogValue('items'); });
     db.ref('abeerx/itemRates').on('value', s => { itemRates = s.val() || {}; processDataUpdate(); onCatalogValue('itemRates'); });
     attachIncrementalCollection('itemDetails', map => { itemDetails = map; processDataUpdate(); onCatalogValue('itemDetails'); });
-    db.ref('abeerx/partiesList').on('value', s => { partiesList = s.val() || ['Cash Customer']; processDataUpdate(); });
     // Branding URLs: just three short strings (a few bytes total), not the images themselves —
     // this is what lets Settings offer an editable field without bringing back the old
     // multi-MB-per-login cost. Falls back to the DEFAULT_*_URL constants until an admin
@@ -9065,9 +9064,21 @@ function attachPublicListeners() {
             if (document.getElementById('pack-modal').classList.contains('open')) { packRenderList(); packPreview(); }
         }
     }, e => console.warn(e));
+    db.ref('abeerx/liveStock').on('value', s => { liveStock = s.val() || {}; processDataUpdate(); });
+    loadProductImagesFromWebsite(); // see WEBSITE SHARED CACHE above
+}
+
+// Bills, quotations, customers and web orders: the database gives these only to a logged-in Admin
+// or active staff member, and drops the listeners at logout. So they are attached again at every
+// login (detachLoginListeners runs at logout); otherwise the next login in the same tab would keep
+// showing the old bills.
+function attachLoginListeners() {
+    const mySession = privateSessionId; // bumped at logout: a late reply from the old login is ignored
+    db.ref('abeerx/partiesList').on('value', s => { partiesList = s.val() || ['Cash Customer']; processDataUpdate(); }, e => console.warn('partiesList', e && e.message));
     // ready = the complete list is in (this computer's copy + every change since). The staff-bill
     // payment sync must not run on a half-loaded list.
     attachIncrementalCollection('invoices', map => { setInvoiceLists(Object.values(map)); processDataUpdate(); }).ready.then(() => {
+        if (mySession !== privateSessionId) return;
         invoicesLoaded = true;
         processDataUpdate();
         setTimeout(() => { if (bvJobsHere()) publishSearchRank(false); }, 20000); // best sellers for the website search, once a day
@@ -9075,8 +9086,7 @@ function attachPublicListeners() {
     db.ref('abeerx/historyClose').on('value', s => onHistoryCloseValue(s.val()), e => onHistoryCloseValue(null, e || true));
     db.ref('abeerx/partyDues').on('value', s => { onPartyDuesValue(s.val()); processDataUpdate(); }, e => onPartyDuesValue(null));
     attachIncrementalCollection('quotations', map => { quotations = Object.values(map).sort(dateSorter); processDataUpdate(); });
-    db.ref('abeerx/liveStock').on('value', s => { liveStock = s.val() || {}; processDataUpdate(); });
-    
+
     attachIncrementalCollection('webOrders', map => {
         // Keep the Firebase KEY alongside the order. The website may store orders under push
         // keys (-NxYz...) rather than the numeric id, and writing back to webOrders/<id>/...
@@ -9101,13 +9111,10 @@ function attachPublicListeners() {
         prevWebOrderCount = pendingOrders.length;
         processDataUpdate();
         try { renderWebInvDock(); } catch (e) { console.warn('confirmed box:', e); }
-    }).ready.then(() => { webOrdersLoaded = true; processDataUpdate(); }).catch(() => { webOrdersLoaded = true; }); // every web order is in, for the new-record check
+    }).ready.then(() => { if (mySession !== privateSessionId) return; webOrdersLoaded = true; processDataUpdate(); }).catch(() => { if (mySession === privateSessionId) webOrdersLoaded = true; }); // every web order is in, for the new-record check
     // Customer answers from the WhatsApp confirm link (small node; the newest 400 orders only).
     db.ref('abeerx/webOrderConfirm').limitToLast(400).on('value', s => onWebOrderConfirmsValue(s.val()),
       e => { console.warn('webOrderConfirm not readable yet (publish the 2026-12-01 rules):', e && e.message); webOrderConfirmsLoaded = true; });
-
-
-    loadProductImagesFromWebsite(); // see WEBSITE SHARED CACHE above
 }
 
 function attachPrivateListeners() {
@@ -9217,11 +9224,18 @@ function detachPrivateListeners() {
 // so our Security Rules can tell exactly who is doing what on the SERVER, not just in this
 // page's JavaScript. There is no more anonymous fallback: nobody touches the app without
 // logging in as themselves, and every record saved gets stamped with that identity.
-let publicListenersAttached = false;
+let publicListenersAttached = false, loginListenersAttached = false;
 function ensurePublicListeners() {
-    if (publicListenersAttached) return;
-    attachPublicListeners();
-    publicListenersAttached = true;
+    if (!publicListenersAttached) { attachPublicListeners(); publicListenersAttached = true; }
+    if (!loginListenersAttached) { attachLoginListeners(); loginListenersAttached = true; }
+}
+function detachLoginListeners() {
+    if (!loginListenersAttached) return;
+    loginListenersAttached = false;
+    ['invoices', 'quotations', 'webOrders'].forEach(p => { if (deltaCollections[p]) deltaCollections[p].stop(); delete historyCollections[p]; });
+    ['partiesList', 'historyClose', 'partyDues'].forEach(p => db.ref('abeerx/' + p).off());
+    db.ref('abeerx/webOrderConfirm').limitToLast(400).off();
+    invoicesLoaded = false; webOrdersLoaded = false;
 }
 
 // 5 Dec 2026: start listening only AFTER the start-up logout has finished. A reload keeps this
@@ -9294,6 +9308,7 @@ authTabReady.then(() => firebase.auth().onAuthStateChanged((user) => {
         localStorage.setItem('shop_is_admin', 'false');
         bvReleaseJobs();
         updateLockUI();
+        detachLoginListeners();
         detachPrivateListeners();
         try { bxDetach(); bxApplyRoleUI(); } catch (e) {}
         setCostBadgesVisible(false);

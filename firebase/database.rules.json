@@ -2,7 +2,7 @@
   "rules": {
     "abeerx": {
       "invoices": {
-        ".read": true,
+        ".read": "auth != null && ((auth.token.email === 'mustafaalib2@gmail.com' || auth.token.email === 'website@abeerx.com') || (root.child('abeerx/staffAccounts/' + auth.uid).exists() && root.child('abeerx/staffAccounts/' + auth.uid + '/active').val() !== false))",
         ".write": "auth != null && (auth.token.email === 'mustafaalib2@gmail.com' || auth.token.email === 'website@abeerx.com')",
         "$invoiceId": {
           "priceMode": {
@@ -18,7 +18,7 @@
         ]
       },
       "quotations": {
-        ".read": true,
+        ".read": "auth != null && ((auth.token.email === 'mustafaalib2@gmail.com' || auth.token.email === 'website@abeerx.com') || (root.child('abeerx/staffAccounts/' + auth.uid).exists() && root.child('abeerx/staffAccounts/' + auth.uid + '/active').val() !== false))",
         ".write": "auth != null",
         "$quoteId": {
           "priceMode": {
@@ -41,7 +41,7 @@
         ".write": "auth != null && (auth.token.email === 'mustafaalib2@gmail.com' || auth.token.email === 'website@abeerx.com')"
       },
       "partiesList": {
-        ".read": true,
+        ".read": "auth != null && ((auth.token.email === 'mustafaalib2@gmail.com' || auth.token.email === 'website@abeerx.com') || (root.child('abeerx/staffAccounts/' + auth.uid).exists() && root.child('abeerx/staffAccounts/' + auth.uid + '/active').val() !== false))",
         ".write": "auth != null"
       },
       "itemDetails": {
@@ -56,7 +56,7 @@
         ".write": "auth != null"
       },
       "webOrders": {
-        ".read": "auth != null",
+        ".read": "auth != null && ((auth.token.email === 'mustafaalib2@gmail.com' || auth.token.email === 'website@abeerx.com') || (root.child('abeerx/staffAccounts/' + auth.uid).exists() && root.child('abeerx/staffAccounts/' + auth.uid + '/active').val() !== false))",
         ".write": "auth != null",
         "$orderId": {
           ".read": true,
@@ -98,7 +98,7 @@
         }
       },
       "payments": {
-        ".read": "auth != null",
+        ".read": "auth != null && ((auth.token.email === 'mustafaalib2@gmail.com' || auth.token.email === 'website@abeerx.com') || (root.child('abeerx/staffAccounts/' + auth.uid).exists() && root.child('abeerx/staffAccounts/' + auth.uid + '/active').val() !== false))",
         ".write": "auth != null && (auth.token.email === 'mustafaalib2@gmail.com' || auth.token.email === 'website@abeerx.com')",
         ".indexOn": [
           "_u"
@@ -142,7 +142,7 @@
         ".write": true
       },
       "inquiries": {
-        ".read": true,
+        ".read": "auth != null && ((auth.token.email === 'mustafaalib2@gmail.com' || auth.token.email === 'website@abeerx.com') || (root.child('abeerx/staffAccounts/' + auth.uid).exists() && root.child('abeerx/staffAccounts/' + auth.uid + '/active').val() !== false))",
         ".write": true
       },
       "productImages": {
@@ -255,7 +255,7 @@
         ".write": "auth != null && (auth.token.email === 'mustafaalib2@gmail.com' || auth.token.email === 'website@abeerx.com')"
       },
       "partyDues": {
-        ".read": "auth != null",
+        ".read": "auth != null && ((auth.token.email === 'mustafaalib2@gmail.com' || auth.token.email === 'website@abeerx.com') || (root.child('abeerx/staffAccounts/' + auth.uid).exists() && root.child('abeerx/staffAccounts/' + auth.uid + '/active').val() !== false))",
         ".write": "auth != null && (auth.token.email === 'mustafaalib2@gmail.com' || auth.token.email === 'website@abeerx.com')"
       },
       "auditLog": {
