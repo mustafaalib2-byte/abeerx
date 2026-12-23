@@ -43,13 +43,6 @@ export default function Footer() {
           <div>
             <h3 className="font-serif text-xl mb-6 text-foreground">{isArabic ? "تواصل معنا" : "Contact"}</h3>
             <ul className="space-y-4 text-muted-foreground">
-              <li className="leading-relaxed">
-                {isArabic ? BUSINESS.address.ar : BUSINESS.address.en}
-              </li>
-              <li>
-                <span className="font-medium text-foreground">{isArabic ? "الهاتف: " : "Phone: "}</span>
-                <span dir="ltr">{BUSINESS.phone}</span>
-              </li>
               <li>
                 <span className="font-medium text-foreground">{isArabic ? "البريد الإلكتروني: " : "Email: "}</span>
                 <a href={`mailto:${BUSINESS.email}`} className="hover:text-ring">{BUSINESS.email}</a>
