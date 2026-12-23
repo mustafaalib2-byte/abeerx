@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { db } from "@/firebase/clientApp";
 import { ref, get, set } from "firebase/database";
+import { payOnDeliveryLabel } from "@/lib/payOnDelivery";
 
 /* ------------------------------------------------------------------------------------------
    Web order confirmation. The POS sends the customer a WhatsApp link:
@@ -14,7 +15,7 @@ import { ref, get, set } from "firebase/database";
 ------------------------------------------------------------------------------------------- */
 
 type OrderItem = { item: string; qty: number; rate: number; amount: number };
-type WebOrder = { orderNum?: string; total?: number; deliveryFee?: number; status?: string; items?: OrderItem[]; customer?: { name?: string; area?: string; address?: string } };
+type WebOrder = { orderNum?: string; total?: number; deliveryFee?: number; status?: string; payOption?: string; items?: OrderItem[]; customer?: { name?: string; area?: string; address?: string } };
 
 const SAFE_KEY = /^[A-Za-z0-9_-]{1,64}$/;
 const money = (n: unknown) => `${(Number(n) || 0).toFixed(3)} KWD`;
@@ -90,7 +91,7 @@ export default function ConfirmClient({ locale, orderKey, confirmKey }: { locale
             {Number(order.deliveryFee) > 0 && (
               <div className="flex justify-between text-sm text-muted-foreground"><span>{L("Delivery", "التوصيل")}</span><span dir="ltr">{money(order.deliveryFee)}</span></div>
             )}
-            <div className="flex justify-between font-semibold mt-2"><span>{L("Total (cash on delivery)", "الإجمالي (الدفع عند الاستلام)")}</span><span dir="ltr">{money(order.total)}</span></div>
+            <div className="flex justify-between font-semibold mt-2"><span>{L("Total", "الإجمالي")} ({payOnDeliveryLabel(order.payOption, isArabic)})</span><span dir="ltr">{money(order.total)}</span></div>
             {(c.area || c.address) && (
               <p className="text-sm text-muted-foreground mt-3">{L("Deliver to", "التوصيل إلى")}: {[c.area, c.address].filter(Boolean).join(", ")}</p>
             )}

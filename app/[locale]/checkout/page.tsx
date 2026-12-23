@@ -14,9 +14,7 @@ import { getAdClick } from "@/lib/adSource";
 import { trackBeginCheckout } from "@/lib/analytics";
 import { KUWAIT_AREAS, composeAddress } from "@/lib/kuwaitAddress";
 import { DeliveryPromiseCard } from "@/components/DeliveryPromise";
-
-// Payment options shown at checkout.
-const PAYMENT_METHODS = ['Cash on Delivery'];
+import { PAY_ON_DELIVERY_VALUE, PAY_OPTIONS, type PayOption } from "@/lib/payOnDelivery";
 
 export default function CheckoutPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = use(params);
@@ -28,10 +26,9 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
     name: '', mobile: '', email: '', area: '', block: '', street: '', house: '', flat: '', notes: ''
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
-  // Only cash on delivery for now. Online payment (KNET / cards) was never connected to a
-  // payment gateway, so it must not be offered. To bring it back, add the methods to
-  // PAYMENT_METHODS (top of this file) once /api/payment/create really takes the payment.
-  const [paymentMethod, setPaymentMethod] = useState('Cash on Delivery');
+  // Every order is paid on delivery; the customer picks cash or a payment link. Paying on the
+  // website itself (KNET / cards) was never connected to a payment gateway, so it isn't offered.
+  const [payOption, setPayOption] = useState<PayOption>('cash');
   const [couponCode, setCouponCode] = useState('');
   const [couponError, setCouponError] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<{code: string, type: string, value: number, min: number} | null>(null);
@@ -176,7 +173,7 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
         orderNum: orderNum,
         date: new Date().toISOString().split('T')[0],
         status: 'Pending',
-        paymentMethod: paymentMethod === 'Cash on Delivery' ? 'Cash on Delivery' : 'Online Payment',
+        paymentMethod: PAY_ON_DELIVERY_VALUE, payOption,
         total: grandTotal, deliveryFee,
         // Which area price was used (POS / driver can check it). Firebase rejects undefined values.
         deliveryZone: deliveryQuote.zone,
@@ -207,7 +204,7 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
       // Summary for the "Order confirmed" page (also used to report the sale to Google Ads / GA4 / Meta)
       const summary = {
         orderId, orderKey: orderRef.key || undefined, orderNum, date: posOrder.date,
-        paymentMethod: paymentMethod === 'Cash on Delivery' ? 'Cash on Delivery' : paymentMethod,
+        paymentMethod: PAY_ON_DELIVERY_VALUE, payOption,
         subtotal: cartTotal, discount: cartTotal - finalTotal, couponCode: appliedCoupon?.code,
         deliveryFee, total: grandTotal, currency: 'KWD' as const,
         customer: { name: formData.name, mobile: formData.mobile, email: formData.email, area: formData.area, address: posOrder.customer.address },
@@ -240,28 +237,12 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
           .catch(err => console.warn('order alert not sent', err));
       };
 
-      if (paymentMethod === 'Cash on Delivery') {
-        await set(orderRef, posOrder);
-        await saveConfirmKey();
-        ringOwner();
-        saveLastOrder(summary);
-        clearCart();
-        window.location.href = `/${locale}/checkout/success?order=${encodeURIComponent(orderNum)}`;
-      } else {
-        // Here we would call our server-side MyFatoorah integration
-        // const res = await fetch('/api/payment/create', { method: 'POST', body: JSON.stringify(posOrder) });
-        // const { paymentUrl } = await res.json();
-        // saveLastOrder(summary);  // keep this before leaving for the payment page
-        // window.location.href = paymentUrl;
-
-        // Mocking success for now
-        await set(orderRef, posOrder);
-        await saveConfirmKey();
-        ringOwner();
-        saveLastOrder(summary);
-        clearCart();
-        window.location.href = `/${locale}/checkout/success?order=${encodeURIComponent(orderNum)}`;
-      }
+      await set(orderRef, posOrder);
+      await saveConfirmKey();
+      ringOwner();
+      saveLastOrder(summary);
+      clearCart();
+      window.location.href = `/${locale}/checkout/success?order=${encodeURIComponent(orderNum)}`;
     } catch (error) {
       console.error(error);
       alert("Failed to submit order. Please try again.");
@@ -380,13 +361,16 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
           {/* Payment Method */}
           <section>
             <h2 className="text-sm font-bold tracking-widest uppercase mb-4 text-muted-foreground border-b border-border pb-2">
-              {isArabic ? "طريقة الدفع" : "Payment Method"}
+              {isArabic ? "الدفع عند الاستلام" : "Pay on Delivery"}
             </h2>
             <div className="space-y-3">
-              {PAYMENT_METHODS.map(method => (
-                <label key={method} className={`flex items-center p-4 border cursor-pointer transition-colors ${paymentMethod === method ? 'border-ring bg-secondary' : 'border-border'}`}>
-                  <input type="radio" name="payment" value={method} checked={paymentMethod === method} onChange={(e) => setPaymentMethod(e.target.value)} className="mr-4 accent-ring" />
-                  <span className="font-medium text-foreground">{method === 'Cash on Delivery' && isArabic ? 'الدفع عند الاستلام' : method}</span>
+              {PAY_OPTIONS.map(o => (
+                <label key={o.id} className={`flex items-center p-4 border cursor-pointer transition-colors ${payOption === o.id ? 'border-ring bg-secondary' : 'border-border'}`}>
+                  <input type="radio" name="payOption" value={o.id} checked={payOption === o.id} onChange={() => setPayOption(o.id)} className="me-4 accent-ring" />
+                  <span>
+                    <span className="block font-medium text-foreground">{isArabic ? o.ar : o.en}</span>
+                    <span className="block text-sm text-muted-foreground">{isArabic ? o.hintAr : o.hintEn}</span>
+                  </span>
                 </label>
               ))}
             </div>
@@ -399,7 +383,7 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
             disabled={isSubmitting}
             className="w-full bg-ring text-white py-4 text-sm tracking-widest uppercase font-bold hover:bg-black transition-colors disabled:opacity-50"
           >
-            {isSubmitting ? "Processing..." : (isArabic ? `دفع ${grandTotal.toFixed(2)} د.ك` : `Pay ${grandTotal.toFixed(2)} KWD`)}
+            {isSubmitting ? "Processing..." : (isArabic ? `تأكيد الطلب · ${grandTotal.toFixed(2)} د.ك` : `Place order · ${grandTotal.toFixed(2)} KWD`)}
           </button>
         </form>
       </div>

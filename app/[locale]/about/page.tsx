@@ -35,8 +35,8 @@ export default async function AboutPage({ params }: { params: Promise<{ locale: 
       <section className="mb-12">
         <p className={p}>
           {isArabic
-            ? "ABEERX متجر عطور إلكتروني في الكويت. نوصل العطور إلى جميع مناطق الكويت خلال 24 إلى 48 ساعة، مع الدفع نقداً عند الاستلام."
-            : "ABEERX is an online perfume store in Kuwait. We deliver to every area of Kuwait within 24 to 48 hours, with cash on delivery."}
+            ? "ABEERX متجر عطور إلكتروني في الكويت. نوصل العطور إلى جميع مناطق الكويت خلال 24 إلى 48 ساعة، مع الدفع عند الاستلام نقداً أو عبر رابط دفع."
+            : "ABEERX is an online perfume store in Kuwait. We deliver to every area of Kuwait within 24 to 48 hours, and you pay on delivery, in cash or by payment link."}
         </p>
         <p className={p}>
           {isArabic
@@ -68,7 +68,7 @@ export default async function AboutPage({ params }: { params: Promise<{ locale: 
       <section className="mb-12">
         <h2 className={h2}>{isArabic ? "طلبك معنا" : "Ordering from us"}</h2>
         <ul className="list-disc ps-6 space-y-2 text-muted-foreground">
-          <li>{isArabic ? "الدفع نقداً عند الاستلام." : "Payment is cash on delivery."}</li>
+          <li>{isArabic ? "الدفع عند الاستلام، نقداً أو عبر رابط دفع." : "You pay on delivery, in cash or by payment link."}</li>
           <li>
             {isArabic ? "التوصيل لجميع مناطق الكويت. التفاصيل في " : "We deliver across Kuwait. Details are in our "}
             <Link href={`/${locale}/shipping-policy`} className="text-ring hover:underline">{isArabic ? "سياسة الشحن" : "Shipping Policy"}</Link>.

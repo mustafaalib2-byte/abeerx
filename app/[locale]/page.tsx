@@ -231,8 +231,8 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
             <p className="text-sm text-muted-foreground">Express delivery across all of Kuwait.</p>
           </div>
           <div>
-            <h3 className="font-serif text-lg mb-2">Cash on Delivery</h3>
-            <p className="text-sm text-muted-foreground">Pay in cash when your order arrives.</p>
+            <h3 className="font-serif text-lg mb-2">Pay on Delivery</h3>
+            <p className="text-sm text-muted-foreground">Pay in cash or by payment link when your order arrives.</p>
           </div>
           <div>
             <h3 className="font-serif text-lg mb-2">Expert Support</h3>
