@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { pageAlternates, SITE_URL } from "@/lib/seo";
-import { BUSINESS, storeJsonLd, whatsappLink } from "@/lib/business";
+import { BUSINESS, storeJsonLd } from "@/lib/business";
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale } = await params;
   return {
     title: locale === "ar" ? "اتصل بنا | ABEERX" : "Contact Us | ABEERX Perfumes Kuwait",
     description: locale === "ar"
-      ? "تواصلوا مع خدمة عملاء ABEERX عبر الهاتف أو واتساب أو البريد الإلكتروني."
-      : "Reach ABEERX customer service by phone, WhatsApp or email.",
+      ? "تواصلوا مع خدمة عملاء ABEERX عبر واتساب أو البريد الإلكتروني."
+      : "Reach ABEERX customer service by WhatsApp or email.",
     alternates: pageAlternates(locale, "/contact"),
   };
 }
@@ -19,26 +19,15 @@ export default async function ContactPage({ params }: { params: Promise<{ locale
   const isArabic = locale === "ar";
   const hours = isArabic ? BUSINESS.hours.ar : BUSINESS.hours.en;
 
+  // No phone number or address here or in the footer (owner, 23 Dec 2026): customers use the
+  // floating WhatsApp button.
   const rows: { label: string; value: React.ReactNode }[] = [
-    {
-      label: isArabic ? "الهاتف" : "Phone",
-      value: <a href={`tel:${BUSINESS.phoneE164}`} dir="ltr" className="hover:text-ring">{BUSINESS.phone}</a>,
-    },
-    {
-      label: isArabic ? "واتساب" : "WhatsApp",
-      value: (
-        <a href={whatsappLink()} target="_blank" rel="noopener noreferrer" dir="ltr" className="hover:text-ring">
-          {BUSINESS.phone}
-        </a>
-      ),
-    },
     {
       label: isArabic ? "البريد الإلكتروني" : "Email",
       value: <a href={`mailto:${BUSINESS.email}`} className="hover:text-ring">{BUSINESS.email}</a>,
     },
   ];
   if (hours) rows.push({ label: isArabic ? "ساعات خدمة العملاء" : "Customer service hours", value: hours });
-  rows.push({ label: isArabic ? "العنوان المسجل" : "Registered business address", value: isArabic ? BUSINESS.address.ar : BUSINESS.address.en });
   if (BUSINESS.licenceNumber) {
     rows.push({ label: isArabic ? "رقم الرخصة التجارية" : "Commercial licence no.", value: BUSINESS.licenceNumber });
   }
@@ -64,22 +53,6 @@ export default async function ContactPage({ params }: { params: Promise<{ locale
               <dd className="text-foreground leading-relaxed">{r.value}</dd>
             </div>
           ))}
-          <div className="pt-2 flex flex-wrap gap-3">
-            <a
-              href={whatsappLink()}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-block bg-ring text-white px-6 py-3 text-sm tracking-widest uppercase font-bold hover:bg-black transition-colors"
-            >
-              {isArabic ? "راسلنا على واتساب" : "Message us on WhatsApp"}
-            </a>
-            <a
-              href={`tel:${BUSINESS.phoneE164}`}
-              className="inline-block border border-border px-6 py-3 text-sm tracking-widest uppercase font-bold hover:border-ring transition-colors"
-            >
-              {isArabic ? "اتصل الآن" : "Call us"}
-            </a>
-          </div>
         </dl>
       </div>
 
