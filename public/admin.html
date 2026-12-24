@@ -30950,6 +30950,7 @@ async function bxUnbookCount(id) {
 //   stockTakeNow = id of the latest count; stockTakes/{id} = { meta, entries, recheck, map, result }
 //     meta = { name, num, status: open | booked, startedAt, places: { S|B1|B2: { on, done } }, booked }
 //     map/{codeKey} = item name chosen by Admin for a code that is not in the catalogue
+//     cost/{itemKey} = KD cost typed by Admin for a counted item that has no cost in the POS
 //   stockPhones/{uid}/{dev}: ok true = approved, false = blocked, missing = waiting
 // Booking saves one purchase record per place, marked isRepack + openingAdj, total 0: each item's
 // difference at its average cost. No expense, no supplier, no money: old mistakes are not a loss of
@@ -31022,6 +31023,7 @@ function stCalc() {
   const moves = stMovesSince(Number(stMeta().startedAt) || 0);
   const openCost = {};
   purchases.forEach(p => { if (p.opening) (p.rows || []).forEach(r => { if (Number(r.rate) > 0) openCost[normKey(r.item)] = Number(r.rate) / (Number(p.exRate) || 1); }); });
+  const typed = (stTake && stTake.cost) || {};
   const nm = new Map(); items.forEach(n => { if (n && !nm.has(normKey(n))) nm.set(normKey(n), n); });
   const keys = new Set(Object.keys(calc).filter(k => locs.some(l => calc[k][l]) || (moves[k] || []).length));
   T.got.forEach((g, n) => keys.add(normKey(n)));
@@ -31040,7 +31042,9 @@ function stCalc() {
     r.bookT = r3(locs.reduce((t, l) => t + r.book[l], 0)); r.cntT = r3(locs.reduce((t, l) => t + r.cnt[l], 0));
     if (!r.bookT && !r.cntT && !locs.some(l => r.book[l]) && !g) return;
     r.diff = r3(r.cntT - r.bookT); r.found = locs.some(l => r.seen[l]);
-    r.cost = getItemCostKD(name) || openCost[k] || 0; r.val = r3(r.diff * r.cost);
+    r.cost = getItemCostKD(name) || openCost[k] || 0;
+    r.noCost = !r.cost && r.cntT > 0; if (r.noCost) r.cost = r.typed = Number(typed[bxKey(name)]) || 0;
+    r.val = r3(r.diff * r.cost);
     r.cond = g ? [...new Set(g.entries.map(e => e.cond).filter(c => c && c !== 'ok'))] : [];
     rows.push(r);
   });
@@ -31067,11 +31071,11 @@ function stDraw() {
     ${!stTake || !open ? `<div style="margin-top:12px;">${m.status === 'booked' ? `<div style="margin-bottom:8px; color:var(--sage); font-weight:700;">✅ New opening stock set on ${escH(formatDate(m.booked.date))} (${escH(m.num || '')}).</div>${stBtn('🖨️ Report to sign', 'stReport()', 'btn-brown')} ${stBtn('⬇️ Excel', 'stExcel()')} ${stBtn('↩️ Undo the new opening stock', 'stUndo()')} ` : ''}${stBtn('▶️ Start a new count', 'stStart()', m.status === 'booked' ? '' : 'btn-sage')}</div>` : ''}</div>`;
   h += stPhonesHtml();
   if (open) h += stOpenHtml();
-  const a = document.activeElement, focus = a && a.id === 'st-q' ? a.selectionStart : null;
+  const a = document.activeElement, focus = a && a.id && box.contains(a) && a.tagName === 'INPUT' ? { id: a.id, v: a.value } : null; // typing goes on through a redraw
   if (box._h === h) return;
   const top = (document.getElementById('st-list') || {}).scrollTop || 0; box.innerHTML = box._h = h;
   const list = document.getElementById('st-list'); if (list) list.scrollTop = top;
-  if (focus !== null) { const i = document.getElementById('st-q'); if (i) { i.focus(); i.setSelectionRange(focus, focus); } }
+  if (focus) { const i = document.getElementById(focus.id); if (i) { i.value = focus.v; i.focus(); } }
 }
 function stPhonesHtml() {
   const l = []; Object.keys(stPhones).forEach(u => Object.keys(stPhones[u] || {}).forEach(d => l.push(Object.assign({ u, d }, stPhones[u][d]))));
@@ -31098,6 +31102,7 @@ function stOpenHtml() {
     <div style="font-size:0.88rem; color:var(--muted); margin-bottom:8px;">Make the item from its photos (save the barcode shown here on it), or choose an item you already have. They must all have a name before you finish.</div>
     ${stBtn('📷 Open the photos', 'bpOpen()', 'btn-brown')}
     <div class="table-scroll"><table class="desktop-table"><thead><tr><th>Barcode</th><th>Counted</th><th>By</th><th></th></tr></thead><tbody>${un.map(u => `<tr><td>${escH(u.code)}${u.item ? `<br><small>${escH(u.item)}</small>` : ''}</td><td>${Object.keys(u.locs).map(l => `${escH(bxLocName(l))}: <b>${u.locs[l].qty}</b>`).join(', ')}</td><td>${escH([...new Set(u.entries.map(e => stWho(e.byUid, e.byName)))].join(', '))}</td><td>${stBtn('It is this item…', `stPick(decodeURIComponent('${stAtt(u.code)}'))`)}</td></tr>`).join('')}</tbody></table></div></div>`;
+  h += stCostHtml(C);
   h += `<div class="card"><div class="card-title">⚖️ Counted against the POS</div>
     <div style="font-size:0.88rem; color:var(--muted); margin-bottom:8px;">The totals of all places are compared, because the old stock is all under ${escH(bxLocName(bxCfg().legacyLoc))}. Sales and moves after a product was counted are taken into account. ${locs.some(l => !stPlace(l).done) ? '<b>The count is still running, so many products still show as missing.</b>' : ''}</div>
     <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">${Object.keys(F).map(k => stBtn(`${F[k][0]} (${C.rows.filter(F[k][1]).length})`, `stFilter='${k}'; stDraw()`, k === stFilter ? 'btn-brown' : '')).join('')}</div>
@@ -31111,6 +31116,23 @@ function stOpenHtml() {
     <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">${stBtn('⬇️ Excel', 'stExcel()')} ${stBtn('🖨️ Report', 'stReport()')} ${stBtn('🏁 Set as the new opening stock…', 'stBook()', 'btn-sage')}</div>
     <p style="font-size:0.8rem; color:var(--muted);">The new opening stock corrects every place to what was counted. It is not a shop expense and no money moves. You can undo it.</p></div>`;
   return h;
+}
+
+// Counted products without a cost (new ones, or old ones the POS has at 0): Admin types it here.
+function stCostHtml(C) {
+  const L = C.rows.filter(r => r.noCost).sort((a, b) => (a.typed ? 1 : 0) - (b.typed ? 1 : 0) || a.name.localeCompare(b.name)), left = L.filter(r => !r.typed).length;
+  if (!L.length) return '';
+  return `<div class="card" ${left ? 'style="border-top:4px solid var(--rust);"' : ''}><div class="card-title">💰 Products without a cost (${left} left)</div>
+    <div style="font-size:0.88rem; color:var(--muted); margin-bottom:8px;">Type what one piece cost you, in KD, then press Enter for the next one. Without it the profit looks too high when the product is sold. Only Admin sees this.</div>
+    <div class="table-scroll" id="st-costs" style="max-height:360px; overflow:auto;"><table class="desktop-table"><thead><tr><th>Item</th><th style="text-align:right;">Counted</th><th style="text-align:right;">Sale price</th><th>Cost of one piece, KD</th></tr></thead><tbody>${L.slice(0, 200).map(r => `<tr><td>${getItemThumbHtml(r.name, 26)} ${escH(r.name)}</td><td style="text-align:right;">${fmtQty(r.cntT)}</td><td style="text-align:right;">${itemRates[r.name] ? fmt(itemRates[r.name]) : '—'}</td>
+      <td><input type="number" min="0" step="0.001" inputmode="decimal" class="st-cost" id="st-cost-${escH(bxKey(r.name))}" value="${r.typed || ''}" style="width:120px;" onchange="stCost(decodeURIComponent('${stAtt(r.name)}'), this)" onkeydown="if (event.key === 'Enter') { const l = [...document.querySelectorAll('.st-cost')], n = l[l.indexOf(this) + 1]; if (n) n.focus(); else this.blur(); }">${r.typed ? ' ✅' : ''}</td></tr>`).join('')}</tbody></table></div>${L.length > 200 ? `<p style="color:var(--muted);">${L.length - 200} more show when these are done.</p>` : ''}</div>`;
+}
+function stCost(name, el) {
+  const t = String(el.value).trim(), v = r3(Number(t));
+  if (t && !(v > 0 && v < 10000)) { el.value = ''; return toast('⚠️ Type the cost in KD, for example 4.500'); }
+  const sale = Number(itemRates[name]) || 0;
+  if (sale && v >= sale && !confirm(`The cost ${fmt(v)} is not lower than the sale price ${fmt(sale)}. Is it right?`)) { el.value = ''; return; }
+  pmWrite({ [`stockTakes/${stId}/cost/${bxKey(name)}`]: t ? v : null }, t ? `✅ ${name}: KD ${fmt(v)}` : 'Cost removed.').then(ok => { if (ok) stAudit('stockTakeCost', `${name}: ${t ? fmt(v) : 'removed'}`); });
 }
 
 // ---- Actions ----
@@ -31180,13 +31202,21 @@ async function stBook() {
   if (C.packs.length) return alertBox(`These are pack sizes that share the stock of a main item, so they cannot be corrected here:\n\n${[...new Set(C.packs)].join('\n')}\n\nCancel their counts and count the main item.`);
   const wait = stRechecks().filter(r => !r.done).length, busy = C.rows.filter(r => r.busy).length;
   const short = C.rows.reduce((t, r) => t + Math.max(0, -r.diff), 0), extra = C.rows.reduce((t, r) => t + Math.max(0, r.diff), 0), val = r3(C.rows.reduce((t, r) => t + r.val, 0));
-  const none = C.rows.filter(r => !r.found && r.bookT > 0), noCost = C.rows.filter(r => r.diff > 0 && !r.cost).length;
-  const typed = prompt(`Set the count as the new opening stock?\n\n${C.rows.filter(r => r.found).length} products counted, ${fmtQty(C.rows.reduce((t, r) => t + r.cntT, 0))} pieces\n${fmtQty(short)} pieces fewer and ${fmtQty(extra)} pieces more than the POS had\n${none.length} products nobody found become 0\nStock value changes by KD ${fmt(val)}\n${noCost ? `${noCost} products have no cost yet\n` : ''}${wait ? `⚠️ ${wait} second counts were not done\n` : ''}${busy ? `⚠️ ${busy} products were sold while being counted\n` : ''}\nThe website stock changes too. It is not a shop expense. You can undo it.\n\nType YES to go on:`);
+  const none = C.rows.filter(r => !r.found && r.bookT > 0), noCost = C.rows.filter(r => r.noCost && !r.typed).length;
+  const typed = prompt(`Set the count as the new opening stock?\n\n${C.rows.filter(r => r.found).length} products counted, ${fmtQty(C.rows.reduce((t, r) => t + r.cntT, 0))} pieces\n${fmtQty(short)} pieces fewer and ${fmtQty(extra)} pieces more than the POS had\n${none.length} products nobody found become 0\nStock value changes by KD ${fmt(val)}\n${noCost ? `⚠️ ${noCost} products have no cost, so their profit will look too high\n` : ''}${wait ? `⚠️ ${wait} second counts were not done\n` : ''}${busy ? `⚠️ ${busy} products were sold while being counted\n` : ''}\nThe website stock changes too. It is not a shop expense. You can undo it.\n\nType YES to go on:`);
   if (!typed || typed.trim().toUpperCase() !== 'YES') return;
   const date = kwToday(), num = stMeta().num; if (!pmConfirmLocked(date, num)) return;
   const t = Date.now(), actor = currentActorTag(), updates = {}, ids = {};
   BX_LOCS.forEach((l, i) => {
-    const rows = C.rows.map(r => { const d = r3(r.cnt[l] - r.book[l]); const a = r3(d * r.cost); return d ? { item: r.name, qty: d, rate: r3(r.cost), tax: 0, amount: a, landedAmount: a } : null; }).filter(Boolean);
+    const line = (item, qty, cost) => { const a = r3(qty * cost); return { item, qty, rate: r3(cost), tax: 0, amount: a, landedAmount: a }; };
+    const rows = C.rows.flatMap(r => {
+      const d = r3(r.cnt[l] - r.book[l]), out = d ? [line(r.name, d, r.cost)] : [];
+      // A typed cost also has to cover the pieces bought at 0 before, or the average comes out wrong:
+      // take them out as they were and put them back at the typed cost (no change in pieces).
+      const old = i === 0 && r.typed ? _costSums.get(r.k) : null;
+      if (old && old.q) { out.push(Object.assign(line(r.name, -old.q, 0), { amount: r3(-old.a), landedAmount: r3(-old.a) }), line(r.name, old.q, r.typed)); }
+      return out;
+    });
     if (!rows.length) return;
     const id = t + i; ids[l] = id;
     updates[`purchases/${id}`] = { id, type: 'purchase', num: `${num}-${bxLocShort(l)}`, date, party: 'Stock count (internal)', mobile: '', exRate: 1, currency: 'KWD', note: `New opening stock ${num}: ${bxLocName(l)}`, logistics: 0,
