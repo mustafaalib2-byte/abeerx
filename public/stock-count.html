@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#2b2320">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Stock count">
+<title>ABEERX · Stock count</title>
+<link rel="manifest" href="/stock-count.webmanifest">
+<link rel="apple-touch-icon" href="/logo.png">
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #faf7f5; color: #2b2320; }
+  header { background: #2b2320; color: #fff; padding: calc(10px + env(safe-area-inset-top)) 14px 10px; display: flex; gap: 8px; align-items: center; position: sticky; top: 0; z-index: 5; }
+  header b { flex: 1; font-size: 1rem; }
+  header button { background: none; border: 1px solid #fff6; color: #fff; border-radius: 8px; padding: 7px 10px; font-size: .85rem; }
+  main { padding: 12px 14px calc(30px + env(safe-area-inset-bottom)); max-width: 560px; margin: 0 auto; }
+  .card { background: #fff; border-radius: 14px; padding: 14px; box-shadow: 0 1px 4px #0001; margin-bottom: 12px; }
+  .hide { display: none !important; }
+  input { width: 100%; padding: 12px; font-size: 1rem; border: 1px solid #d8cfc9; border-radius: 10px; margin: 6px 0; font-family: inherit; }
+  .btn { display: block; width: 100%; padding: 15px 10px; font-size: 1.05rem; font-weight: 700; border: none; border-radius: 12px; margin: 8px 0; color: #fff; background: #2b2320; }
+  .btn.green { background: #1d6b4f; } .btn.pink { background: #e0357a; }
+  .btn.line { background: #fff; color: #2b2320; border: 1px solid #d8cfc9; font-size: .95rem; padding: 12px; }
+  .btn:disabled { opacity: .45; }
+  .step { font-size: .92rem; color: #6b5f59; line-height: 1.45; }
+  .msg { padding: 11px; border-radius: 10px; margin: 8px 0; font-size: .95rem; } .msg:empty { display: none; }
+  .ok { background: #e8f6ee; color: #1d6b4f; } .err { background: #fdecea; color: #a52a1f; } .info { background: #fff5e0; color: #7a5310; }
+  .cam { position: relative; background: #000; border-radius: 14px; overflow: hidden; margin-bottom: 10px; }
+  .cam video { display: block; width: 100%; height: 38vh; object-fit: cover; }
+  .cam .box { position: absolute; left: 10%; right: 10%; top: 32%; height: 36%; border: 3px solid #fffc; border-radius: 12px; }
+  .cam .hint { position: absolute; left: 0; right: 0; top: 0; padding: 10px 12px; color: #fff; background: linear-gradient(#000b, #0000); font-weight: 600; font-size: .95rem; }
+  .cam .torch { position: absolute; right: 10px; bottom: 10px; background: #0008; color: #fff; border: 1px solid #fff6; border-radius: 20px; padding: 8px 12px; }
+  .item { display: flex; gap: 12px; align-items: center; }
+  .item img { width: 74px; height: 74px; object-fit: contain; border: 1px solid #eee; border-radius: 10px; background: #fff; flex: none; }
+  .item .nm { font-weight: 700; line-height: 1.3; } .item .cd { font-size: .8rem; color: #8a7d76; margin-top: 3px; }
+  .pick { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; background: #fff; border: 1px solid #e6dfda; border-radius: 12px; padding: 9px; margin: 6px 0; font: inherit; color: inherit; }
+  .pick img { width: 50px; height: 50px; object-fit: contain; flex: none; }
+  .qty { text-align: center; font-size: 2.1rem; font-weight: 800; padding: 8px; border: 2px solid #2b2320; border-radius: 12px; margin: 10px 0 8px; min-height: 60px; }
+  .qty small { font-size: .95rem; font-weight: 600; color: #6b5f59; }
+  .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+  .keys button { padding: 15px 0; font-size: 1.35rem; font-weight: 700; border: 1px solid #d8cfc9; border-radius: 12px; background: #fff; color: #2b2320; }
+  .keys button.op { background: #f3ece7; }
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; margin: 10px 0; }
+  .chips button { padding: 9px 13px; border-radius: 20px; border: 1px solid #d8cfc9; background: #fff; font-size: .92rem; color: #2b2320; }
+  .chips button.on { background: #2b2320; color: #fff; }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 8px; } .thumbs div { position: relative; }
+  .thumbs img { width: 70px; height: 70px; object-fit: cover; border-radius: 10px; }
+  .thumbs b { position: absolute; top: -6px; right: -6px; background: #c0392b; color: #fff; border-radius: 50%; width: 24px; height: 24px; text-align: center; line-height: 24px; font-size: .8rem; }
+  .log > div { padding: 9px 0; border-bottom: 1px solid #eee; font-size: .9rem; display: flex; gap: 8px; align-items: center; }
+  .log > div span { flex: 1; } .log button { border: 1px solid #d8cfc9; background: #fff; border-radius: 8px; padding: 6px 10px; color: #a52a1f; }
+  h3 { margin: 0 0 6px; font-size: 1.02rem; }
+</style>
+</head>
+<body>
+<header><b>📋 Stock count</b><button id="h-place" class="hide" onclick="showPlaces()"></button><button id="h-out" class="hide" onclick="logout()">Log out</button></header>
+<main>
+  <div id="net" class="msg info hide"></div>
+
+  <section id="s-login" class="card hide">
+    <h3>Log in</h3><div class="step">Use your own staff login. Your name is saved with everything you count.</div>
+    <input type="email" id="em" placeholder="Email" autocomplete="username">
+    <input type="password" id="pw" placeholder="Password" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()">
+    <button class="btn" onclick="login()">Log in</button><div id="lmsg" class="msg"></div>
+  </section>
+
+  <section id="s-wait" class="card hide"><h3 id="w-title"></h3><div class="step" id="w-text"></div></section>
+
+  <section id="s-place" class="card hide"><h3>Where are you counting?</h3><div class="step">The app remembers this until you change it.</div><div id="places"></div></section>
+
+  <section id="s-scan" class="hide">
+    <div id="recheck" class="card hide"></div>
+    <div class="cam" id="cam-scan"><div class="box"></div><div class="hint">Point the camera at the barcode</div><button class="torch hide" onclick="torch()">🔦</button></div>
+    <div id="msg" class="msg"></div>
+    <div class="card">
+      <input type="text" id="find" placeholder="No barcode? Type the name or the numbers" oninput="findSoon()" autocomplete="off" onkeydown="if(event.key==='Enter')typed()">
+      <div id="found"></div>
+      <button class="btn line" onclick="noBarcode()">Product has no barcode and is not in the list</button>
+    </div>
+    <div class="card"><h3 id="mine-t"></h3><div class="log" id="mine"></div></div>
+  </section>
+
+  <section id="s-item" class="hide">
+    <div class="card">
+      <div id="it"></div>
+      <div id="already"></div>
+      <div id="ph">
+        <div class="cam" id="cam-photo" style="margin-top:10px"><div class="hint" id="ph-hint"></div><button class="torch hide" onclick="torch()">🔦</button></div>
+        <button class="btn pink" onclick="snap()">📷 Take photo</button>
+        <div class="thumbs" id="thumbs"></div>
+      </div>
+      <button class="btn line hide" id="ph-btn" onclick="wantPhotos()">📷 Take photos (not needed now)</button>
+      <div class="qty" id="qty"></div>
+      <div class="keys" id="keys"></div>
+      <div class="chips" id="conds"></div>
+      <div id="imsg" class="msg"></div>
+      <div id="save"></div>
+      <button class="btn line" onclick="cancelItem()">Cancel</button>
+    </div>
+  </section>
+</main>
+<script>
+// ABEERX staff stock count (Dec 2026). Every staff phone counts what is really on the shelf.
+//   stockTakeNow = id of the running count
+//   stockTakes/{id}/meta = { name, status, places: { S|B1|B2: { on, done } } }
+//   stockTakes/{id}/entries/{eid} = { kind, loc, code, item, sku, qty, cond, at, byUid, byName, dev, photos, ref? }
+//     Entries are only ever added. kind "add" adds pieces; "recount" replaces what was counted before
+//     for that item in that place; "void" cancels one of the person's own entries (ref).
+//   stockTakes/{id}/recheck/{key} = { item, loc, at, by }   Admin asks for a second count
+//   stockPhones/{uid}/{dev} = { name, model, at, seen, pend, ok }   ok is set by Admin only
+// The page never shows the POS quantity. Counts are kept on the phone first (IndexedDB) and sent
+// when there is internet, so nothing is lost when the signal drops.
+firebase.initializeApp({
+  apiKey: "AIzaSyB2E8CT49KwJQxs_-Uhmb5-p9GLXURIiK4",
+  authDomain: "abeerx-final.firebaseapp.com",
+  databaseURL: "https://abeerx-final-default-rtdb.firebaseio.com",
+  projectId: "abeerx-final",
+});
+const db = firebase.database(), auth = firebase.auth(), root = db.ref('abeerx');
+const ZXING_URL = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.23.0/umd/index.min.js';
+const LOCS = ['S', 'B1', 'B2'], CONDS = [['ok', 'Sealed'], ['tester', 'Tester'], ['damaged', 'Damaged'], ['nobox', 'No box']];
+const DEFAULT_NAMES = { S: 'Warehouse', B1: 'Branch 1', B2: 'Branch 2' };
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const show = (id, on) => $(id).classList.toggle('hide', !on);
+const rid = () => Date.now().toString(36) + Array.from(crypto.getRandomValues(new Uint8Array(8)), b => (b % 36).toString(36)).join('');
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+// ---- Kept on the phone ----
+let idb = null;
+const idbOpen = () => idb || (idb = new Promise((ok, bad) => {
+  const r = indexedDB.open('abeerx-stock', 1);
+  r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('q', { keyPath: 'id' }); };
+  r.onsuccess = () => ok(r.result); r.onerror = () => { idb = null; bad(r.error); };
+}));
+const idbDo = (store, mode, fn) => idbOpen().then(d => new Promise((ok, bad) => {
+  const t = d.transaction(store, mode), q = fn(t.objectStore(store));
+  t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => bad(t.error);
+}));
+const kvGet = k => idbDo('kv', 'readonly', s => s.get(k)), kvSet = (k, v) => idbDo('kv', 'readwrite', s => { s.put(v, k); });
+const qPut = e => idbDo('q', 'readwrite', s => { s.put(e); });
+
+let me = null, myName = '', dev = '', phoneOk = false, phoneKnown = false, phoneSeen = false, online = false, offset = 0;
+let takeId = '', meta = null, takeKnown = false, place = '', entries = {}, recheck = {}, names = DEFAULT_NAMES;
+let queue = [], cat = [], byCode = new Map(), byName = new Map(), cur = null, refs = [];
+const now = () => Date.now() + offset;
+
+async function boot() {
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/stock-count-sw.js', { scope: '/stock-count.html' }).catch(e => console.warn('offline copy', e));
+  dev = await kvGet('dev'); if (!dev) { dev = rid() + rid(); await kvSet('dev', dev); }
+  offset = (await kvGet('offset')) || 0; place = (await kvGet('place')) || '';
+  queue = (await idbDo('q', 'readonly', s => s.getAll())) || [];
+  setCatalog(await kvGet('catalog'));
+  loadZxing().catch(() => {}); // so that it is on the phone before the signal drops
+  auth.onAuthStateChanged(u => { if (u) start(u); else stop(); });
+}
+function login() {
+  const m = $('lmsg'); m.className = 'msg info'; m.textContent = 'Logging in…';
+  auth.signInWithEmailAndPassword($('em').value.trim(), $('pw').value).then(() => { m.textContent = ''; $('pw').value = ''; })
+    .catch(e => { m.className = 'msg err'; m.textContent = e.code === 'auth/network-request-failed' ? 'No internet. Connect and try again.' : 'Wrong email or password. Ask the manager if this keeps happening.'; });
+}
+function logout() {
+  const n = myQueue().length;
+  if (n) return alert(`${plural(n, 'count')} still waiting to be sent. Connect to the internet first, then log out.`);
+  auth.signOut();
+}
+function stop() {
+  refs.forEach(([r, f]) => r.off('value', f)); refs = []; offTake = [];
+  me = null; phoneOk = phoneKnown = phoneSeen = takeKnown = false; entries = {}; recheck = {}; meta = null; takeId = ''; cur = null; blocked = '';
+  screen();
+}
+function on(path, fn, bad) {
+  const r = path[0] === '.' ? db.ref(path) : root.child(path), f = s => fn(s.val());
+  r.on('value', f, e => { console.warn(path, e && e.message); if (bad) bad(e); }); refs.push([r, f]);
+  return () => { r.off('value', f); refs = refs.filter(x => x[1] !== f); };
+}
+let offTake = [];
+async function start(u) {
+  stop(); me = u;
+  const kept = (await kvGet('me:' + u.uid)) || {}; if (!me || me.uid !== u.uid) return;
+  myName = kept.name || u.email || 'Staff'; phoneOk = phoneKnown = !!kept.ok;
+  if (kept.take) { takeId = kept.take.id; meta = kept.take.meta; takeKnown = true; entries = kept.take.entries || {}; }
+  const keep = () => { kvSet('me:' + u.uid, { name: myName, ok: phoneOk, take: takeId ? { id: takeId, meta, entries } : null }).catch(() => {}); };
+  screen();
+  on('.info/connected', v => { online = !!v; screen(); if (online) { loadCatalog(); send(); heartbeat(); } });
+  on('.info/serverTimeOffset', v => { offset = Number(v) || 0; kvSet('offset', offset).catch(() => {}); });
+  on('settings/branches/names', v => { names = Object.assign({}, DEFAULT_NAMES, v || {}); if (names.S === 'Store') names.S = 'Store (warehouse)'; screen(); });
+  on('staffAccounts/' + u.uid, v => { if (v && v.active === false) { auth.signOut(); return; } if (v && v.name && v.name !== myName) { myName = v.name; heartbeat(); } keep(); screen(); });
+  on(`stockPhones/${u.uid}/${dev}`, v => { // our own heartbeats arrive here too, so act only on a change
+    const was = phoneOk, first = !phoneKnown || !phoneSeen; phoneSeen = !!v; phoneOk = !!(v && v.ok); phoneKnown = true;
+    if (!v) heartbeat(); if (phoneOk !== was || first) { keep(); screen(); } if (phoneOk && (!was || first)) send(true);
+  },
+    () => { blocked = 'This login cannot count stock. Log out and use your own staff login, or ask the manager.'; screen(); });
+  on('stockTakeNow', id => {
+    offTake.forEach(f => f()); offTake = [];
+    if (id !== takeId) { entries = {}; meta = null; recheck = {}; cur = null; }
+    takeId = id || ''; takeKnown = true;
+    if (!takeId) { keep(); screen(); return; }
+    offTake = [
+      on(`stockTakes/${takeId}/meta`, v => { meta = v; keep(); screen(); send(true); }),
+      on(`stockTakes/${takeId}/entries`, v => { entries = v || {}; keep(); screen(); }),
+      on(`stockTakes/${takeId}/recheck`, v => { recheck = v || {}; screen(); }),
+    ];
+  });
+}
+// The manager sees each phone, when it was last used and how many counts it still has to send.
+function heartbeat() {
+  if (!me || !online || blocked) return;
+  const T = firebase.database.ServerValue.TIMESTAMP, up = { name: myName, model: model(), seen: T, pend: myQueue().length };
+  if (!phoneSeen) up.at = T;
+  root.child(`stockPhones/${me.uid}/${dev}`).update(up).catch(e => console.warn('phone', e && e.message));
+}
+setInterval(heartbeat, 60000);
+function model() {
+  const u = navigator.userAgent, m = u.match(/Android [\d.]+; ([^;)]+)/);
+  return /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : m ? 'Android ' + m[1].slice(0, 40) : 'Browser';
+}
+const myQueue = () => queue.filter(q => me && q.byUid === me.uid);
+
+// ---- Item list (kept for working without internet) ----
+const codeKey = c => { const x = String(c || '').trim().toLowerCase(); return /^\d{8,}$/.test(x) ? x.replace(/^0+/, '') : x; };
+const nameKey = s => String(s || '').replace(/[\u2024\uFFFD]/g, '.').normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+function setCatalog(c) {
+  cat = ((c && c.items) || []).map(x => ({ name: x[0], sku: x[1], codes: [x[1], ...(x[2] || [])].filter(Boolean), img: x[3], s: nameKey(x[0]) }));
+  byCode = new Map(); byName = new Map();
+  cat.forEach(i => { byName.set(i.s, i); new Set(i.codes.map(codeKey)).forEach(k => { if (!byCode.has(k)) byCode.set(k, []); byCode.get(k).push(i); }); });
+}
+let catBusy = false;
+async function loadCatalog() {
+  if (catBusy || !me) return; catBusy = true;
+  try {
+    const have = await kvGet('catalog'), token = await me.getIdToken();
+    const r = await fetch('/api/pos/stock-catalog', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ token, have: have && have.version }) });
+    const b = await r.json(); if (!r.ok) throw new Error(b.error || r.status);
+    if (!b.same) { await kvSet('catalog', b); setCatalog(b); }
+  } catch (e) { console.warn('item list', e); }
+  catBusy = false; screen();
+}
+setInterval(() => { if (online) loadCatalog(); }, 30 * 60000);
+
+// ---- Totals so far (same rules as the POS: stTally in admin.html) ----
+const entKey = e => e.item ? 'i:' + nameKey(e.item) : 'c:' + codeKey(e.code);
+function live() {
+  const o = {};
+  Object.keys(entries).forEach(k => { o[k] = Object.assign({ id: k }, entries[k]); });
+  queue.forEach(q => { if (q.take === takeId && !q.err) o[q.id] = q; });
+  const all = Object.values(o), dead = new Set(all.filter(e => e.kind === 'void').map(e => e.ref));
+  return all.filter(e => e.kind !== 'void' && !dead.has(e.id)).sort((a, b) => a.at - b.at);
+}
+function countedHere(key) {
+  let r = null;
+  live().forEach(e => {
+    if (e.loc !== place || entKey(e) !== key) return;
+    if (!r || e.kind === 'recount') r = { qty: 0, by: [], at: 0 };
+    r.qty += e.qty; if (!r.by.includes(e.byName)) r.by.push(e.byName); r.at = e.at;
+  });
+  return r;
+}
+const hm = t => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+// ---- Screens ----
+let blocked = '', choosing = false;
+const placeOpen = l => !!(meta && meta.places && meta.places[l] && meta.places[l].on && !meta.places[l].done);
+function screen() {
+  const wait = (t, x) => { $('w-title').textContent = t; $('w-text').textContent = x; return 's-wait'; };
+  let s;
+  if (!me) s = 's-login';
+  else if (blocked) s = wait('Not allowed', blocked);
+  else if (!phoneKnown || !takeKnown) s = wait('Loading…', online ? 'One moment.' : 'Waiting for internet.');
+  else if (!phoneOk) s = wait('Waiting for approval', `${myName}, ask the manager to approve this phone in the POS: Stock by Place → Big stock count. This page continues by itself.`);
+  else if (!takeId || !meta || meta.status !== 'open') s = wait('No stock count is running', 'When the manager starts one, this page continues by itself.');
+  else if (cur) s = 's-item';
+  else if (choosing || !placeOpen(place)) s = 's-place';
+  else s = 's-scan';
+  ['s-login', 's-wait', 's-place', 's-scan', 's-item'].forEach(x => show(x, x === s));
+  show('h-out', !!me); show('h-place', s === 's-scan' || s === 's-item'); $('h-place').textContent = '📍 ' + (names[place] || '');
+  drawNet();
+  if (s === 's-place') drawPlaces();
+  if (s === 's-scan') { drawMine(); drawRecheck(); }
+  camera(s === 's-scan' ? 'cam-scan' : s === 's-item' && cur.wantPhoto ? 'cam-photo' : '');
+  if (s === 's-scan') scanLoop();
+}
+function drawNet() {
+  const mine = myQueue(), bad = mine.filter(q => q.err), n = mine.length - bad.length, net = $('net');
+  net.className = 'msg ' + (bad.length ? 'err' : 'info') + (me && (!online || mine.length) ? '' : ' hide');
+  net.textContent = bad.length ? `⚠️ ${plural(bad.length, 'count')} not accepted: ${bad[0].err}`
+    : !online ? `No internet. Keep counting: everything is saved on this phone and sent later${n ? ` (${n} waiting)` : ''}. Do not clear the browser data.`
+    : `Sending ${plural(n, 'count')}…`;
+}
+function showPlaces() { if (cur && !confirm('Leave this product without saving it?')) return; cur = null; choosing = true; screen(); }
+function drawPlaces() {
+  $('places').innerHTML = LOCS.filter(l => meta.places && meta.places[l] && meta.places[l].on)
+    .map(l => `<button class="btn ${l === place ? 'green' : 'line'}" ${meta.places[l].done ? 'disabled' : ''} onclick="setPlace('${l}')">${esc(names[l])}${meta.places[l].done ? ' (finished)' : ''}</button>`).join('');
+}
+function setPlace(l) { place = l; choosing = false; kvSet('place', l).catch(() => {}); say(''); screen(); }
+function say(t, c) { const m = $('msg'); m.className = 'msg ' + (c || 'info'); m.textContent = t || ''; }
+function drawMine() {
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const l = live().filter(e => e.byUid === me.uid && e.at >= start.getTime()).reverse();
+  $('mine-t').textContent = `My counts today: ${l.length} (${l.reduce((t, e) => t + e.qty, 0)} pcs)`;
+  $('mine').innerHTML = l.slice(0, 15).map(e => `<div><span><b>${Number(e.qty)}</b> × ${esc(e.item || 'New product ' + e.code)}<br><small>${esc(names[e.loc])} · ${hm(e.at)}${e.kind === 'recount' ? ' · counted again' : ''}${queue.some(q => q.id === e.id && !q.sent) ? ' · not sent yet' : ''}</small></span><button onclick="undo('${esc(e.id)}')">Undo</button></div>`).join('') || '<div class="step">Nothing yet.</div>';
+}
+function drawRecheck() {
+  const all = live();
+  const l = Object.entries(recheck).filter(([, r]) => r && r.loc === place && !all.some(e => e.loc === r.loc && e.kind === 'recount' && e.at > r.at && entKey(e) === 'i:' + nameKey(r.item)));
+  show('recheck', l.length > 0);
+  $('recheck').innerHTML = `<h3>🔁 Please count again here (${l.length})</h3>` + l.slice(0, 30).map(([k, r]) => `<button class="pick" onclick="openRecheck('${esc(k)}')"><span>${esc(r.item)}<br><small>First counted by ${esc(r.by || 'nobody')}. Better if another person counts it.</small></span></button>`).join('');
+}
+function openRecheck(k) { const r = recheck[k]; if (r) openItem(byName.get(nameKey(r.item)) || { name: r.item, sku: '', codes: [], img: '' }, '', true); }
+
+// ---- Find the product ----
+let findT = null, foundList = [], pickCode = '';
+function findSoon() { clearTimeout(findT); pickCode = ''; paused = false; findT = setTimeout(find, 180); }
+function choices(l) {
+  foundList = l;
+  $('found').innerHTML = l.map((i, n) => `<button class="pick" onclick="pick(${n})">${i.img ? `<img src="${esc(i.img)}" alt="">` : ''}<span>${esc(i.name)}<br><small>${esc(i.sku)}</small></span></button>`).join('');
+}
+function find() {
+  const q = nameKey($('find').value); if (q.length < 2) return choices([]);
+  const words = q.split(' '), l = [];
+  for (const i of cat) { if (words.every(w => i.s.includes(w)) || i.codes.some(c => c.toLowerCase().includes(q))) { l.push(i); if (l.length >= 25) break; } }
+  choices(l); if (!l.length) $('found').innerHTML = '<div class="step">Nothing found.</div>';
+}
+function pick(n) { const i = foundList[n]; if (i) openItem(i, pickCode); }
+function typed() { const c = $('find').value.trim(); if (/^[A-Za-z0-9-]{4,40}$/.test(c) && (/^\d{6,}$/.test(c) || byCode.has(codeKey(c)))) gotCode(c); else find(); }
+function gotCode(code) {
+  const l = byCode.get(codeKey(code)) || [];
+  if (l.length > 1) { say('This barcode belongs to more than one product. Tap the right one below.', 'info'); choices(l); pickCode = code; paused = true; return; }
+  openItem(l[0] || null, code);
+}
+function noBarcode() { openItem(null, 'NB-' + rid().slice(-10).toUpperCase()); }
+
+// ---- One product ----
+const hasPhotos = (i, code) => { const k = entKey({ item: i && i.name, code }); return live().some(e => e.photos && entKey(e) === k); }; // sent with an earlier count
+function openItem(i, code, second) { // second: the manager asked for a second count
+  clearTimeout(findT);
+  cur = { item: i ? i.name : '', sku: i ? i.sku : '', img: i ? i.img : '', code: code || (i && i.codes[0]) || '', expr: '', cond: 'ok', photos: [], wantPhoto: !second && !hasPhotos(i, code), had: !!(i && i.img), second: !!second };
+  cur.key = entKey(cur);
+  choices([]); pickCode = ''; paused = false; $('find').value = ''; $('imsg').textContent = ''; say('');
+  drawItem(); screen(); window.scrollTo(0, 0);
+}
+function drawItem() {
+  const c = cur, nb = c.code.startsWith('NB-'), a = countedHere(c.key);
+  $('it').innerHTML = `<div class="item">${c.img ? `<img src="${esc(c.img)}" alt="">` : ''}<div><div class="nm">${esc(c.item || (nb ? 'New product without a barcode' : 'New product'))}</div><div class="cd">${esc(c.code)}${c.item ? '' : '<br>Not in our list yet. Take clear photos and count it. The manager adds the name.'}</div></div></div>`;
+  $('already').innerHTML = a && !c.second ? `<div class="msg info">Already counted in ${esc(names[place])}: <b>${a.qty} pcs</b> by ${esc(a.by.join(', '))} at ${hm(a.at)}.</div>` : '';
+  $('keys').innerHTML = ['1', '2', '3', '⌫', '4', '5', '6', '×', '7', '8', '9', '+', 'C', '0', '00', '+1'].map(k => `<button class="${/^\d+$/.test(k) ? '' : 'op'}" onclick="key('${k}')">${k}</button>`).join('');
+  $('save').innerHTML = c.second ? '<button class="btn green" onclick="save(\'recount\')">✅ Save the second count (all pieces here, 0 if none)</button>' : a ? `<button class="btn green" onclick="save('add')">These are MORE pieces: add them</button><button class="btn" onclick="save('recount')">I counted ALL of them again: replace ${a.qty}</button>` : '<button class="btn green" onclick="save(\'add\')">✅ Save and next</button>';
+  drawPhotos(); drawQty(); drawConds();
+}
+function drawConds() { $('conds').innerHTML = CONDS.map(([k, t]) => `<button class="${cur.cond === k ? 'on' : ''}" onclick="cur.cond='${k}'; drawConds()">${t}</button>`).join(''); }
+function drawPhotos() {
+  show('ph', cur.wantPhoto); show('ph-btn', !cur.wantPhoto);
+  $('ph-hint').textContent = cur.photos.length ? `${plural(cur.photos.length, 'photo')} taken` : cur.had ? 'Take 2 new photos of our own: front and back' : 'Take 2 photos: front and back';
+  $('thumbs').innerHTML = cur.photos.map((p, i) => `<div><img src="${p}" alt=""><b onclick="cur.photos.splice(${i},1); drawPhotos()">✕</b></div>`).join('');
+}
+function wantPhotos() { cur.wantPhoto = true; drawPhotos(); screen(); }
+function total(x) { // "3×12+5" → 41
+  if (!/^\d+([×+]\d+)*$/.test(x)) return NaN;
+  return x.split('+').reduce((t, p) => t + p.split('×').reduce((a, b) => a * Number(b), 1), 0);
+}
+function key(k) {
+  let x = cur.expr;
+  if (k === 'C') x = ''; else if (k === '⌫') x = x.slice(0, -1);
+  else if (k === '+1') x = String((total(x) || 0) + 1);
+  else if (k === '×' || k === '+') { if (/\d$/.test(x)) x += k; } else if (x.length < 16) x += k;
+  cur.expr = x; drawQty();
+}
+function drawQty() {
+  const x = cur.expr, t = total(x);
+  $('qty').innerHTML = !x ? '<small>How many pieces?</small>' : /[×+]/.test(x) ? `<small>${esc(x)} = </small>${isNaN(t) ? '…' : t}` : `${t} <small>pcs</small>`;
+}
+function cancelItem() { if ((cur.photos.length || cur.expr) && !confirm('Leave this product without saving it?')) return; cur = null; screen(); }
+async function save(kind) {
+  const c = cur, q = c && total(c.expr), bad = t => { $('imsg').className = 'msg err'; $('imsg').textContent = t; };
+  if (!c || c.saving) return;
+  if (!Number.isInteger(q)) return bad('Enter how many pieces.');
+  if (q === 0 && kind === 'add') return bad('0 pieces: nothing to add. If you see none on the shelf, just go on.');
+  if (q > 9999) return bad('That number is too big. Check it.');
+  if (q > 200 && !confirm(`${q} pieces. Is that right?`)) return;
+  if (!c.item && !c.photos.length && !countedHere(c.key)) return bad('This product is new: take at least 1 photo.');
+  if (!placeOpen(place)) return bad(`${names[place]} is finished. Ask the manager.`);
+  c.saving = true;
+  const e = { id: rid(), take: takeId, kind, loc: place, code: c.code, item: c.item, sku: c.sku, qty: q, cond: c.cond, at: now(), byUid: me.uid, byName: myName, dev, photos: c.photos.length, pics: c.photos, had: c.had };
+  try { await qPut(e); } catch (x) { c.saving = false; return bad('The phone could not save it. Free some storage space and press Save again.'); }
+  queue.push(e); cur = null;
+  if (navigator.vibrate) navigator.vibrate(40);
+  say(`✅ Saved: ${q} × ${c.item || 'new product'}. Scan the next one.`, 'ok'); screen(); window.scrollTo(0, 0); send();
+}
+async function undo(id) {
+  const e = live().find(x => x.id === id); if (!e || !confirm(`Cancel this count?\n${e.qty} × ${e.item || e.code}`)) return;
+  const v = { id: rid(), take: takeId, kind: 'void', ref: id, loc: e.loc, code: e.code, item: e.item || '', sku: '', qty: 0, cond: 'ok', at: now(), byUid: me.uid, byName: myName, dev, photos: 0, pics: [] };
+  try { await qPut(v); } catch (x) { return say('The phone could not save it. Try again.', 'err'); }
+  queue.push(v); screen(); send();
+}
+
+// ---- Sending ----
+let sending = false, sendAgain = false;
+async function send(retry) {
+  if (retry) queue.forEach(q => { delete q.err; });
+  if (sending) { sendAgain = true; return; }
+  if (!online || !me || !phoneOk) return;
+  sending = true;
+  try {
+    for (const e of myQueue().sort((a, b) => a.at - b.at)) {
+      if (!online || !me) break;
+      if (e.err) continue;
+      if (!e.sent) {
+        const { id, take, pics, had, sent, err, ...rec } = e, ref = root.child(`stockTakes/${take}/entries/${id}`);
+        try { await ref.set(rec); } catch (x) { // refused: it is already there (the answer got lost), or it may not be added
+          const was = await ref.once('value').then(s => s.val()).catch(() => null);
+          if (!was) { e.err = 'the count or this place is closed, or this phone is not approved. Tell the manager.'; screen(); continue; }
+        }
+        e.sent = true; await qPut(e);
+      }
+      if (e.pics.length && !(await sendPhotos(e))) continue; // the count is in; the photos are tried again
+      await idbDo('q', 'readwrite', s => { s.delete(e.id); }); queue = queue.filter(q => q !== e); screen();
+    }
+  } catch (x) { console.warn('send', x); }
+  sending = false; screen(); heartbeat();
+  if (sendAgain) { sendAgain = false; send(); }
+}
+setInterval(() => { if (queue.length) send(); }, 20000);
+async function sendPhotos(e) {
+  const ok = c => /^[A-Za-z0-9-]{4,40}$/.test(c || ''), code = ok(e.sku) ? e.sku : e.code;
+  if (!ok(code)) return true; // no usable code to file them under
+  try {
+    const token = await me.getIdToken();
+    const r = await fetch('/api/pos/staff-photos', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ token, action: 'add', code, ref: e.id, inbox: !e.had, photos: e.pics.map(p => p.split(',')[1]) }) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return true;
+  } catch (x) { console.warn('photos', x); return false; }
+}
+
+// ---- Camera: one stream, shown on the screen that needs it ----
+const vid = document.createElement('video'); vid.muted = true; vid.autoplay = true; vid.setAttribute('playsinline', '');
+let stream = null, camWant = '', camBusy = false, torchOn = false, paused = false;
+async function camera(where) {
+  camWant = where;
+  if (!where || document.hidden) { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; torchOn = false; return; }
+  if (vid.parentNode !== $(where)) { $(where).prepend(vid); if (stream) vid.play().catch(() => {}); }
+  if (stream || camBusy) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return say('The camera cannot open here. Use Chrome (Android) or Safari (iPhone), or type the barcode below.', 'err');
+  camBusy = true;
+  try {
+    const st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    if (!camWant || document.hidden) st.getTracks().forEach(t => t.stop());
+    else {
+      stream = st; vid.srcObject = st; await vid.play().catch(() => {});
+      const tr = st.getVideoTracks()[0], caps = tr.getCapabilities ? tr.getCapabilities() : {};
+      document.querySelectorAll('.torch').forEach(b => b.classList.toggle('hide', !caps.torch));
+      if (caps.focusMode && caps.focusMode.includes('continuous')) tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+    }
+  } catch (e) { say('The camera did not open. Allow the camera for this page in the phone settings, or type the barcode below.', 'err'); }
+  camBusy = false;
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) camera(camWant); else { screen(); send(); } });
+function torch() { const t = stream && stream.getVideoTracks()[0]; if (!t) return; torchOn = !torchOn; t.applyConstraints({ advanced: [{ torch: torchOn }] }).catch(() => { torchOn = false; }); }
+function snap() {
+  if (!stream || !vid.videoWidth) { $('imsg').className = 'msg err'; $('imsg').textContent = 'The camera is still opening. Try again.'; return; }
+  if (cur.photos.length >= 4) return;
+  const s = Math.min(1, 1400 / Math.max(vid.videoWidth, vid.videoHeight)), c = document.createElement('canvas');
+  c.width = Math.round(vid.videoWidth * s); c.height = Math.round(vid.videoHeight * s);
+  c.getContext('2d').drawImage(vid, 0, 0, c.width, c.height);
+  cur.photos.push(c.toDataURL('image/jpeg', 0.84)); if (navigator.vibrate) navigator.vibrate(30);
+  $('imsg').textContent = ''; drawPhotos();
+}
+let zx = null;
+function loadZxing() {
+  if (window.ZXing) return Promise.resolve(window.ZXing);
+  if (!zx) zx = new Promise((ok, bad) => { const s = document.createElement('script'); s.src = ZXING_URL; s.onload = () => ok(window.ZXing); s.onerror = () => { zx = null; bad(new Error('no reader')); }; document.head.appendChild(s); });
+  return zx;
+}
+let detector = null, reader = null, hints = null;
+async function readFrame() {
+  if (!vid.videoWidth || !stream) return '';
+  if ('BarcodeDetector' in window) { try { detector = detector || new window.BarcodeDetector(); const r = await detector.detect(vid); return r && r[0] && r[0].rawValue ? String(r[0].rawValue).trim() : ''; } catch (e) {} }
+  let Z; try { Z = await loadZxing(); } catch (e) { return ''; }
+  if (!reader) { hints = new Map([[Z.DecodeHintType.TRY_HARDER, true]]); reader = new Z.MultiFormatReader(); reader.setHints(hints); }
+  const W = vid.videoWidth, H = vid.videoHeight, sw = W * .86, sh = H * .5, s = Math.min(1, 1000 / sw), c = document.createElement('canvas');
+  c.width = Math.round(sw * s); c.height = Math.round(sh * s); c.getContext('2d').drawImage(vid, W * .07, H * .25, sw, sh, 0, 0, c.width, c.height);
+  try { const r = reader.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(c))), hints); return r && r.getText() ? String(r.getText()).trim() : ''; } catch (e) { return ''; }
+}
+// Reads by itself while the scan screen is open; the same code must be read twice in a row to count.
+let looping = false;
+async function scanLoop() {
+  if (looping) return; looping = true; let last = '';
+  while (camWant === 'cam-scan') {
+    let c = ''; if (!paused && !document.hidden) { try { c = await readFrame(); } catch (e) {} }
+    if (camWant !== 'cam-scan') break;
+    if (c && !paused && /^[A-Za-z0-9-]{4,40}$/.test(c)) {
+      if (c === last) { if (navigator.vibrate) navigator.vibrate([50, 30, 50]); last = ''; gotCode(c); if (cur) break; } else last = c;
+    }
+    await new Promise(r => setTimeout(r, 130));
+  }
+  looping = false;
+}
+boot().catch(e => { console.error(e); $('w-title').textContent = 'This phone cannot open the app'; $('w-text').textContent = 'Close private browsing and open the page again in Chrome or Safari.'; show('s-wait', true); });
+</script>
+</body>
+</html>

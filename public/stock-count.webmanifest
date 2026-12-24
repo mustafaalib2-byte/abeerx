@@ -1,0 +1,10 @@
+{
+  "name": "ABEERX Stock count",
+  "short_name": "Stock count",
+  "start_url": "/stock-count.html",
+  "scope": "/stock-count.html",
+  "display": "standalone",
+  "background_color": "#faf7f5",
+  "theme_color": "#2b2320",
+  "icons": [{ "src": "/logo.png", "sizes": "any", "type": "image/png" }]
+}

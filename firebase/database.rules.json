@@ -382,6 +382,103 @@
       "supLedgerKD": {
         ".read": "(auth != null && ((auth.token.email === 'mustafaalib2@gmail.com' || auth.token.email === 'website@abeerx.com') || (root.child('abeerx/staffAccounts/' + auth.uid).exists() && root.child('abeerx/staffAccounts/' + auth.uid + '/active').val() !== false)))",
         ".write": "auth != null && (auth.token.email === 'mustafaalib2@gmail.com' || auth.token.email === 'website@abeerx.com')"
+      },
+      "stockTakeNow": {
+        ".read": "(auth != null && ((auth.token.email === 'mustafaalib2@gmail.com' || auth.token.email === 'website@abeerx.com') || (root.child('abeerx/staffAccounts/' + auth.uid).exists() && root.child('abeerx/staffAccounts/' + auth.uid + '/active').val() !== false)))",
+        ".write": "auth != null && (auth.token.email === 'mustafaalib2@gmail.com' || auth.token.email === 'website@abeerx.com')"
+      },
+      "stockTakes": {
+        ".write": "auth != null && (auth.token.email === 'mustafaalib2@gmail.com' || auth.token.email === 'website@abeerx.com')",
+        "$take": {
+          ".read": "auth != null && (auth.token.email === 'mustafaalib2@gmail.com' || auth.token.email === 'website@abeerx.com')",
+          "meta": {
+            ".read": "(auth != null && ((auth.token.email === 'mustafaalib2@gmail.com' || auth.token.email === 'website@abeerx.com') || (root.child('abeerx/staffAccounts/' + auth.uid).exists() && root.child('abeerx/staffAccounts/' + auth.uid + '/active').val() !== false)))"
+          },
+          "recheck": {
+            ".read": "(auth != null && ((auth.token.email === 'mustafaalib2@gmail.com' || auth.token.email === 'website@abeerx.com') || (root.child('abeerx/staffAccounts/' + auth.uid).exists() && root.child('abeerx/staffAccounts/' + auth.uid + '/active').val() !== false)))"
+          },
+          "entries": {
+            ".read": "(auth != null && ((auth.token.email === 'mustafaalib2@gmail.com' || auth.token.email === 'website@abeerx.com') || (root.child('abeerx/staffAccounts/' + auth.uid).exists() && root.child('abeerx/staffAccounts/' + auth.uid + '/active').val() !== false)))",
+            "$entry": {
+              ".write": "(auth != null && root.child('abeerx/staffAccounts/' + auth.uid).exists() && root.child('abeerx/staffAccounts/' + auth.uid + '/active').val() !== false) && !data.exists() && newData.exists() && newData.child('byUid').val() === auth.uid && root.child('abeerx/stockPhones/' + auth.uid + '/' + newData.child('dev').val() + '/ok').val() === true && root.child('abeerx/stockTakes/' + $take + '/meta').child('status').val() === 'open' && root.child('abeerx/stockTakes/' + $take + '/meta').child('places/' + newData.child('loc').val()).child('on').val() === true && !root.child('abeerx/stockTakes/' + $take + '/meta').child('places/' + newData.child('loc').val()).child('done').exists() && newData.child('at').val() >= root.child('abeerx/stockTakes/' + $take + '/meta').child('startedAt').val() - 300000 && (newData.child('kind').val() !== 'void' || (root.child('abeerx/stockTakes/' + $take + '/entries/' + newData.child('ref').val() + '/byUid').val() === auth.uid && root.child('abeerx/stockTakes/' + $take + '/entries/' + newData.child('ref').val() + '/loc').val() === newData.child('loc').val()))",
+              ".validate": "newData.hasChildren(['kind', 'loc', 'code', 'qty', 'at', 'byUid', 'dev']) && (newData.child('kind').val() !== 'void' || newData.child('ref').isString())",
+              "kind": {
+                ".validate": "newData.val() === 'add' || newData.val() === 'recount' || newData.val() === 'void'"
+              },
+              "loc": {
+                ".validate": "newData.val() === 'S' || newData.val() === 'B1' || newData.val() === 'B2'"
+              },
+              "code": {
+                ".validate": "newData.isString() && newData.val().length <= 60"
+              },
+              "item": {
+                ".validate": "newData.isString() && newData.val().length <= 300"
+              },
+              "sku": {
+                ".validate": "newData.isString() && newData.val().length <= 60"
+              },
+              "cond": {
+                ".validate": "newData.isString() && newData.val().length <= 20"
+              },
+              "byName": {
+                ".validate": "newData.isString() && newData.val().length <= 80"
+              },
+              "byUid": {
+                ".validate": "newData.isString() && newData.val().length <= 128"
+              },
+              "dev": {
+                ".validate": "newData.isString() && newData.val().length <= 60"
+              },
+              "ref": {
+                ".validate": "newData.isString() && newData.val().length <= 60"
+              },
+              "qty": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 9999"
+              },
+              "photos": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10"
+              },
+              "at": {
+                ".validate": "newData.isNumber() && newData.val() <= now + 300000"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          }
+        }
+      },
+      "stockPhones": {
+        ".read": "auth != null && (auth.token.email === 'mustafaalib2@gmail.com' || auth.token.email === 'website@abeerx.com')",
+        ".write": "auth != null && (auth.token.email === 'mustafaalib2@gmail.com' || auth.token.email === 'website@abeerx.com')",
+        "$uid": {
+          "$dev": {
+            ".read": "(auth != null && root.child('abeerx/staffAccounts/' + auth.uid).exists() && root.child('abeerx/staffAccounts/' + auth.uid + '/active').val() !== false) && auth.uid === $uid",
+            ".write": "(auth != null && root.child('abeerx/staffAccounts/' + auth.uid).exists() && root.child('abeerx/staffAccounts/' + auth.uid + '/active').val() !== false) && auth.uid === $uid && newData.exists() && newData.child('ok').val() === data.child('ok').val()",
+            ".validate": "$dev.length <= 60",
+            "name": {
+              ".validate": "newData.isString() && newData.val().length <= 80"
+            },
+            "model": {
+              ".validate": "newData.isString() && newData.val().length <= 60"
+            },
+            "at": {
+              ".validate": "newData.isNumber()"
+            },
+            "seen": {
+              ".validate": "newData.isNumber()"
+            },
+            "pend": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000"
+            },
+            "ok": {
+              ".validate": "newData.isBoolean()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
       }
     }
   }

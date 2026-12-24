@@ -32,6 +32,10 @@ export default function StaffNav({ active, badge }: { active: "tasks"; badge?: n
         <a href="/staff-photos.html" className={tab(false)}>
           📷 Photos
         </a>
+        {/* Staff phones count the stock (public/stock-count.html) */}
+        <a href="/stock-count.html" className={tab(false)}>
+          🔢 Count
+        </a>
       </nav>
     </>
   );
