@@ -12558,7 +12558,7 @@ function deleteEntry(id, type) {
   // An invoice is never deleted any more — it is voided (kept, marked, excluded from totals).
   if (type === 'sale') return voidInvoice(id);
   { const su = shopUsePairId(id, type); if (su) return undoShopUse(su); } // stock + its expense go together
-  { const arr = type === 'purchase' ? purchases : type === 'expense' ? expenses : []; const r = arr.find(x => String(x.id) === String(id)); if (r && (r.countAdj || r.countId)) return toast('ℹ️ This is a booked stock count. Undo it in 📍 Stock by Place → Stock counts.'); }
+  { const arr = type === 'purchase' ? purchases : type === 'expense' ? expenses : []; const r = arr.find(x => String(x.id) === String(id)); if (r && r.openingAdj) return toast('ℹ️ This is the new opening stock. Undo it in 📍 Stock by Place → 📱 Big stock count.'); if (r && (r.countAdj || r.countId)) return toast('ℹ️ This is a booked stock count. Undo it in 📍 Stock by Place → Stock counts.'); }
   if (type === 'purchase') { const mx = purchases.find(r => String(r.id) === String(id)); if (mx && mx.mix) return undoMix(mx.id); } // audit copy + stock check
   if (!isAdmin) return toast('❌ Only Admin can delete a record. Staff cancel their own bill of today (🚫 Cancel bill) with a reason.');
   const delReason = type === 'quote' ? 'quotation' : prompt('Delete this record on all devices?\n\nA full copy is kept in the audit log with your name and the time.\n\nReason (required):');
@@ -17959,6 +17959,7 @@ function editEntry(id, type) {
   if (type === 'expense' && t.shopUseId) return toast('ℹ️ This voucher belongs to a "Used in shop" entry. To correct it, undo it in Stock → 🧪 Used in shop and save it again.');
   if (type === 'purchase' && t.mix) return toast('ℹ️ This is a mix. To correct it, undo it in Stock → ⚗️ Mix items and save it again.');
   if (type === 'purchase' && t.opening) { openOpeningStock(); return; }
+  if (type === 'purchase' && t.openingAdj) return toast('ℹ️ This is the new opening stock. Undo it in 📍 Stock by Place → 📱 Big stock count.');
   if ((type === 'purchase' && t.countAdj) || (type === 'expense' && t.countId)) return toast('ℹ️ This is a booked stock count. Undo it in 📍 Stock by Place → Stock counts.');
   if (type === 'purchase' && t.isRepack) return toast('ℹ️ This is a repack. To correct it, make a new repack the other way round.');
   if (type === 'expense' && (t.autoKind || t.sourceMoveId)) return toast(t.autoKind === 'salary' || t.autoKind === 'cardFees' ? 'ℹ️ This voucher is made automatically. Change the salary or card fee % in Partners & Cash → Setup.' : 'ℹ️ This voucher belongs to an entry in Partners & Cash. Void that entry instead.');
@@ -19340,7 +19341,7 @@ function bpdfCollect(from, to, types) {
   if (want('purchase')) purchases.forEach(b => {
     if (!bpdfInRange(b.date, from, to)) return;
     const c = b.currency || 'DH'; const rate = Number(b.exRate) || (c === 'KWD' || c === 'KD' ? 1 : exG);
-    out.push({ kind: 'purchase', label: b.shopUseId || b.party === 'Used in shop (internal)' ? 'Used in shop' : (b.opening ? 'Opening stock' : b.mix ? 'Mix' : b.isRepack ? 'Repack' : 'Purchase'), date: b.date, sk: bpdfSortKey(b), num: b.num, party: b.party, kd: r3((Number(b.total) || 0) / rate), shown: (c === 'KWD' || c === 'KD') ? `KD ${fmt(b.total)}` : `${c} ${fmt(b.total)}`, doc: b });
+    out.push({ kind: 'purchase', label: b.shopUseId || b.party === 'Used in shop (internal)' ? 'Used in shop' : (b.opening || b.openingAdj ? 'Opening stock' : b.mix ? 'Mix' : b.isRepack ? 'Repack' : 'Purchase'), date: b.date, sk: bpdfSortKey(b), num: b.num, party: b.party, kd: r3((Number(b.total) || 0) / rate), shown: (c === 'KWD' || c === 'KD') ? `KD ${fmt(b.total)}` : `${c} ${fmt(b.total)}`, doc: b });
   });
   if (want('expense')) expenses.forEach(b => { if (bpdfInRange(b.date, from, to)) out.push({ kind: 'expense', label: 'Expense', date: b.date, sk: bpdfSortKey(b), num: b.num, party: [...new Set((b.rows || []).map(r => r.cat))].join(', '), kd: r3(b.total || b.amount), shown: `KD ${fmt(b.total || b.amount)}`, doc: b }); });
   if (want('payment')) payments.forEach(p => {
@@ -25330,7 +25331,7 @@ function exportFullLedgerExcel() {
         { const sm = invSampleAmt(i), dd = (i.discountAmt || 0) - sm, ss = (i.subtotal || 0) - sm;
           if (dd > 0.0005 && ss > 0 && (dd / ss) > 0.3) flag("MEDIUM", "Large discount", i.num, i.date, i.party, R(dd), `${R(dd / ss * 100)}% of subtotal${sm > 0 ? ` (free samples KD ${R(sm)} not counted)` : ''}`, `${NM.sReg} row ${row} (col H)`); }
       });
-      purchases.filter(p => !p.shopUse && !p.countAdj && !p.opening).forEach((p, ix) => {
+      purchases.filter(p => !p.shopUse && !p.countAdj && !p.opening && !p.openingAdj).forEach((p, ix) => {
         const row = ix + 2;
         const lines = R((p.rows || []).reduce((s, r) => s + (r.amount || 0), 0) + (p.logistics || 0));
         if (Math.abs(lines - R(p.total || 0)) > 0.005) flag("HIGH", "Purchase total mismatch", p.num, p.date, p.party, R((p.total || 0) - lines), `Lines + logistics = ${lines}, stored total is ${R(p.total || 0)}`, `${NM.pReg} row ${row} (col J)`);
@@ -27341,7 +27342,7 @@ function pmBillSourceLabel(b) {
   if (b.shopUse) return 'Used in shop';
   if (b.countAdj) return 'Stock count';
   if (b.mix) return 'Mix';
-  if (b.opening) return 'Opening stock';
+  if (b.opening || b.openingAdj) return 'Opening stock';
   if (b.isRepack) return 'Repack';
   const ps = pmBillPayments(b);
   if (!ps.length) return '<span style="color:var(--rust)">Not paid</span>';
@@ -30060,6 +30061,7 @@ function bxAttach() {
   on('stockMoves', v => { stockMoves = Object.values(v || {}).filter(Boolean).sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.id - a.id); stockMovesLoaded = true; _bxLocCache = null; processDataUpdate(); bxRedraw(); },
      e => { stockMovesLoaded = true; console.warn('stockMoves not readable yet (publish the 9 Dec 2026 rules):', e && e.message); });
   try { bxDayAttach(); } catch (e) { console.warn('day close', e); }
+  try { stAttach(); } catch (e) { console.warn('big stock count', e); }
   if (isAdmin) on('branchPrivate', v => { bxPrivRaw = v || null; _bxInfoCache = null; if (!ptOpen) ptDraft = null; ptDraw(); processDataUpdate(); bxRedraw(); }, e => console.warn('branchPrivate', e && e.message));
   if (isStaff && !isAdmin) {
     // Customer Khata on the staff till: payments and expense categories (rules of 9 Dec 2026).
@@ -30072,7 +30074,7 @@ function bxAttach() {
 function bxDetach() {
   bxRefs.forEach(r => { try { r.off(); } catch (e) {} });
   bxRefs = [];
-  bxLocStock = {}; bxItemInfo = {}; bxPurHistPub = {}; bxDayCloses = {}; bxDayOut = {}; bxCounts = {}; stockMoves = []; stockMovesLoaded = false; bxPrivRaw = null; _bxLocCache = null; _bxInfoCache = null;
+  bxLocStock = {}; bxItemInfo = {}; bxPurHistPub = {}; bxDayCloses = {}; bxDayOut = {}; bxCounts = {}; stId = ''; stTake = null; stPhones = {}; stTakeRef = null; stockMoves = []; stockMovesLoaded = false; bxPrivRaw = null; _bxLocCache = null; _bxInfoCache = null;
 }
 let _bxRedrawT = null;
 function bxRedraw() {
@@ -30184,6 +30186,7 @@ const BX_SECTIONS = [
   { k: 'move', t: '🚚 Move stock', d: 'Send goods from one place to another, for example from the Store to your branch. Pick From and To, add the items, press Save move.' },
   { k: 'restock', t: '📦 What to bring', d: 'A ready list of items your branch is short of that the Store has. Print it or send it straight into Move stock.' },
   { k: 'count', t: '📋 Stock count', d: 'Once a month, count what is really on the shelf and type it (or scan each piece). The POS shows what is missing or extra.' },
+  { k: 'take', t: '📱 Big stock count', admin: true, d: 'Staff count the Store and both branches with their phones. You watch it here, check the differences and set the new opening stock.' },
   { k: 'reports', t: '🤝 Partner reports', admin: true, d: 'Opening stock sign-off and the monthly statement to sign.' },
   { k: 'cash', t: '🔒 Cash closing', admin: true, d: 'Each branch\'s daily cash closings.' },
   { k: 'sales', t: '📊 Sales by branch', admin: true, d: 'Sales and profit by branch, place, channel and salesperson.' },
@@ -30202,13 +30205,14 @@ function bxRenderPanel() {
     move: () => bxMoveHtml() + bxMovesListHtml(),
     restock: () => bxRestockHtml(),
     count: () => bxCountHtml() + bxCountsListHtml(),
+    take: () => stHtml(),
     reports: () => bxReportsHtml(),
     cash: () => bxDayClosesHtml(),
     sales: () => bxBranchSalesHtml(),
     settings: () => bxSettingsHtml()
   }[bxSection]();
   root.innerHTML = bar + body;
-  bxFind(); bxMoveDraw(); bxCountDraw();
+  bxFind(); bxMoveDraw(); bxCountDraw(); stDraw();
 }
 function bxFinderHtml() {
   return `<div class="card"><div class="card-title">🔎 Find an item</div>
@@ -30901,6 +30905,291 @@ async function bxUnbookCount(id) {
   const updates = { [`stockCounts/${c.id}/booked`]: null, [`auditLog/${at}_countundo_${c.id}`]: stripUndefined({ action: 'delete', docType: 'stockCount booking', docId: c.id, num: c.num, total: c.booked.shortValue, reason: reason.trim(), record: { purchase: p || null, expense: e || null }, at, byUid: actor.uid, byName: actor.name }) };
   if (p) updates[`purchases/${p.id}`] = null; if (e) updates[`expenses/${e.id}`] = null;
   if (await pmWrite(updates, `↩️ ${c.num} booking undone.`)) { invalidateStockCache(); bxInvalidate(); }
+}
+
+// ==========================================================================
+// BIG STOCK COUNT with staff phones (owner, 24 Dec 2026): abeerx.com/stock-count.html
+// ==========================================================================
+// Staff count every product in the Store and both branches; the result becomes the new opening stock
+// (the old billing system's numbers were wrong). Data (see public/stock-count.html for the entries):
+//   stockTakeNow = id of the latest count; stockTakes/{id} = { meta, entries, recheck, map, result }
+//     meta = { name, num, status: open | booked, startedAt, places: { S|B1|B2: { on, done } }, booked }
+//     map/{codeKey} = item name chosen by Admin for a code that is not in the catalogue
+//   stockPhones/{uid}/{dev}: ok true = approved, false = blocked, missing = waiting
+// Booking saves one purchase record per place, marked isRepack + openingAdj, total 0: each item's
+// difference at its average cost. No expense, no supplier, no money: old mistakes are not a loss of
+// this month. The old OPENING record is kept, so undoing only removes these records.
+let stId = '', stTake = null, stPhones = {}, stTakeRef = null, stFilter = 'diff', stQ = '', _stT = null;
+const stPlain = s => normKey(String(s || '').replace(/[\u2024\uFFFD]/g, '.'));
+const stCodeKey = c => { const x = String(c || '').trim().toLowerCase(); return /^\d{8,}$/.test(x) ? x.replace(/^0+/, '') : x; };
+const stAtt = s => escH(encodeURIComponent(s)); // for onclick="fn(decodeURIComponent('…'))"
+function stAttach() {
+  if (!isAdmin) return;
+  const on = (path, fn) => { const ref = db.ref('abeerx/' + path); ref.on('value', s => fn(s.val()), e => console.warn(path + ' (publish the stock count rules):', e && e.message)); bxRefs.push(ref); return ref; };
+  on('stockPhones', v => { stPhones = v || {}; stDrawSoon(); });
+  on('stockTakeNow', id => {
+    if (stTakeRef) stTakeRef.off();
+    stTakeRef = null; stId = id || ''; stTake = null;
+    if (stId) stTakeRef = on('stockTakes/' + stId, v => { stTake = v; stDrawSoon(); });
+    stDrawSoon();
+  });
+}
+// Phones send all the time: never redraw while a button is being pressed, or the press is lost.
+let _stDown = false;
+document.addEventListener('pointerdown', () => { _stDown = true; }, true);
+['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, () => setTimeout(() => { _stDown = false; }, 0), true));
+function stDrawSoon() { if (_stT) return; _stT = setTimeout(() => { _stT = null; if (currentTab !== 'locstock' || bxSection !== 'take') return; if (_stDown) return stDrawSoon(); stDraw(); }, 250); }
+const stMeta = () => (stTake && stTake.meta) || {};
+const stPlace = l => (stMeta().places && stMeta().places[l]) || {};
+const stLocs = () => BX_LOCS.filter(l => stPlace(l).on);
+function stWho(uid, fallback) { return uid === 'admin' ? 'Admin' : ((staffAccounts[uid] && staffAccounts[uid].name) || fallback || 'Staff'); } // the account's name, not what the phone sent
+
+// Stock movements after `since`: { normKey: [{ l: place, t: time, q: pieces in (+) or out (-) }] }
+function stMovesSince(since) {
+  const m = {}, t = r => Number(r && (r.createdAt || r.id)) || 0;
+  const add = (item, l, at, q) => { if (at > since && q) (m[normKey(item)] = m[normKey(item)] || []).push({ l, t: at, q }); };
+  purchases.forEach(p => { if (t(p) > since) (p.rows || []).forEach(r => add(r.item, bxRecLoc(p), t(p), Number(r.qty) || 0)); });
+  invoices.forEach(s => { if (t(s) > since) (s.rows || []).forEach(r => add(r.item, bxRecLoc(s), t(s), -(Number(r.qty) || 0))); });
+  allReturnLines().forEach(({ inv, ret, row }) => add(row.item, bxRecLoc(inv), Number(ret.createdAt) || t(inv), Number(row.qty) || 0));
+  stockMoves.forEach(v => { if (!v || v.voided || t(v) <= since) return; (v.rows || []).forEach(r => { add(r.item, v.from, t(v), -(Number(r.qty) || 0)); add(r.item, v.to, t(v), Number(r.qty) || 0); }); });
+  return m;
+}
+// Everything counted, per item and place, next to what the POS had in that place at that moment.
+function stTally() {
+  const all = Object.entries((stTake && stTake.entries) || {}).map(([id, e]) => Object.assign({ id }, e));
+  const dead = new Set(all.filter(e => e.kind === 'void').map(e => e.ref));
+  const list = all.filter(e => e.kind !== 'void' && !dead.has(e.id)).sort((a, b) => a.at - b.at);
+  const byName = new Map(), byCode = new Map();
+  items.forEach(n => { if (n) byName.set(stPlain(n), n); });
+  Object.keys(itemDetails).forEach(k => {
+    const name = byName.get(stPlain(k)); if (!name) return;
+    [(itemDetails[k] || {}).sku, ...itemBarcodes(k)].filter(Boolean).forEach(c => { const x = stCodeKey(c); if (!byCode.has(x)) byCode.set(x, new Set()); byCode.get(x).add(name); });
+  });
+  const map = (stTake && stTake.map) || {};
+  const resolve = e => {
+    if (e.item && byName.has(stPlain(e.item))) return byName.get(stPlain(e.item));
+    const c = stCodeKey(e.code); if (map[c] && byName.has(stPlain(map[c]))) return byName.get(stPlain(map[c]));
+    const s = byCode.get(c); return s && s.size === 1 ? [...s][0] : null;
+  };
+  const got = new Map(), unknown = new Map();
+  list.forEach(e => {
+    const name = resolve(e);
+    const into = name ? got : unknown, key = name || stCodeKey(e.code);
+    if (!into.has(key)) into.set(key, { name, code: e.code, item: e.item || '', locs: {}, entries: [] });
+    const g = into.get(key); g.entries.push(e);
+    let x = g.locs[e.loc]; if (!x || e.kind === 'recount') x = g.locs[e.loc] = { qty: 0, first: e.at, last: e.at, by: [], again: e.kind === 'recount' };
+    x.qty += Number(e.qty) || 0; x.last = e.at; const w = stWho(e.byUid, e.byName); if (!x.by.includes(w)) x.by.push(w);
+  });
+  return { list, got, unknown };
+}
+function stCalc() {
+  const T = stTally(), locs = stLocs(), calc = bxLocCalc(), nowT = Date.now();
+  const moves = stMovesSince(Number(stMeta().startedAt) || 0);
+  const openCost = {};
+  purchases.forEach(p => { if (p.opening) (p.rows || []).forEach(r => { if (Number(r.rate) > 0) openCost[normKey(r.item)] = Number(r.rate) / (Number(p.exRate) || 1); }); });
+  const nm = new Map(); items.forEach(n => { if (n && !nm.has(normKey(n))) nm.set(normKey(n), n); });
+  const keys = new Set(Object.keys(calc).filter(k => locs.some(l => calc[k][l]) || (moves[k] || []).length));
+  T.got.forEach((g, n) => keys.add(normKey(n)));
+  const gotKey = new Map(); T.got.forEach((g, n) => gotKey.set(normKey(n), g));
+  const rows = [], packs = [];
+  keys.forEach(k => {
+    const g = gotKey.get(k), name = (g && g.name) || nm.get(k) || purNameFor(k);
+    if (packMember(name)) { if (g) packs.push(name); return; }
+    const mv = moves[k] || [], cur = calc[k] || {}, r = { k, name, sku: String((itemDetails[name] || {}).sku || ''), book: {}, cnt: {}, seen: {}, by: [], busy: false, again: false, g };
+    locs.forEach(l => {
+      const x = g && g.locs[l], at = x ? x.last : (stPlace(l).done || nowT);
+      r.book[l] = r3((cur[l] || 0) - mv.reduce((t, m) => t + (m.l === l && m.t > at ? m.q : 0), 0));
+      r.cnt[l] = x ? x.qty : 0; r.seen[l] = !!x;
+      if (x) { x.by.forEach(b => { if (!r.by.includes(b)) r.by.push(b); }); if (x.again) r.again = true; if (mv.some(m => m.l === l && m.t > x.first && m.t <= x.last)) r.busy = true; }
+    });
+    r.bookT = r3(locs.reduce((t, l) => t + r.book[l], 0)); r.cntT = r3(locs.reduce((t, l) => t + r.cnt[l], 0));
+    if (!r.bookT && !r.cntT && !locs.some(l => r.book[l]) && !g) return;
+    r.diff = r3(r.cntT - r.bookT); r.found = locs.some(l => r.seen[l]);
+    r.cost = getItemCostKD(name) || openCost[k] || 0; r.val = r3(r.diff * r.cost);
+    r.cond = g ? [...new Set(g.entries.map(e => e.cond).filter(c => c && c !== 'ok'))] : [];
+    rows.push(r);
+  });
+  rows.sort((a, b) => Math.abs(b.val) - Math.abs(a.val) || Math.abs(b.diff) - Math.abs(a.diff) || a.name.localeCompare(b.name));
+  return { T, rows, packs, locs };
+}
+// A name that is only on old records, not in the item list.
+function purNameFor(k) { for (const p of purchases) for (const r of (p.rows || [])) if (normKey(r.item) === k) return r.item; return k; }
+function stRechecks() {
+  const list = Object.values((stTake && stTake.entries) || {});
+  return Object.entries((stTake && stTake.recheck) || {}).map(([id, r]) => Object.assign({ id, done: list.some(e => e.kind === 'recount' && e.loc === r.loc && e.at > r.at && stPlain(e.item) === stPlain(r.item)) }, r));
+}
+
+function stHtml() { return '<div id="st-body"></div>'; }
+const stBtn = (t, fn, cls) => `<button class="btn ${cls || 'btn-outline'}" style="width:auto; padding:6px 12px; font-size:0.85rem;" onclick="${fn}">${t}</button>`;
+function stDraw() {
+  const box = document.getElementById('st-body'); if (!box) return;
+  if (!isAdmin) { box.innerHTML = ''; return; }
+  if (!bxCanCount()) { box.innerHTML = '<div class="card">Loading records…</div>'; return; }
+  const m = stMeta(), open = m.status === 'open', url = 'https://www.abeerx.com/stock-count.html';
+  let qr = ''; try { const q = qrcode(0, 'M'); q.addData(url); q.make(); qr = `<img src="${q.createDataURL(4, 8)}" alt="QR code of the phone page" style="width:120px; height:120px;">`; } catch (e) {}
+  let h = `<div class="card" style="border-top:4px solid var(--sage);"><div class="card-title">📱 ${escH(m.name || 'Big stock count')}</div>
+    <div style="display:flex; gap:16px; flex-wrap:wrap; align-items:center;">${qr}<div style="flex:1; min-width:240px; font-size:0.9rem; line-height:1.5;">Staff open <b>${url}</b> on the phone (scan this code) and log in with their <b>own</b> staff login. Make one login per person in the Staff tab. Approve each phone below once. Staff never see what the POS expects.</div></div>
+    ${!stTake || !open ? `<div style="margin-top:12px;">${m.status === 'booked' ? `<div style="margin-bottom:8px; color:var(--sage); font-weight:700;">✅ New opening stock set on ${escH(formatDate(m.booked.date))} (${escH(m.num || '')}).</div>${stBtn('🖨️ Report to sign', 'stReport()', 'btn-brown')} ${stBtn('⬇️ Excel', 'stExcel()')} ${stBtn('↩️ Undo the new opening stock', 'stUndo()')} ` : ''}${stBtn('▶️ Start a new count', 'stStart()', m.status === 'booked' ? '' : 'btn-sage')}</div>` : ''}</div>`;
+  h += stPhonesHtml();
+  if (open) h += stOpenHtml();
+  const a = document.activeElement, focus = a && a.id === 'st-q' ? a.selectionStart : null;
+  if (box._h === h) return;
+  const top = (document.getElementById('st-list') || {}).scrollTop || 0; box.innerHTML = box._h = h;
+  const list = document.getElementById('st-list'); if (list) list.scrollTop = top;
+  if (focus !== null) { const i = document.getElementById('st-q'); if (i) { i.focus(); i.setSelectionRange(focus, focus); } }
+}
+function stPhonesHtml() {
+  const l = []; Object.keys(stPhones).forEach(u => Object.keys(stPhones[u] || {}).forEach(d => l.push(Object.assign({ u, d }, stPhones[u][d]))));
+  l.sort((a, b) => (a.ok === undefined ? 0 : a.ok ? 1 : 2) - (b.ok === undefined ? 0 : b.ok ? 1 : 2) || (Number(b.seen) || 0) - (Number(a.seen) || 0));
+  return `<div class="card"><div class="card-title">📱 Phones</div>${l.length ? `<div class="table-scroll"><table class="desktop-table"><thead><tr><th>Staff login</th><th>Phone</th><th>Last used</th><th style="text-align:right;">Not sent yet</th><th></th></tr></thead><tbody>${l.map(p => {
+    const args = `'${stAtt(p.u)}','${stAtt(p.d)}'`;
+    return `<tr><td><b>${escH(stWho(p.u, p.name))}</b></td><td>${escH(p.model || '')}</td><td>${p.seen ? escH(new Date(p.seen).toLocaleString()) : ''}</td><td style="text-align:right; ${Number(p.pend) ? 'color:var(--rust); font-weight:700;' : ''}">${Number(p.pend) || 0}</td>
+      <td style="white-space:nowrap;">${p.ok ? '✅ approved ' + stBtn('Block', `stPhone(${args},false)`) : (p.ok === false ? '⛔ blocked ' : '⏳ waiting ') + stBtn('Approve', `stPhone(${args},true)`, 'btn-sage')}</td></tr>`; }).join('')}</tbody></table></div>`
+    : '<div style="color:var(--muted); font-size:0.9rem;">No phone yet. A phone shows here when a staff member logs in on it.</div>'}</div>`;
+}
+function stOpenHtml() {
+  const C = stCalc(), locs = C.locs, un = [...C.T.unknown.values()], re = stRechecks(), reOpen = re.filter(r => !r.done);
+  const expected = C.rows.filter(r => r.bookT > 0), seen = expected.filter(r => r.found).length;
+  const people = {}; C.T.list.forEach(e => { const p = people[stWho(e.byUid, e.byName)] = people[stWho(e.byUid, e.byName)] || { n: 0, q: 0, last: 0 }; p.n++; p.q += Number(e.qty) || 0; p.last = Math.max(p.last, e.at); });
+  const F = { diff: ['Differences', r => r.found && r.diff], none: ['Nobody found', r => !r.found && r.bookT], cond: ['Tester / damaged / no box', r => r.cond.length], busy: ['Sold while counting', r => r.busy], same: ['Correct', r => r.found && !r.diff], all: ['All', () => true] };
+  const q = stQ.trim().toLowerCase(), rows = C.rows.filter(F[stFilter][1]).filter(r => !q || r.name.toLowerCase().includes(q) || r.sku.includes(q));
+  const pcs = l => C.rows.reduce((t, r) => t + (r.cnt[l] || 0), 0), num = 'text-align:right; font-family:\'DM Mono\',monospace;';
+  let h = `<div class="card"><div class="card-title">📍 Progress: ${seen} of ${expected.length} products the POS has were found</div>
+    <div class="table-scroll"><table class="desktop-table"><thead><tr><th>Place</th><th style="text-align:right;">Products counted</th><th style="text-align:right;">Pieces</th><th></th></tr></thead><tbody>
+    ${locs.map(l => `<tr><td><b>${escH(bxLocName(l))}</b></td><td style="${num}">${C.rows.filter(r => r.seen[l]).length}</td><td style="${num}">${fmtQty(pcs(l))}</td><td>${stPlace(l).done ? '✅ finished ' + stBtn('Open again', `stFinish('${l}',false)`) : stBtn('✅ This place is finished', `stFinish('${l}',true)`, 'btn-sage')}</td></tr>`).join('')}</tbody></table></div>
+    <div style="font-size:0.88rem; margin-top:8px;">${Object.keys(people).map(n => `<b>${escH(n)}</b>: ${people[n].n} counts, ${fmtQty(people[n].q)} pcs, last ${new Date(people[n].last).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`).join(' · ') || 'Nothing counted yet.'}</div></div>`;
+  if (un.length) h += `<div class="card" style="border-top:4px solid var(--rust);"><div class="card-title">🆕 New products without a name (${un.length})</div>
+    <div style="font-size:0.88rem; color:var(--muted); margin-bottom:8px;">Make the item from its photos (save the barcode shown here on it), or choose an item you already have. They must all have a name before you finish.</div>
+    ${stBtn('📷 Open the photos', 'bpOpen()', 'btn-brown')}
+    <div class="table-scroll"><table class="desktop-table"><thead><tr><th>Barcode</th><th>Counted</th><th>By</th><th></th></tr></thead><tbody>${un.map(u => `<tr><td>${escH(u.code)}${u.item ? `<br><small>${escH(u.item)}</small>` : ''}</td><td>${Object.keys(u.locs).map(l => `${escH(bxLocName(l))}: <b>${u.locs[l].qty}</b>`).join(', ')}</td><td>${escH([...new Set(u.entries.map(e => stWho(e.byUid, e.byName)))].join(', '))}</td><td>${stBtn('It is this item…', `stPick(decodeURIComponent('${stAtt(u.code)}'))`)}</td></tr>`).join('')}</tbody></table></div></div>`;
+  h += `<div class="card"><div class="card-title">⚖️ Counted against the POS</div>
+    <div style="font-size:0.88rem; color:var(--muted); margin-bottom:8px;">The totals of all places are compared, because the old stock is all under ${escH(bxLocName(bxCfg().legacyLoc))}. Sales and moves after a product was counted are taken into account. ${locs.some(l => !stPlace(l).done) ? '<b>The count is still running, so many products still show as missing.</b>' : ''}</div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">${Object.keys(F).map(k => stBtn(`${F[k][0]} (${C.rows.filter(F[k][1]).length})`, `stFilter='${k}'; stDraw()`, k === stFilter ? 'btn-brown' : '')).join('')}</div>
+    <input type="text" id="st-q" placeholder="Find an item" value="${escH(stQ)}" oninput="stQ=this.value; stDrawSoon()" style="max-width:340px;">
+    ${stFilter === 'diff' || stFilter === 'none' ? stBtn('🔁 Ask for a second count of the big ones here', 'stAskBig()') : ''} ${reOpen.length ? `<span style="font-size:0.88rem;">🔁 ${reOpen.length} second count${reOpen.length === 1 ? '' : 's'} still waiting</span>` : ''}
+    <div class="table-scroll" id="st-list" style="max-height:520px; overflow:auto; margin-top:8px;"><table class="desktop-table"><thead><tr><th>Item</th>${locs.map(l => `<th style="text-align:right;">${escH(bxLocName(l))}</th>`).join('')}<th style="text-align:right;">Counted</th><th style="text-align:right;">POS had</th><th style="text-align:right;">Difference</th><th style="text-align:right;">Value KD</th><th>By</th><th></th></tr></thead><tbody>
+    ${rows.slice(0, 300).map(r => `<tr><td style="min-width:190px;">${getItemThumbHtml(r.name, 26)} ${escH(r.name)}${r.cond.length ? ` <small style="color:var(--rust);">${escH(r.cond.join(', '))}</small>` : ''}${r.busy ? ' <small style="color:var(--rust);">sold while counting, count again</small>' : ''}${r.again ? ' <small style="color:var(--sage);">counted twice</small>' : ''}</td>
+      ${locs.map(l => `<td style="${num}">${r.seen[l] ? fmtQty(r.cnt[l]) : '—'}</td>`).join('')}<td style="${num}"><b>${fmtQty(r.cntT)}</b></td><td style="${num}">${fmtQty(r.bookT)}</td><td style="${num} ${r.diff < 0 ? 'color:var(--rust);' : r.diff > 0 ? 'color:var(--sage);' : ''} font-weight:700;">${r.diff > 0 ? '+' : ''}${fmtQty(r.diff)}</td><td style="${num}">${fmt(r.val)}</td>
+      <td style="font-size:0.8rem;">${escH(r.by.join(', '))}</td><td style="white-space:nowrap;">${r.g ? stBtn('See', `stSee(decodeURIComponent('${stAtt(r.name)}'))`) : ''} ${re.some(x => !x.done && stPlain(x.item) === stPlain(r.name)) ? '🔁 asked' : stBtn('🔁', `stAsk([decodeURIComponent('${stAtt(r.name)}')])`)}</td></tr>`).join('') || '<tr><td colspan="10" class="empty-msg">Nothing here.</td></tr>'}
+    ${rows.length > 300 ? `<tr><td colspan="10" style="color:var(--muted);">${rows.length - 300} more. Use Find, or the Excel.</td></tr>` : ''}</tbody></table></div>
+    <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">${stBtn('⬇️ Excel', 'stExcel()')} ${stBtn('🖨️ Report', 'stReport()')} ${stBtn('🏁 Set as the new opening stock…', 'stBook()', 'btn-sage')}</div>
+    <p style="font-size:0.8rem; color:var(--muted);">The new opening stock corrects every place to what was counted. It is not a shop expense and no money moves. You can undo it.</p></div>`;
+  return h;
+}
+
+// ---- Actions ----
+const stAudit = (action, summary, extra) => writeAudit(Object.assign({ action, docType: 'bigStockCount', docId: stId, num: stMeta().num || '', summary }, extra || {}));
+function stPhone(u, d, ok) {
+  u = decodeURIComponent(u); d = decodeURIComponent(d); const who = stWho(u, '');
+  if (ok && !confirm(`Approve this phone for ${who}?\n\nCheck that ${who} is holding it now. It can then send stock counts.`)) return;
+  dbRef.child(`stockPhones/${u}/${d}/ok`).set(ok).then(() => { stAudit(ok ? 'phoneApproved' : 'phoneBlocked', who); toast(ok ? `✅ ${who}'s phone is approved.` : `⛔ ${who}'s phone is blocked.`); }).catch(e => toast('❌ ' + (e && e.message)));
+}
+async function stStart() {
+  if (!isAdmin) return toast('❌ Admin only.');
+  if (!confirm('Start a new big stock count of the Store, Branch 1 and Branch 2?\n\nWhile it runs:\n• bill every sale at once\n• do not move stock between places without saving it in the POS\n• keep new supplier goods on one side until they are billed')) return;
+  const id = 'T' + Date.now(), num = await reserveDocNumber('count'), places = {}; BX_LOCS.forEach(l => { places[l] = { on: true }; });
+  const meta = { name: `Stock count ${formatDate(kwToday())}`, num, status: 'open', startedAt: Date.now(), places };
+  if (await pmWrite({ [`stockTakes/${id}/meta`]: meta, stockTakeNow: id }, '▶️ The count is running. Phones can start.')) stAudit('stockTakeStarted', num);
+}
+async function stFinish(l, done) {
+  const wait = Object.values(stPhones).flatMap(x => Object.values(x || {})).filter(p => p.ok && Number(p.pend) > 0).length;
+  if (done && !confirm(`${bxLocName(l)} is finished?\n\nPhones can no longer add counts there, and products nobody found there count as 0.${wait ? `\n\n⚠️ ${wait} phone${wait === 1 ? ' has' : 's have'} counts not sent yet. Let them send first.` : ''}${stRechecks().some(r => !r.done && r.loc === l) ? '\n\n⚠️ Some second counts here are still waiting.' : ''}`)) return;
+  if (await pmWrite({ [`stockTakes/${stId}/meta/places/${l}/done`]: done ? Date.now() : null }, done ? `✅ ${bxLocName(l)} finished.` : `${bxLocName(l)} is open again.`)) stAudit(done ? 'stockTakePlaceFinished' : 'stockTakePlaceReopened', bxLocName(l));
+}
+function stPick(code) {
+  const t = prompt(`Which item has the code ${code}?\nType its SKU, barcode or exact name:`); if (!t || !t.trim()) return;
+  const name = bxResolveItem(t); if (!name) return toast('❌ No item with that SKU, barcode or name.');
+  if (!confirm(`Count ${code} as:\n${name}?`)) return;
+  pmWrite({ [`stockTakes/${stId}/map/${bxKey(stCodeKey(code))}`]: name }, '✅ Saved.').then(ok => { if (ok) stAudit('stockTakeCodeMatched', `${code} → ${name}`); });
+}
+function stAsk(names) {
+  const rows = stCalc().rows, u = {}, t = Date.now(); let n = 0, shut = 0;
+  names.forEach(name => {
+    const r = rows.find(x => x.name === name); if (!r) return;
+    const seen = Object.keys(r.seen).filter(l => r.seen[l]); let locs = seen.length ? seen : Object.keys(r.book).filter(l => r.book[l]);
+    locs.forEach(l => {
+      if (stPlace(l).done) { shut++; return; }
+      if (stRechecks().some(x => !x.done && x.loc === l && stPlain(x.item) === stPlain(name))) return;
+      u[`stockTakes/${stId}/recheck/r${t.toString(36)}${n++}`] = { item: name, loc: l, at: t, by: (r.g && r.g.locs[l] ? r.g.locs[l].by.join(', ') : '') };
+    });
+  });
+  if (!n) return toast(shut ? '⚠️ That place is finished. Open it again first.' : 'ℹ️ Already asked.');
+  pmWrite(u, `🔁 ${n} second count${n === 1 ? '' : 's'} sent to the phones.`);
+}
+function stAskBig() {
+  const l = stCalc().rows.filter(r => (stFilter === 'none' ? !r.found && r.bookT > 0 : r.found && r.diff) && !r.again && (Math.abs(r.diff) >= 3 || Math.abs(r.val) >= 20)).slice(0, 200);
+  if (!l.length) return toast('No big differences here (3 pieces or KD 20 and more).');
+  if (confirm(`Ask the phones to count ${l.length} product${l.length === 1 ? '' : 's'} again?\n\nThese differ by 3 pieces or KD 20 and more.`)) stAsk(l.map(r => r.name));
+}
+function stSee(name) {
+  const g = stTally().got.get(name); if (!g) return;
+  const kinds = { add: '', recount: ' (counted all again)' };
+  let el = document.getElementById('st-see'); if (!el) { el = document.createElement('div'); el.id = 'st-see'; el.className = 'modal-bg'; document.body.appendChild(el); }
+  el.innerHTML = `<div class="modal" style="max-width:640px; width:94vw; max-height:85vh; overflow:auto;"><h3>${escH(name)}</h3><table class="desktop-table"><tbody>${g.entries.map(e => `<tr><td>${escH(new Date(e.at).toLocaleString())}</td><td>${escH(stWho(e.byUid, e.byName))}</td><td>${escH(bxLocName(e.loc))}</td><td><b>${Number(e.qty) || 0}</b>${kinds[e.kind] || ''}${e.cond && e.cond !== 'ok' ? ' · ' + escH(e.cond) : ''}</td><td>${stMeta().status === 'open' ? stBtn('Cancel', `stVoid('${stAtt(e.id)}')`) : ''}</td></tr>`).join('')}</tbody></table><div class="action-buttons"><button class="btn btn-outline" onclick="document.getElementById('st-see').classList.remove('open')">Close</button></div></div>`;
+  el.classList.add('open');
+}
+async function stVoid(id) {
+  id = decodeURIComponent(id); const e = stTake && stTake.entries && stTake.entries[id]; if (!e || !confirm(`Cancel this count of ${e.qty}? It stays on record as cancelled.`)) return;
+  const v = { kind: 'void', ref: id, loc: e.loc, code: e.code, item: e.item || '', sku: '', qty: 0, cond: 'ok', at: Date.now(), byUid: 'admin', byName: 'Admin', dev: 'pos', photos: 0 };
+  if (await pmWrite({ [`stockTakes/${stId}/entries/a${Date.now().toString(36)}`]: v }, '✅ Cancelled.')) { stAudit('stockTakeEntryCancelled', `${e.item || e.code}: ${e.qty}`, { record: e }); document.getElementById('st-see').classList.remove('open'); }
+}
+
+// ---- The new opening stock ----
+async function stBook() {
+  if (!isAdmin) return toast('❌ Admin only.');
+  if (!bxCanCount() || stMeta().status !== 'open') return;
+  const C = stCalc(), left = BX_LOCS.filter(l => !stPlace(l).on || !stPlace(l).done);
+  if (left.length) return alertBox(`First finish: ${left.map(bxLocName).join(', ')}.\n\nAll three places must be counted before the stock is corrected, because the old stock is all under ${bxLocName(bxCfg().legacyLoc)}.`);
+  if (C.T.unknown.size) return alertBox(`${C.T.unknown.size} new products have no name yet. Make the items or choose them in the list first, so their pieces are not lost.`);
+  if (C.packs.length) return alertBox(`These are pack sizes that share the stock of a main item, so they cannot be corrected here:\n\n${[...new Set(C.packs)].join('\n')}\n\nCancel their counts and count the main item.`);
+  const wait = stRechecks().filter(r => !r.done).length, busy = C.rows.filter(r => r.busy).length;
+  const short = C.rows.reduce((t, r) => t + Math.max(0, -r.diff), 0), extra = C.rows.reduce((t, r) => t + Math.max(0, r.diff), 0), val = r3(C.rows.reduce((t, r) => t + r.val, 0));
+  const none = C.rows.filter(r => !r.found && r.bookT > 0), noCost = C.rows.filter(r => r.diff > 0 && !r.cost).length;
+  const typed = prompt(`Set the count as the new opening stock?\n\n${C.rows.filter(r => r.found).length} products counted, ${fmtQty(C.rows.reduce((t, r) => t + r.cntT, 0))} pieces\n${fmtQty(short)} pieces fewer and ${fmtQty(extra)} pieces more than the POS had\n${none.length} products nobody found become 0\nStock value changes by KD ${fmt(val)}\n${noCost ? `${noCost} products have no cost yet\n` : ''}${wait ? `⚠️ ${wait} second counts were not done\n` : ''}${busy ? `⚠️ ${busy} products were sold while being counted\n` : ''}\nThe website stock changes too. It is not a shop expense. You can undo it.\n\nType YES to go on:`);
+  if (!typed || typed.trim().toUpperCase() !== 'YES') return;
+  const date = kwToday(), num = stMeta().num; if (!pmConfirmLocked(date, num)) return;
+  const t = Date.now(), actor = currentActorTag(), updates = {}, ids = {};
+  BX_LOCS.forEach((l, i) => {
+    const rows = C.rows.map(r => { const d = r3(r.cnt[l] - r.book[l]); const a = r3(d * r.cost); return d ? { item: r.name, qty: d, rate: r3(r.cost), tax: 0, amount: a, landedAmount: a } : null; }).filter(Boolean);
+    if (!rows.length) return;
+    const id = t + i; ids[l] = id;
+    updates[`purchases/${id}`] = { id, type: 'purchase', num: `${num}-${bxLocShort(l)}`, date, party: 'Stock count (internal)', mobile: '', exRate: 1, currency: 'KWD', note: `New opening stock ${num}: ${bxLocName(l)}`, logistics: 0,
+      subtotal: 0, discountVal: 0, discountType: 'amt', discountAmt: 0, payMethod: 'Cash', total: 0, paidAmt: 0, isRepack: true, openingAdj: true, takeId: stId, loc: l, rows,
+      createdAt: id, updatedAt: id, createdByUid: actor.uid, createdByName: actor.name, lastEditedByUid: actor.uid, lastEditedByName: actor.name };
+  });
+  updates[`stockTakes/${stId}/meta/status`] = 'booked';
+  updates[`stockTakes/${stId}/meta/booked`] = { at: t, date, byName: actor.name, ids, shortPcs: r3(short), extraPcs: r3(extra) };
+  updates[`stockTakes/${stId}/result`] = JSON.stringify(stResultRows(C));
+  if (await pmWrite(updates, '✅ The new opening stock is set.')) { stAudit('openingStockCorrected', `${fmtQty(short)} fewer, ${fmtQty(extra)} more, KD ${fmt(val)}`); invalidateStockCache(); bxInvalidate(); processDataUpdate(); }
+}
+async function stUndo() {
+  const m = stMeta(); if (!isAdmin || m.status !== 'booked') return;
+  const reason = prompt(`Undo the new opening stock ${m.num}?\n\nThe stock goes back to what it was before, with every sale since then still counted. The phones can add counts again after you open a place.\n\nReason (required):`);
+  if (reason === null) return; if (!reason.trim()) return toast('⚠️ A reason is required.');
+  if (!pmConfirmLocked(m.booked.date, m.num)) return;
+  const updates = { [`stockTakes/${stId}/meta/status`]: 'open', [`stockTakes/${stId}/meta/booked`]: null, [`stockTakes/${stId}/result`]: null };
+  purchases.filter(p => p.openingAdj && p.takeId === stId).forEach(p => { updates[`purchases/${p.id}`] = null; });
+  if (await pmWrite(updates, '↩️ Undone. The old stock numbers are back.')) { stAudit('openingStockCorrectionUndone', reason.trim(), { booked: m.booked }); invalidateStockCache(); bxInvalidate(); processDataUpdate(); }
+}
+
+// ---- Report and Excel (after booking they show the numbers as they were booked) ----
+const stResultRows = C => C.rows.map(r => ({ n: r.name, s: r.sku, c: BX_LOCS.map(l => r.cnt[l] || 0), b: r.bookT, t: r.cntT, d: r.diff, k: r3(r.cost), v: r.val, w: r.by.join(', '), x: r.cond.join(', ') }));
+function stResult() { if (stMeta().status === 'booked' && stTake.result) { try { return JSON.parse(stTake.result); } catch (e) {} } return stResultRows(stCalc()); }
+function stExcel() {
+  const L = stResult(), wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Item', 'SKU', ...BX_LOCS.map(bxLocName), 'Counted', 'POS had', 'Difference', 'Cost KD', 'Value KD', 'Counted by', 'Condition']].concat(L.map(r => [r.n, r.s, ...r.c, r.t, r.b, r.d, r.k, r.v, r.w, r.x]))), 'Count');
+  XLSX.writeFile(wb, `Big_stock_count_${stMeta().num || ''}_${kwToday()}.xlsx`);
+}
+function stReport() {
+  const L = stResult(), m = stMeta(), sum = f => L.reduce((t, r) => t + f(r), 0), D = L.filter(r => r.d), top = D.slice(0, 200);
+  bxPrint(`<h2 style="margin:0;">ABEERX: new opening stock ${escH(m.num || '')}</h2><div>${m.status === 'booked' ? 'Set on ' + escH(formatDate(m.booked.date)) : 'DRAFT, the count is still open'}</div>
+    <table style="${BX_PT} margin:14px 0;"><tr>${bxTd('Place', 1)}${bxTd('Pieces counted', 1, 1)}</tr>${BX_LOCS.map((l, i) => `<tr>${bxTd(escH(bxLocName(l)))}${bxTd(fmtQty(sum(r => r.c[i])), 0, 1)}</tr>`).join('')}
+    <tr>${bxTd('Total counted', 1)}${bxTd(fmtQty(sum(r => r.t)), 1, 1)}</tr><tr>${bxTd('The POS had')}${bxTd(fmtQty(sum(r => r.b)), 0, 1)}</tr><tr>${bxTd('Pieces fewer')}${bxTd(fmtQty(sum(r => Math.max(0, -r.d))), 0, 1)}</tr><tr>${bxTd('Pieces more')}${bxTd(fmtQty(sum(r => Math.max(0, r.d))), 0, 1)}</tr>
+    <tr>${bxTd('Value counted (KD, at average cost)', 1)}${bxTd(fmt(sum(r => r.t * r.k)), 1, 1)}</tr><tr>${bxTd('Change in stock value (KD)', 1)}${bxTd(fmt(sum(r => r.v)), 1, 1)}</tr></table>
+    <p>The difference comes from the old billing system. It is corrected in the opening stock and is not a shop expense.</p>
+    <table style="${BX_PT}"><tr>${bxTd('Item', 1)}${bxTd('POS had', 1, 1)}${bxTd('Counted', 1, 1)}${bxTd('Difference', 1, 1)}${bxTd('Value KD', 1, 1)}</tr>${top.map(r => `<tr>${bxTd(escH(r.n))}${bxTd(fmtQty(r.b), 0, 1)}${bxTd(fmtQty(r.t), 0, 1)}${bxTd(fmtQty(r.d), 0, 1)}${bxTd(fmt(r.v), 0, 1)}</tr>`).join('')}</table>
+    ${D.length > top.length ? `<p>The ${top.length} biggest of ${D.length} differences are shown. The Excel has all of them.</p>` : ''}
+    ${bxSignBlock(pmName('cousin'), pmName('mustafa'))}`);
 }
 
 // ---- Restock list: what to bring from the Store to a branch ----
