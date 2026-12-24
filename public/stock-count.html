@@ -93,7 +93,7 @@
         <button class="btn pink" onclick="snap()">📷 Take photo</button>
         <div class="thumbs" id="thumbs"></div>
       </div>
-      <button class="btn line hide" id="ph-btn" onclick="wantPhotos()">📷 Take new photos (not needed, we have one)</button>
+      <button class="btn line hide" id="ph-btn" onclick="wantPhotos()">📷 Take photos (not needed now)</button>
       <div class="qty" id="qty"></div>
       <div class="keys" id="keys"></div>
       <div class="chips" id="conds"></div>
@@ -339,7 +339,7 @@ function noBarcode() { openItem(null, 'NB-' + rid().slice(-10).toUpperCase()); }
 const hasPhotos = (i, code) => { const k = entKey({ item: i && i.name, code }); return live().some(e => e.photos && entKey(e) === k); }; // sent with an earlier count
 function openItem(i, code, second) { // second: the manager asked for a second count
   clearTimeout(findT);
-  cur = { item: i ? i.name : '', sku: i ? i.sku : '', img: i ? i.img : '', code: code || (i && i.codes[0]) || '', expr: '', cond: 'ok', photos: [], wantPhoto: !second && (!i || !i.img) && !hasPhotos(i, code), second: !!second };
+  cur = { item: i ? i.name : '', sku: i ? i.sku : '', img: i ? i.img : '', code: code || (i && i.codes[0]) || '', expr: '', cond: 'ok', photos: [], wantPhoto: !second && !hasPhotos(i, code), had: !!(i && i.img), second: !!second };
   cur.key = entKey(cur);
   choices([]); pickCode = ''; paused = false; $('find').value = ''; $('imsg').textContent = ''; say('');
   drawItem(); screen(); window.scrollTo(0, 0);
@@ -355,7 +355,7 @@ function drawItem() {
 function drawConds() { $('conds').innerHTML = CONDS.map(([k, t]) => `<button class="${cur.cond === k ? 'on' : ''}" onclick="cur.cond='${k}'; drawConds()">${t}</button>`).join(''); }
 function drawPhotos() {
   show('ph', cur.wantPhoto); show('ph-btn', !cur.wantPhoto);
-  $('ph-hint').textContent = cur.photos.length ? `${plural(cur.photos.length, 'photo')} taken` : 'Take 2 photos: front and back';
+  $('ph-hint').textContent = cur.photos.length ? `${plural(cur.photos.length, 'photo')} taken` : cur.had ? 'Take 2 new photos of our own: front and back' : 'Take 2 photos: front and back';
   $('thumbs').innerHTML = cur.photos.map((p, i) => `<div><img src="${p}" alt=""><b onclick="cur.photos.splice(${i},1); drawPhotos()">✕</b></div>`).join('');
 }
 function wantPhotos() { cur.wantPhoto = true; drawPhotos(); screen(); }
@@ -385,7 +385,7 @@ async function save(kind) {
   if (!c.item && !c.photos.length && !countedHere(c.key)) return bad('This product is new: take at least 1 photo.');
   if (!placeOpen(place)) return bad(`${names[place]} is finished. Ask the manager.`);
   c.saving = true;
-  const e = { id: rid(), take: takeId, kind, loc: place, code: c.code, item: c.item, sku: c.sku, qty: q, cond: c.cond, at: now(), byUid: me.uid, byName: myName, dev, photos: c.photos.length, pics: c.photos };
+  const e = { id: rid(), take: takeId, kind, loc: place, code: c.code, item: c.item, sku: c.sku, qty: q, cond: c.cond, at: now(), byUid: me.uid, byName: myName, dev, photos: c.photos.length, pics: c.photos, had: c.had };
   try { await qPut(e); } catch (x) { c.saving = false; return bad('The phone could not save it. Free some storage space and press Save again.'); }
   queue.push(e); cur = null;
   if (navigator.vibrate) navigator.vibrate(40);
@@ -410,7 +410,7 @@ async function send(retry) {
       if (!online || !me) break;
       if (e.err) continue;
       if (!e.sent) {
-        const { id, take, pics, sent, err, ...rec } = e, ref = root.child(`stockTakes/${take}/entries/${id}`);
+        const { id, take, pics, had, sent, err, ...rec } = e, ref = root.child(`stockTakes/${take}/entries/${id}`);
         try { await ref.set(rec); } catch (x) { // refused: it is already there (the answer got lost), or it may not be added
           const was = await ref.once('value').then(s => s.val()).catch(() => null);
           if (!was) { e.err = 'the count or this place is closed, or this phone is not approved. Tell the manager.'; screen(); continue; }
@@ -430,7 +430,7 @@ async function sendPhotos(e) {
   if (!ok(code)) return true; // no usable code to file them under
   try {
     const token = await me.getIdToken();
-    const r = await fetch('/api/pos/staff-photos', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ token, action: 'add', code, photos: e.pics.map(p => p.split(',')[1]) }) });
+    const r = await fetch('/api/pos/staff-photos', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ token, action: 'add', code, ref: e.id, inbox: !e.had, photos: e.pics.map(p => p.split(',')[1]) }) });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return true;
   } catch (x) { console.warn('photos', x); return false; }

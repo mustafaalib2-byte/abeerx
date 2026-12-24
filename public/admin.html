@@ -23688,7 +23688,7 @@ function catEditMode(on) {
     catRuleHint(on ? catSelectedExistingItem : '');
     const lab = sku.closest('label') && sku.closest('label').querySelector('span');
     if (on) setTimeout(() => catLoadPhotos(false), 0);
-    else { catPhotos = []; catPhotosFor = ''; const pl = document.getElementById('cat-photo-list'); if (pl) pl.innerHTML = ''; }
+    else { catPhotos = []; catPhotosFor = ''; const pl = document.getElementById('cat-photo-list'); if (pl) pl.innerHTML = ''; catOwn = []; catOwnFor = ''; catRenderOwn(); }
     if (on) {
         sku.readOnly = false; sku.style.background = '#fff'; sku.style.color = ''; sku.oninput = () => { clearTimeout(catNameCheckTimer); catNameCheckTimer = setTimeout(catEditNotes, 350); };
         if (lab) lab.textContent = 'SKU (you can change it)';
@@ -24215,7 +24215,42 @@ function catRenderPhotos(msg) {
           <button type="button" class="btn btn-outline" style="width:auto; padding:1px 6px; font-size:0.7rem; color:var(--rust); border-color:var(--rust);" title="Delete this photo from the website" onclick="catPhotoDelete(${i})">🗑</button>
         </div></div>`).join('');
 }
+// Photos our staff took, kept for good with the tag "own" (/api/pos/staff-photos → own-photos/).
+let catOwn = [], catOwnFor = '';
+function catRenderOwn() {
+    const list = document.getElementById('cat-photo-list'); if (!list) return;
+    let box = document.getElementById('cat-own-list');
+    if (!box) { box = document.createElement('div'); box.id = 'cat-own-list'; list.after(box); }
+    box.innerHTML = !catOwn.length ? '' : `<div style="font-weight:700; font-size:0.85rem; margin:10px 0 6px;">📷 Our own photos (${catOwn.length})</div><div style="display:flex; gap:8px; flex-wrap:wrap;">${catOwn.map((p, i) => `<div style="width:116px; text-align:center; border:2px solid var(--sage); border-radius:8px; padding:4px; background:#fafafa;">
+        <a href="${escH(p.url)}" target="_blank" rel="noopener" title="Open full size"><img src="${escH(p.url)}" loading="lazy" alt="" style="width:104px; height:104px; object-fit:contain; background:#fff; border-radius:4px;"></a>
+        <div style="font-size:0.7rem; margin:2px 0; color:var(--muted);">Taken ${escH(new Date(p.at).toLocaleDateString())}</div>
+        <button type="button" class="btn btn-outline" style="width:auto; padding:1px 6px; font-size:0.7rem;" onclick="catOwnUse(${i})">⭐ Use as main</button></div>`).join('')}</div>`;
+}
+async function catLoadOwn(force) {
+    const { item, sku } = catPhotoItem(), tag = item && sku && isAdmin ? item + '|' + sku : '';
+    if (!force && tag && catOwnFor === tag) return catRenderOwn();
+    catOwn = []; catOwnFor = tag; catRenderOwn();
+    if (!tag) return;
+    try {
+        const b = await piSite('/api/pos/staff-photos', { action: 'own', codes: [sku, ...itemBarcodes(item)] }, 30000);
+        if (catOwnFor === tag) { catOwn = b.photos || []; catRenderOwn(); }
+    } catch (e) { if (catOwnFor === tag) catOwnFor = ''; console.warn('own photos', e); }
+}
+async function catOwnUse(i) {
+    const p = catOwn[i], { item, sku } = catPhotoItem();
+    if (!p || !isAdmin || !item || !sku) return;
+    if (!confirm('Show this photo as the main photo on the website?\n\nThe photos that are there now stay behind it.')) return;
+    showLoading('Saving photo…');
+    try {
+        const files = (await piSite('/api/pos/staff-photos', { action: 'ownUse', file: p.key, key: item, sku }, 58000)).files || [];
+        catPhotos = files; catPhotosFor = item + '|' + sku; catPhotosToThumbs(item, sku, files);
+        hideLoading(); catRenderPhotos(); requestWebsiteCatalogRefresh();
+        writeAudit({ action: 'itemPhoto', docType: 'items', docId: String(Date.now()), num: item, after: { what: 'ownPhoto', photos: files.length } });
+        toast('✅ Your own photo is now the main photo. abeerx.com shows it within about 2 minutes.');
+    } catch (e) { hideLoading(); toast('❌ Photo not saved: ' + ((e && e.message) || e)); }
+}
 async function catLoadPhotos(force) {
+    catLoadOwn(force);
     const { item, sku } = catPhotoItem();
     if (!item || !sku) { catPhotos = []; catPhotosFor = ''; return catRenderPhotos(); }
     const tag = item + '|' + sku;
@@ -31057,7 +31092,8 @@ function stOpenHtml() {
   let h = `<div class="card"><div class="card-title">📍 Progress: ${seen} of ${expected.length} products the POS has were found</div>
     <div class="table-scroll"><table class="desktop-table"><thead><tr><th>Place</th><th style="text-align:right;">Products counted</th><th style="text-align:right;">Pieces</th><th></th></tr></thead><tbody>
     ${locs.map(l => `<tr><td><b>${escH(bxLocName(l))}</b></td><td style="${num}">${C.rows.filter(r => r.seen[l]).length}</td><td style="${num}">${fmtQty(pcs(l))}</td><td>${stPlace(l).done ? '✅ finished ' + stBtn('Open again', `stFinish('${l}',false)`) : stBtn('✅ This place is finished', `stFinish('${l}',true)`, 'btn-sage')}</td></tr>`).join('')}</tbody></table></div>
-    <div style="font-size:0.88rem; margin-top:8px;">${Object.keys(people).map(n => `<b>${escH(n)}</b>: ${people[n].n} counts, ${fmtQty(people[n].q)} pcs, last ${new Date(people[n].last).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`).join(' · ') || 'Nothing counted yet.'}</div></div>`;
+    <div style="font-size:0.88rem; margin-top:8px;">${Object.keys(people).map(n => `<b>${escH(n)}</b>: ${people[n].n} counts, ${fmtQty(people[n].q)} pcs, last ${new Date(people[n].last).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`).join(' · ') || 'Nothing counted yet.'}</div>
+    <div style="font-size:0.88rem; margin-top:4px;">📷 New photos of our own in this count: <b>${[...C.T.got.values(), ...un].filter(g => g.entries.some(e => e.photos)).length}</b> products</div></div>`;
   if (un.length) h += `<div class="card" style="border-top:4px solid var(--rust);"><div class="card-title">🆕 New products without a name (${un.length})</div>
     <div style="font-size:0.88rem; color:var(--muted); margin-bottom:8px;">Make the item from its photos (save the barcode shown here on it), or choose an item you already have. They must all have a name before you finish.</div>
     ${stBtn('📷 Open the photos', 'bpOpen()', 'btn-brown')}
