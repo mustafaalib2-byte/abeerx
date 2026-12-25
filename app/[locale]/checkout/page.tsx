@@ -195,6 +195,11 @@ export default function CheckoutPage({ params }: { params: Promise<{ locale: str
         ...(adClick ? { trafficSource: 'ads', adClick } : { trafficSource: 'direct' }),
         items: items.map(i => ({
           item: i.product.name,
+          // The product name has no size: these tell the POS exactly which item and size was ordered
+          // (Firebase rejects undefined values)
+          ...(i.variant?.key ? { posItem: i.variant.key } : {}),
+          ...((i.variant ? i.variant.sku : i.product.sku) ? { sku: i.variant ? i.variant.sku : i.product.sku } : {}),
+          ...(i.variant?.size ? { size: i.variant.isTester ? `${i.variant.size} Tester` : i.variant.size } : {}),
           qty: i.quantity,
           rate: i.variant ? (i.variant.salePrice || i.variant.price) : (i.product.salePrice || i.product.price),
           amount: i.quantity * (i.variant ? (i.variant.salePrice || i.variant.price) : (i.product.salePrice || i.product.price))
