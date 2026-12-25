@@ -2961,6 +2961,9 @@ var qrcode = function() {
   @media (hover: none), (pointer: coarse) { body.is-admin #cost-reveal-btn { display: flex; } }
   body:not(.is-admin) .paylink-btn { display: none !important; }
   body:not(.is-admin) .admin-only { display: none !important; }
+  /* Keyboard switch under the POS password box: touch screens only */
+  .bx-kb-link { display: none; font-size: 0.85rem; color: var(--muted); text-decoration: underline; margin: 0 0 14px; }
+  @media (pointer: coarse) { .bx-kb-link { display: block; } }
   /* Website control page (owner, 19 Dec 2026): abeerx.com/webadmin shows only the website side,
      with its own login. The POS (admin.html) no longer shows web orders or website settings. */
   html:not(.bx-web) .bx-web-only { display: none !important; }
@@ -5007,7 +5010,8 @@ var qrcode = function() {
   <div class="modal" style="max-width: 400px; text-align:center;">
     <h3 style="color:var(--brand-pink);">🔐 Unlock</h3>
     <p class="modal-sub" style="margin-bottom:20px;">Enter the password.</p>
-    <input type="password" id="admin-password-input" style="width: 100%; padding: 12px; margin-bottom: 20px; border-radius: 8px; border: 1px solid var(--border);" placeholder="Password" onkeydown="if(event.key==='Enter')loginAdmin()">
+    <input type="password" id="admin-password-input" inputmode="numeric" style="width: 100%; padding: 12px; margin-bottom: 20px; border-radius: 8px; border: 1px solid var(--border);" placeholder="Password" onkeydown="if(event.key==='Enter')loginAdmin()">
+    <a href="#" class="bx-kb-link" id="admin-password-input-kb" onclick="bxPassKbToggle('admin-password-input'); return false;"></a>
     <div class="action-buttons" style="justify-content:center;">
       <button class="btn btn-outline" onclick="closePinModal()">Cancel</button>
       <button class="btn btn-pink" onclick="loginAdmin()">Login</button>
@@ -5224,7 +5228,8 @@ var qrcode = function() {
     
     <div id="selected-user-display" style="font-weight:700; color:var(--brand-pink); margin-bottom:15px; display:none; font-size:1.1rem;"></div>
     
-    <input type="password" id="gate-password-input" placeholder="Enter Password" autocomplete="current-password" onkeydown="if(event.key==='Enter')gateLogin();" style="display:none; width:100%; padding:12px; margin-bottom:12px; border-radius:8px; border:1px solid var(--border); font-size:0.95rem; text-align:center;">
+    <input type="password" id="gate-password-input" inputmode="numeric" placeholder="Enter Password" autocomplete="current-password" onkeydown="if(event.key==='Enter')gateLogin();" style="display:none; width:100%; padding:12px; margin-bottom:12px; border-radius:8px; border:1px solid var(--border); font-size:0.95rem; text-align:center;">
+    <a href="#" class="bx-kb-link" id="gate-password-input-kb" onclick="bxPassKbToggle('gate-password-input'); return false;" style="display:none;"></a>
     <button class="btn btn-pink" style="width:100%; justify-content:center; margin-top:6px;" onclick="gateLogin()">Login</button>
     <div id="gate-login-error" class="gate-error"></div>
   </div>
@@ -9465,6 +9470,8 @@ function selectLoginUser(email, name) {
   
   const passInput = document.getElementById('gate-password-input');
   passInput.style.display = 'block';
+  document.getElementById('gate-password-input-kb').style.display = '';
+  bxPassKbApply('gate-password-input'); // before focus, so the phone opens the right keyboard
   passInput.focus();
 }
 
@@ -9472,6 +9479,7 @@ function selectLoginUser(email, name) {
 function resetLoginSelection() {
   document.getElementById('login-user-grid').style.display = 'flex';
   document.getElementById('gate-password-input').style.display = 'none';
+  document.getElementById('gate-password-input-kb').style.display = 'none';
   document.getElementById('selected-user-display').style.display = 'none';
   document.getElementById('gate-email-input').value = '';
   document.getElementById('gate-password-input').value = '';
@@ -9546,7 +9554,27 @@ function bxSecretTap() {
   if (isStaff) { pendingTab = null; openPinModal(); } // Admin unlocks on a staff till without logging the staff out first
   else selectLoginUser(ADMIN_EMAIL, '👑 Admin');
 }
+// ===== Number keypad for the POS password on phones (owner, 25 Dec 2026) =====
+// The POS password boxes open the number keypad. A login whose password has letters taps "ABC keyboard"
+// once and this phone remembers it for that login. The website page (/webadmin) keeps the normal keyboard.
+function bxPassKbKey(id) {
+  const email = id === 'admin-password-input' ? ADMIN_EMAIL : document.getElementById('gate-email-input').value;
+  return 'bxPassAbc:' + String(email).trim().toLowerCase();
+}
+function bxPassKbApply(id, abc) {
+  if (abc === undefined) { try { abc = localStorage.getItem(bxPassKbKey(id)); } catch (e) {} if (abc == null) abc = BX_WEB_MODE ? '1' : ''; }
+  document.getElementById(id).setAttribute('inputmode', abc ? 'text' : 'numeric');
+  document.getElementById(id + '-kb').textContent = abc ? '🔢 Number keypad' : '🔤 Password has letters? ABC keyboard';
+}
+function bxPassKbToggle(id) {
+  const el = document.getElementById(id), abc = el.getAttribute('inputmode') === 'numeric' ? '1' : '';
+  try { localStorage.setItem(bxPassKbKey(id), abc); } catch (e) {}
+  el.blur(); // the phone only swaps keyboards when the box is focused again
+  bxPassKbApply(id, abc);
+  el.focus();
+}
 function openPinModal() { 
+  bxPassKbApply('admin-password-input');
   document.getElementById('admin-password-input').value = ''; 
   document.getElementById('pin-modal').classList.add('open'); 
   setTimeout(() => document.getElementById('admin-password-input').focus(), 100); 
