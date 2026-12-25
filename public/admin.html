@@ -9248,7 +9248,7 @@ function detachLoginListeners() {
     ['partiesList', 'historyClose', 'partyDues'].forEach(p => db.ref('abeerx/' + p).off());
     db.ref('abeerx/webOrderConfirm').limitToLast(400).off();
     invoicesLoaded = false; webOrdersLoaded = false;
-    webNewOrderIds.clear(); renderWebNewBox();
+    webNewOrderIds.clear(); renderWebNewBox(); closeAskStock();
 }
 
 // 5 Dec 2026: start listening only AFTER the start-up logout has finished. A reload keeps this
@@ -9908,33 +9908,144 @@ function waConfirmButton(order) {
 }
 
 // ---------- Ask the staff if a web order's items are available (25 Dec 2026) ----------
-// Opens WhatsApp with the message typed and no number, so WhatsApp asks which staff member or
-// group to send it to. Only items, quantity, SKU and POS stock: never the customer or prices.
-// Plain text, no emojis (see confirmWebOrderViaWhatsApp). webOrders/<key>/stockAskedAt = last asked.
+// WhatsApp opens with no number, so it asks which staff member or group to send to. Only items,
+// size, quantity, SKU and POS stock: never the customer or prices. A WhatsApp link can carry text
+// only, so the product photos go as one picture: shared together with the text on a phone, copied
+// for Ctrl+V on a computer. Plain text, no emojis (see confirmWebOrderViaWhatsApp).
+// webOrders/<key>/stockAskedAt = last asked.
 function askStockButton(order) {
   if (order.stockAskedAt) {
     return `<button class="btn btn-outline" style="color:var(--sage); border-color:var(--sage);" title="Click to ask again" onclick="askWebOrderStock(${order.id})">✓ Staff asked · ${escH(kwDateTimeShort(order.stockAskedAt))}</button>`;
   }
-  return `<button class="btn btn-wa" title="Send the items to your staff on WhatsApp and ask if they are available" onclick="askWebOrderStock(${order.id})">❓ Ask Staff: Available?</button>`;
+  return `<button class="btn btn-wa" title="Send the items and photos to your staff on WhatsApp and ask if they are available" onclick="askWebOrderStock(${order.id})">❓ Ask Staff: Available?</button>`;
+}
+// The exact POS item behind a web order line. New orders carry it (posItem). Older ones only have
+// the website's product name, which has no size: use the size whose price matches, or list the
+// possible sizes rather than guess.
+function webOrderPosItem(r) {
+  const posName = n => n && (itemDetails[n] ? n : Object.keys(itemDetails).find(k => normKey(k) === normKey(n)));
+  const exact = posName(r.posItem) || posName(r.item);
+  if (exact) return { name: exact, title: exact, sku: String(itemDetails[exact].sku || '') };
+  const all = webVariantsByName[r.item] || [];
+  const byPrice = all.filter(v => Math.abs((Number(itemRates[v.key]) || 0) - Number(r.rate)) < 0.0005);
+  const hit = all.length === 1 ? all[0] : byPrice.length === 1 ? byPrice[0] : null;
+  const name = hit && posName(hit.key);
+  if (name) return { name, title: name, sku: String(itemDetails[name].sku || hit.sku || '') };
+  const sizes = [...new Set(all.map(v => v.size + (v.isTester ? ' Tester' : '')).filter(Boolean))];
+  return { name: '', title: r.item + (r.size ? ` (${r.size})` : ''), sku: String(r.sku || ''), sizes: r.size ? '' : sizes.join(' or ') };
+}
+function webOrderStockLines(order) {
+  return (order.items || []).map(r => {
+    const x = webOrderPosItem(r);
+    const places = x.name ? bxLocLine(x.name, { min: false, src: false }).replace(/ · /g, ', ') : '';
+    return { title: x.title, qty: fmtQty(r.qty), photo: itemImageUrl(x.name) || itemImageUrl(r.item),
+      details: [x.sku && `SKU ${x.sku}`, x.sizes && `Size not saved: ${x.sizes}`, places && `POS stock: ${places}`].filter(Boolean) };
+  });
 }
 function webOrderStockText(order) {
   const lines = [`*Please check: is this available?*`, `Web order #${order.orderNum}`];
-  (order.items || []).forEach((r, i) => {
-    const sku = String((itemDetails[r.item] || {}).sku || '').trim();
-    lines.push('', `${i + 1}. ${r.item}`, `Qty needed: *${fmtQty(r.qty)}*${sku ? ` | SKU ${sku}` : ''}`);
-    const places = bxLocLine(r.item, { min: false, src: false }).replace(/ · /g, ', ');
-    if (places) lines.push(`POS stock: ${places}`);
-  });
+  webOrderStockLines(order).forEach((x, i) => lines.push('', `${i + 1}. ${x.title}`, `Qty needed: *${x.qty}*`, ...x.details));
   lines.push('', `Please check the shelf and reply YES or NO for each item.`);
   return lines.join('\n');
 }
-function askWebOrderStock(orderId) {
+// One picture: a row per item with its photo, name, quantity, SKU and stock.
+async function webOrderStockPicture(order) {
+  const items = webOrderStockLines(order);
+  const photos = await Promise.all(items.map(x => new Promise(res => {
+    if (!x.photo) return res(null);
+    const im = new Image(), timer = setTimeout(() => res(null), 8000);
+    im.crossOrigin = 'anonymous';
+    im.onload = () => { clearTimeout(timer); res(im); };
+    im.onerror = () => { clearTimeout(timer); res(null); };
+    // own address, so the browser does not reuse a copy it loaded without CORS (unusable on a canvas)
+    im.src = /^(data|blob):/i.test(x.photo) ? x.photo : x.photo + (x.photo.includes('?') ? '&' : '?') + 'share=1';
+  })));
+  const W = 900, PH = 300, PAD = 24, TX = PAD * 2 + PH, F = 'Arial, sans-serif';
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  const wrap = (t, font) => {
+    g.font = font; const out = [''];
+    String(t).split(/\s+/).forEach(w => { const k = out.length - 1, n = out[k] ? out[k] + ' ' + w : w; if (out[k] && g.measureText(n).width > W - TX - PAD) out.push(w); else out[k] = n; });
+    return out;
+  };
+  const rows = items.map(x => {
+    const L = [...wrap(x.title, `bold 32px ${F}`).map(t => [t, `bold 32px ${F}`, '#111', 40]), [`Qty needed: ${x.qty}`, `bold 34px ${F}`, '#b42318', 52]];
+    x.details.forEach(d => wrap(d, `26px ${F}`).forEach(t => L.push([t, `26px ${F}`, '#444', 36])));
+    return { L, h: Math.max(PH, L.reduce((t, l) => t + l[3], 0)) + PAD * 2 };
+  });
+  const HEAD = 96;
+  c.width = W; c.height = HEAD + rows.reduce((t, r) => t + r.h, 0);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, c.height);
+  g.fillStyle = '#111'; g.fillRect(0, 0, W, HEAD);
+  g.fillStyle = '#fff'; g.font = `bold 34px ${F}`; g.fillText(`Is this available?  #${order.orderNum}`, PAD, 60, W - PAD * 2);
+  let y = HEAD;
+  rows.forEach((r, i) => {
+    if (i) { g.fillStyle = '#ddd'; g.fillRect(0, y, W, 2); }
+    const im = photos[i];
+    if (im) { const k = Math.min(PH / im.naturalWidth, PH / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k; g.drawImage(im, PAD + (PH - w) / 2, y + PAD + (PH - h) / 2, w, h); }
+    else { g.fillStyle = '#f2f2f2'; g.fillRect(PAD, y + PAD, PH, PH); g.fillStyle = '#777'; g.font = `26px ${F}`; g.textAlign = 'center'; g.fillText('No photo', PAD + PH / 2, y + PAD + PH / 2); g.textAlign = 'left'; }
+    let ty = y + PAD;
+    r.L.forEach(([t, font, col, lh]) => { ty += lh; g.font = font; g.fillStyle = col; g.fillText(t, TX, ty - 8); });
+    y += r.h;
+  });
+  return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('no picture')), 'image/png'));
+}
+let askStock = null; // { order, file } of the open "Ask staff" window
+async function askWebOrderStock(orderId) {
   const order = webOrders.find(o => o.id === orderId);
   if (!order) return;
-  window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(webOrderStockText(order))}`, '_blank');
+  let m = document.getElementById('ask-stock-modal');
+  if (!m) { m = document.createElement('div'); m.className = 'modal-bg'; m.id = 'ask-stock-modal'; m.onclick = e => { if (e.target === m) closeAskStock(); }; document.body.appendChild(m); }
+  const mine = askStock = { order, file: null };
+  const draw = (body, ready) => { m.innerHTML = `<div class="modal" style="max-width:460px; width:95vw; max-height:92vh; overflow:auto;">
+      <h3 style="margin:0 0 10px;">Ask staff · #${escH(order.orderNum)}</h3>${body}
+      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;">
+        <button class="btn btn-wa" style="flex:1;" ${ready ? '' : 'disabled'} onclick="sendAskStock()">📲 Send on WhatsApp</button>
+        <button class="btn btn-outline" style="width:auto;" onclick="closeAskStock()">Close</button></div></div>`; };
+  draw('<div class="empty-msg">Getting the photos…</div>', false);
+  m.classList.add('open');
+  let blob = null;
+  try { blob = await webOrderStockPicture(order); } catch (e) { console.warn('ask staff picture:', e); }
+  if (askStock !== mine) return; // closed, or another order opened meanwhile
+  if (!blob) { draw('<p>The picture could not be made. The message will go without photos.</p>', true); return; }
+  mine.file = new File([blob], `${order.orderNum}.png`, { type: 'image/png' });
+  mine.url = URL.createObjectURL(blob);
+  draw(`<img src="${mine.url}" alt="Items to check" style="width:100%; max-height:52vh; object-fit:contain; border:1px solid var(--border); border-radius:8px;">
+    <p style="margin:10px 0 0; font-size:0.9rem;">${askStockCanShare(mine.file) ? 'Choose WhatsApp, then the staff member or group.' : 'Press the button and the picture is copied. In WhatsApp choose the staff member or group, then press <strong>Ctrl+V</strong> to add the picture.'}</p>`, true);
+}
+function closeAskStock() {
+  if (askStock && askStock.url) URL.revokeObjectURL(askStock.url);
+  askStock = null;
+  const m = document.getElementById('ask-stock-modal'); if (m) m.classList.remove('open');
+}
+// Phones share the picture and the text together; a computer copies the picture instead.
+function askStockCanShare(file) {
+  return !!(file && matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] }));
+}
+async function sendAskStock() {
+  if (!askStock) return;
+  const { order, file } = askStock, text = webOrderStockText(order);
+  let shared = false;
+  if (askStockCanShare(file)) {
+    try { await navigator.share({ files: [file], text }); shared = true; }
+    catch (e) { if (e.name === 'AbortError') return; console.warn('share:', e); }
+  }
+  if (!shared) {
+    if (file) {
+      try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': file })]); }
+      catch (e) { // copying not allowed: save the picture so it can be attached
+        console.warn('copy picture:', e);
+        const url = URL.createObjectURL(file), a = document.createElement('a'); a.href = url; a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+        toast('⬇️ The picture was saved to Downloads. Attach it in WhatsApp.');
+      }
+    }
+    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, '_blank');
+  }
+  closeAskStock();
   order.stockAskedAt = Date.now();
+  // the list may have been refreshed while the window was open
+  const live = webOrders.find(o => o.id === order.id); if (live) live.stockAskedAt = order.stockAskedAt;
   renderWebOrders(); renderWebNewBox();
-  dbRef.child(`webOrders/${woKey(orderId)}/stockAskedAt`).set(order.stockAskedAt)
+  dbRef.child(`webOrders/${woKey(order.id)}/stockAskedAt`).set(order.stockAskedAt)
     .catch(e => { console.warn('stockAskedAt not saved:', e && e.message); toast('⚠️ Marked as asked on this device only: it could not be saved.'); });
 }
 // Box shown when a web order has just arrived: stays until staff are asked, it is closed, or
@@ -28373,11 +28484,13 @@ async function deleteAllCloudflarePhotos() {
 // not in abeerx/productImages, so the POS only showed the few photos uploaded from the POS.
 // Load the catalog once and look items up by name (variant key), then by SKU.
 let webThumbByName = {}, webThumbBySku = {};
+let webVariantsByName = {}; // website product name -> its sizes [{ key: POS item, sku, size, isTester }]
 
 
 function buildWebThumbs(catalog) {
-    const byName = {}, bySku = {};
+    const byName = {}, bySku = {}, sizes = {};
     (catalog || []).forEach(p => {
+        if (p.name) sizes[p.name] = (sizes[p.name] || []).concat((p.variants || []).filter(v => v.key));
         const imgs = Array.isArray(p.images) ? p.images : [];
         const img = imgs.find(u => typeof u === 'string' && u);
         if (!img) return;
@@ -28388,7 +28501,7 @@ function buildWebThumbs(catalog) {
         if (p.name && !byName[p.name]) byName[p.name] = img;
         const ps = normalizeSku(p.sku); if (ps && !bySku[ps]) bySku[ps] = img;
     });
-    webThumbByName = byName; webThumbBySku = bySku;
+    webThumbByName = byName; webThumbBySku = bySku; webVariantsByName = sizes;
     refreshAllItemThumbs();
 }
 
