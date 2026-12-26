@@ -9909,7 +9909,7 @@ function waConfirmButton(order) {
 
 // ---------- Ask the staff if a web order's items are available (25 Dec 2026) ----------
 // WhatsApp opens with no number, so it asks which staff member or group to send to. Only items,
-// size, quantity, SKU and POS stock: never the customer or prices. A WhatsApp link can carry text
+// size, quantity, selling price, SKU and POS stock: never the customer or the cost. A WhatsApp link can carry text
 // only, so the product photos go as one picture: shared together with the text on a phone, copied
 // for Ctrl+V on a computer. Plain text, no emojis (see confirmWebOrderViaWhatsApp).
 // webOrders/<key>/stockAskedAt = last asked.
@@ -9938,13 +9938,14 @@ function webOrderStockLines(order) {
   return (order.items || []).map(r => {
     const x = webOrderPosItem(r);
     const places = x.name ? bxLocLine(x.name, { min: false, src: false }).replace(/ · /g, ', ') : '';
-    return { title: x.title, qty: fmtQty(r.qty), photo: itemImageUrl(x.name) || itemImageUrl(r.item),
+    const rate = Number(r.rate) || 0;
+    return { title: x.title, qty: fmtQty(r.qty), price: rate > 0 ? `Price: KD ${fmt(rate)}${Number(r.qty) > 1 ? ' each' : ''}` : '', photo: itemImageUrl(x.name) || itemImageUrl(r.item),
       details: [x.sku && `SKU ${x.sku}`, x.sizes && `Size not saved: ${x.sizes}`, places && `POS stock: ${places}`].filter(Boolean) };
   });
 }
 function webOrderStockText(order) {
   const lines = [`*Please check: is this available?*`, `Web order #${order.orderNum}`];
-  webOrderStockLines(order).forEach((x, i) => lines.push('', `${i + 1}. ${x.title}`, `Qty needed: *${x.qty}*`, ...x.details));
+  webOrderStockLines(order).forEach((x, i) => lines.push('', `${i + 1}. ${x.title}`, `Qty needed: *${x.qty}*`, ...(x.price ? [x.price] : []), ...x.details));
   lines.push('', `Please check the shelf and reply YES or NO for each item.`);
   return lines.join('\n');
 }
@@ -9969,6 +9970,7 @@ async function webOrderStockPicture(order) {
   };
   const rows = items.map(x => {
     const L = [...wrap(x.title, `bold 32px ${F}`).map(t => [t, `bold 32px ${F}`, '#111', 40]), [`Qty needed: ${x.qty}`, `bold 34px ${F}`, '#b42318', 52]];
+    if (x.price) L.push([x.price, `bold 30px ${F}`, '#111', 44]);
     x.details.forEach(d => wrap(d, `26px ${F}`).forEach(t => L.push([t, `26px ${F}`, '#444', 36])));
     return { L, h: Math.max(PH, L.reduce((t, l) => t + l[3], 0)) + PAD * 2 };
   });
